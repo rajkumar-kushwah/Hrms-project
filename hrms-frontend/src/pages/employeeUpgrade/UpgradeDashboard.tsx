@@ -4,27 +4,28 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import {
+    Ban,
+    CheckCircle2,
     ClipboardList,
     Clock,
-    CheckCircle2,
-    XCircle,
-    Search,
-    RefreshCw,
-    Plus,
     History,
-    Pencil,
     MoreVertical,
+    Pencil,
+    Plus,
+    RefreshCw,
+    Search,
+    XCircle,
 } from "lucide-react";
 
-import { getUpgradeRequests } from "@/services/employeeUpgrade.service";
-import { getCompanies } from "@/services/company.service";
+import {
+    getUpgradeRequests,
+    revokeUpgradeApproval,
+} from "@/services/employeeUpgrade.service";
 
 import type {
     EmployeeUpgrade,
     EmployeeUpgradeStatus,
 } from "@/types/employeeUpgrade.types";
-
-import type { Company } from "@/types/company.types";
 
 import { useAuthStore } from "@/store/auth.store";
 
@@ -32,6 +33,7 @@ import {
     canViewModule,
     canCreateInModule,
     canEditInModule,
+    isSuperAdminRole,
 } from "@/utilis/roleUtils";
 
 import {
@@ -43,6 +45,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 
 import {
@@ -57,7 +60,6 @@ import {
 import {
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -67,42 +69,26 @@ import {
 // ======================================================
 
 const MODULE_NAME = "upgrade_dashboard";
-
-// ======================================================
-// STATUS STYLES
-// ======================================================
-
-const getStatusClass = (status: EmployeeUpgradeStatus) => {
-    switch (status) {
-        case "DRAFT":
-            return "bg-gray-100 text-gray-700 border-gray-300";
-
-        case "PENDING":
-            return "bg-yellow-100 text-yellow-800 border-yellow-300";
-
-        case "APPROVED":
-            return "bg-green-100 text-green-800 border-green-300";
-
-        case "APPLIED":
-            return "bg-emerald-100 text-emerald-800 border-emerald-300";
-
-        case "REJECTED":
-            return "bg-red-100 text-red-800 border-red-300";
-
-        case "SENT_BACK":
-            return "bg-orange-100 text-orange-800 border-orange-300";
-
-        case "CANCELLED":
-            return "bg-slate-100 text-slate-700 border-slate-300";
-
-        default:
-            return "bg-gray-100 text-gray-700 border-gray-300";
-    }
-};
+const APPROVAL_MODULE = "upgrade_approvals";
 
 // ======================================================
 // HELPERS
 // ======================================================
+
+const getStatusClass = (status: EmployeeUpgradeStatus) => {
+    const styles: Record<EmployeeUpgradeStatus, string> = {
+        DRAFT: "bg-gray-100 text-gray-700 border-gray-300",
+        PENDING: "bg-yellow-100 text-yellow-800 border-yellow-300",
+        APPROVED: "bg-green-100 text-green-800 border-green-300",
+        APPLIED: "bg-emerald-100 text-emerald-800 border-emerald-300",
+        REJECTED: "bg-red-100 text-red-800 border-red-300",
+        SENT_BACK: "bg-orange-100 text-orange-800 border-orange-300",
+        CANCELLED: "bg-slate-100 text-slate-700 border-slate-300",
+        REVOKED: "bg-purple-100 text-purple-800 border-purple-300",
+    };
+
+    return styles[status] ?? "bg-gray-100 text-gray-700 border-gray-300";
+};
 
 const formatLabel = (value: string) =>
     value
@@ -110,7 +96,7 @@ const formatLabel = (value: string) =>
         .replaceAll("_", " ")
         .replace(/\b\w/g, (char) => char.toUpperCase());
 
-const formatDate = (value?: string) => {
+const formatDate = (value?: string | null) => {
     if (!value) return "—";
 
     const date = new Date(value);
@@ -122,6 +108,18 @@ const formatDate = (value?: string) => {
         month: "short",
         year: "numeric",
     });
+};
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+    const responseError = error as {
+        response?: {
+            data?: {
+                message?: string;
+            };
+        };
+    };
+
+    return responseError.response?.data?.message || fallback;
 };
 
 // ======================================================
@@ -136,74 +134,48 @@ const UpgradeDashboard = () => {
     // PERMISSIONS
     // --------------------------------------------------
 
-    const canViewUpgrade = canViewModule(user, MODULE_NAME);
-    const canCreateUpgrade = canCreateInModule(user, MODULE_NAME);
-    const canEditUpgrade = canEditInModule(user, MODULE_NAME);
+    const isSuperAdmin = isSuperAdminRole(user);
 
-    // Company-less account requires a company selection.
-    // Backend must separately validate company access.
-    const needsCompanySelection = !user?.companyId;
+    const canViewUpgrade =
+        !isSuperAdmin && canViewModule(user, MODULE_NAME);
+
+    const canCreateUpgrade =
+        canViewUpgrade && canCreateInModule(user, MODULE_NAME);
+
+    const canEditUpgrade =
+        canViewUpgrade && canEditInModule(user, MODULE_NAME);
+
+    const canRevokeApproval =
+        canViewUpgrade &&
+        !isSuperAdmin &&
+        canEditInModule(user, APPROVAL_MODULE);
+
+    // Show Action column if user can edit, revoke or create corrections.
+    const canShowActions =
+        canEditUpgrade ||
+        canRevokeApproval ||
+        canCreateUpgrade;
 
     // --------------------------------------------------
     // STATE
     // --------------------------------------------------
 
-    const [companies, setCompanies] = useState<Company[]>([]);
-    const [selectedCompanyId, setSelectedCompanyId] = useState("");
-
     const [requests, setRequests] = useState<EmployeeUpgrade[]>([]);
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
 
-    // --------------------------------------------------
-    // COMPANY ID
-    // --------------------------------------------------
+    const [revokeTarget, setRevokeTarget] =
+        useState<EmployeeUpgrade | null>(null);
 
-    const companyId = String(
-        needsCompanySelection
-            ? selectedCompanyId
-            : user?.companyId ?? ""
-    );
+    const [revokeReason, setRevokeReason] = useState("");
+    const [revokeLoading, setRevokeLoading] = useState(false);
 
     // --------------------------------------------------
-    // LOAD COMPANIES
-    // --------------------------------------------------
-
-    useEffect(() => {
-        if (!needsCompanySelection || !canViewUpgrade) return;
-
-        let active = true;
-
-        const fetchCompanies = async () => {
-            try {
-                const response = await getCompanies();
-
-                if (!active) return;
-
-                setCompanies(response.data.data ?? []);
-            } catch (error: any) {
-                if (active) {
-                    toast.error(
-                        error?.response?.data?.message ??
-                        "Failed to load companies"
-                    );
-                }
-            }
-        };
-
-        void fetchCompanies();
-
-        return () => {
-            active = false;
-        };
-    }, [needsCompanySelection, canViewUpgrade]);
-
-    // --------------------------------------------------
-    // LOAD UPGRADE REQUESTS
+    // LOAD REQUESTS
     // --------------------------------------------------
 
     const fetchRequests = useCallback(async () => {
-        if (!canViewUpgrade || !companyId) {
+        if (!canViewUpgrade || !user?.companyId) {
             setRequests([]);
             setLoading(false);
             return;
@@ -212,84 +184,56 @@ const UpgradeDashboard = () => {
         try {
             setLoading(true);
 
-            const response = await getUpgradeRequests(companyId);
+            const response = await getUpgradeRequests();
 
             setRequests(response.data.data ?? []);
         } catch (error: unknown) {
-            const message = (
-                error as {
-                    response?: {
-                        data?: {
-                            message?: string;
-                        };
-                    };
-                }
-            )?.response?.data?.message;
+            toast.error(
+                getErrorMessage(
+                    error,
+                    "Failed to load upgrade requests.",
+                ),
+            );
 
-            toast.error(message || "Failed to load upgrade requests");
             setRequests([]);
         } finally {
             setLoading(false);
         }
-    }, [companyId, canViewUpgrade]);
+    }, [canViewUpgrade, user?.companyId]);
 
     useEffect(() => {
         void fetchRequests();
     }, [fetchRequests]);
 
     // --------------------------------------------------
-    // DASHBOARD STATISTICS
+    // STATISTICS
     // --------------------------------------------------
 
     const stats = useMemo(() => ({
         total: requests.length,
 
         draft: requests.filter(
-            (item) => item.status === "DRAFT"
+            (item) => item.status === "DRAFT",
         ).length,
 
         pending: requests.filter(
-            (item) => item.status === "PENDING"
+            (item) => item.status === "PENDING",
         ).length,
 
         approved: requests.filter(
             (item) =>
                 item.status === "APPROVED" ||
-                item.status === "APPLIED"
+                item.status === "APPLIED",
         ).length,
 
         rejected: requests.filter(
-            (item) => item.status === "REJECTED"
+            (item) => item.status === "REJECTED",
+        ).length,
+
+        revoked: requests.filter(
+            (item) => item.status === "REVOKED",
         ).length,
     }), [requests]);
-
-    // --------------------------------------------------
-    // SEARCH
-    // --------------------------------------------------
-
-    const filteredRequests = useMemo(() => {
-        const value = search.trim().toLowerCase();
-
-        if (!value) return requests;
-
-        return requests.filter((item) =>
-            [
-                item.employee?.name,
-                item.employee?.employeeCode,
-                item.upgradeType,
-                item.status,
-                item.requestedBy?.name,
-            ]
-                .filter(Boolean)
-                .some((field) =>
-                    String(field).toLowerCase().includes(value)
-                )
-        );
-    }, [requests, search]);
-
-    // --------------------------------------------------
-    // STATISTIC CARDS
-    // --------------------------------------------------
 
     const statCards = [
         {
@@ -322,45 +266,144 @@ const UpgradeDashboard = () => {
             icon: XCircle,
             color: "text-red-600",
         },
+        {
+            title: "Revoked Requests",
+            value: stats.revoked,
+            icon: Ban,
+            color: "text-purple-600",
+        },
     ];
+
+    // --------------------------------------------------
+    // SEARCH
+    // --------------------------------------------------
+
+    const filteredRequests = useMemo(() => {
+        const value = search.trim().toLowerCase();
+
+        if (!value) return requests;
+
+        return requests.filter((item) =>
+            [
+                item.employee?.name,
+                item.employee?.employeeCode,
+                item.upgradeType,
+                item.status,
+                item.requestedBy?.name,
+            ]
+                .filter(Boolean)
+                .some((field) =>
+                    String(field).toLowerCase().includes(value),
+                ),
+        );
+    }, [requests, search]);
 
     // --------------------------------------------------
     // EDIT & RESUBMIT
     // --------------------------------------------------
 
     const handleEditRequest = (item: EmployeeUpgrade) => {
+        const requestedById = String(item.requestedBy?.id ?? "");
+        const currentUserId = String(user?.id ?? "");
+
         if (!canEditUpgrade) {
             toast.error(
-                "You do not have permission to edit upgrade requests"
+                "You do not have permission to edit upgrade requests.",
             );
             return;
         }
 
-        const requestedById = String(item.requestedBy?.id ?? "");
-        const currentUserId = String(user?.id ?? "");
-
         if (item.status !== "SENT_BACK") {
-            toast.error("Only sent-back requests can be edited");
+            toast.error("Only sent-back requests can be edited.");
             return;
         }
 
         if (!requestedById || requestedById !== currentUserId) {
-            toast.error("You are not allowed to edit this request");
+            toast.error("You are not allowed to edit this request.");
             return;
         }
 
-        const query = needsCompanySelection
-            ? `?companyId=${encodeURIComponent(companyId)}`
-            : "";
-
-        navigate(`/employee-upgrade/${item.id}/edit${query}`);
+        navigate(`/employee-upgrade/${item.id}/edit`);
     };
 
-    // ==================================================
-    // PAGE PERMISSION
-    // ==================================================
+    // --------------------------------------------------
+    // CREATE CORRECTION
+    // --------------------------------------------------
 
-    if (!canViewUpgrade) {
+    const handleCreateCorrection = (item: EmployeeUpgrade) => {
+        if (!canCreateUpgrade) {
+            toast.error(
+                "You do not have permission to create correction requests.",
+            );
+            return;
+        }
+
+        if (item.status !== "APPLIED") {
+            toast.error(
+                "Correction can only be created for applied upgrades.",
+            );
+            return;
+        }
+
+        navigate(`/employee-upgrade/${item.id}/correction`);
+    };
+
+    // --------------------------------------------------
+    // REVOKE APPROVAL
+    // --------------------------------------------------
+
+    const openRevokeDialog = (item: EmployeeUpgrade) => {
+        setRevokeTarget(item);
+        setRevokeReason("");
+    };
+
+    const closeRevokeDialog = () => {
+        if (revokeLoading) return;
+
+        setRevokeTarget(null);
+        setRevokeReason("");
+    };
+
+    const handleRevokeApproval = async () => {
+        if (!revokeTarget || !canRevokeApproval) return;
+
+        const reason = revokeReason.trim();
+
+        if (!reason) {
+            toast.error("Revocation reason is required.");
+            return;
+        }
+
+        try {
+            setRevokeLoading(true);
+
+            await revokeUpgradeApproval(revokeTarget.id, reason);
+
+            toast.success(
+                "Upgrade approval revoked successfully.",
+            );
+
+            setRevokeTarget(null);
+            setRevokeReason("");
+
+            await fetchRequests();
+        } catch (error: unknown) {
+            toast.error(
+                getErrorMessage(
+                    error,
+                    "Failed to revoke upgrade approval.",
+                ),
+            );
+        } finally {
+            setRevokeLoading(false);
+        }
+    };
+
+    // --------------------------------------------------
+    // PAGE PERMISSION
+    // --------------------------------------------------
+
+    if (isSuperAdmin || !canViewUpgrade) {
         return (
             <div className="p-6">
                 <Card>
@@ -380,9 +423,9 @@ const UpgradeDashboard = () => {
         );
     }
 
-    // ==================================================
+    // ======================================================
     // JSX
-    // ==================================================
+    // ======================================================
 
     return (
         <div className="w-full min-w-0 space-y-5 p-4 md:p-6">
@@ -402,26 +445,21 @@ const UpgradeDashboard = () => {
 
                 <div className="flex flex-wrap justify-end gap-2">
                     <Button
-                        className="cursor-pointer"
                         variant="add"
                         size="sm"
                         onClick={() => void fetchRequests()}
-                        disabled={loading || !companyId}
+                        disabled={loading}
                     >
                         <RefreshCw
-                            className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""
-                                }`}
+                            className={`mr-2 h-4 w-4 ${
+                                loading ? "animate-spin" : ""
+                            }`}
                         />
                         Refresh
                     </Button>
 
                     {canCreateUpgrade && (
-                        <Button
-                            className="cursor-pointer"
-                            variant="add"
-                            size="sm"
-                            asChild
-                        >
+                        <Button variant="add" size="sm" asChild>
                             <Link to="/employee-upgrade/initiate">
                                 <Plus className="mr-2 h-4 w-4" />
                                 Initiate Upgrade
@@ -429,12 +467,7 @@ const UpgradeDashboard = () => {
                         </Button>
                     )}
 
-                    <Button
-                        className="cursor-pointer"
-                        variant="add"
-                        size="sm"
-                        asChild
-                    >
+                    <Button variant="add" size="sm" asChild>
                         <Link to="/employee-upgrade/history">
                             <History className="mr-2 h-4 w-4" />
                             View History
@@ -443,40 +476,9 @@ const UpgradeDashboard = () => {
                 </div>
             </div>
 
-            {/* COMPANY SELECTOR */}
-
-            {needsCompanySelection && (
-                <div className="flex flex-col gap-2 sm:max-w-sm">
-                    <label className="text-sm font-medium">
-                        Select Company
-                    </label>
-
-                    <select
-                        value={selectedCompanyId}
-                        onChange={(event) =>
-                            setSelectedCompanyId(event.target.value)
-                        }
-                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                    >
-                        <option value="">
-                            Select Company
-                        </option>
-
-                        {companies.map((company) => (
-                            <option
-                                key={company.id}
-                                value={company.id}
-                            >
-                                {company.name}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-            )}
-
             {/* STATISTICS */}
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
                 {statCards.map((item) => {
                     const Icon = item.icon;
 
@@ -540,7 +542,7 @@ const UpgradeDashboard = () => {
                                     <TableHead>Status</TableHead>
                                     <TableHead>Created At</TableHead>
 
-                                    {canEditUpgrade && (
+                                    {canShowActions && (
                                         <TableHead className="text-right">
                                             Action
                                         </TableHead>
@@ -549,19 +551,10 @@ const UpgradeDashboard = () => {
                             </TableHeader>
 
                             <TableBody>
-                                {needsCompanySelection && !companyId ? (
+                                {loading ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={7}
-                                            className="h-24 text-center text-muted-foreground"
-                                        >
-                                            Please select a company.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : loading ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={7}
+                                            colSpan={canShowActions ? 7 : 6}
                                             className="h-24 text-center text-muted-foreground"
                                         >
                                             Loading upgrade requests...
@@ -570,7 +563,7 @@ const UpgradeDashboard = () => {
                                 ) : filteredRequests.length === 0 ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={7}
+                                            colSpan={canShowActions ? 7 : 6}
                                             className="h-24 text-center text-muted-foreground"
                                         >
                                             No upgrade requests found.
@@ -578,12 +571,28 @@ const UpgradeDashboard = () => {
                                     </TableRow>
                                 ) : (
                                     filteredRequests.map((item) => {
+                                        const isRequester =
+                                            String(item.requestedBy?.id ?? "") ===
+                                            String(user?.id ?? "");
+
                                         const canEdit =
                                             canEditUpgrade &&
                                             item.status === "SENT_BACK" &&
-                                            Boolean(item.requestedBy?.id) &&
-                                            String(item.requestedBy?.id) ===
-                                            String(user?.id ?? "");
+                                            isRequester;
+
+                                        const canRevoke =
+                                            canRevokeApproval &&
+                                            item.status === "APPROVED" &&
+                                            !item.appliedAt;
+
+                                        const canCorrect =
+                                            canCreateUpgrade &&
+                                            item.status === "APPLIED";
+
+                                        const showAction =
+                                            canEdit ||
+                                            canRevoke ||
+                                            canCorrect;
 
                                         return (
                                             <TableRow key={item.id}>
@@ -610,7 +619,8 @@ const UpgradeDashboard = () => {
                                                 </TableCell>
 
                                                 <TableCell>
-                                                    <Badge variant="outline"
+                                                    <Badge
+                                                        variant="outline"
                                                         className={getStatusClass(item.status)}
                                                     >
                                                         {formatLabel(item.status)}
@@ -621,9 +631,9 @@ const UpgradeDashboard = () => {
                                                     {formatDate(item.createdAt)}
                                                 </TableCell>
 
-                                                {canEditUpgrade && (
+                                                {canShowActions && (
                                                     <TableCell className="sticky right-0 bg-card text-right">
-                                                        {canEdit && (
+                                                        {showAction && (
                                                             <DropdownMenu>
                                                                 <DropdownMenuTrigger asChild>
                                                                     <Button
@@ -636,7 +646,8 @@ const UpgradeDashboard = () => {
                                                                 </DropdownMenuTrigger>
 
                                                                 <DropdownMenuContent align="end">
-                                                                    <DropdownMenuGroup>
+
+                                                                    {canEdit && (
                                                                         <DropdownMenuItem
                                                                             onClick={() =>
                                                                                 handleEditRequest(item)
@@ -645,7 +656,31 @@ const UpgradeDashboard = () => {
                                                                             <Pencil className="mr-2 h-4 w-4" />
                                                                             Edit & Resubmit
                                                                         </DropdownMenuItem>
-                                                                    </DropdownMenuGroup>
+                                                                    )}
+
+                                                                    {canCorrect && (
+                                                                        <DropdownMenuItem
+                                                                            onClick={() =>
+                                                                                handleCreateCorrection(item)
+                                                                            }
+                                                                        >
+                                                                            <Pencil className="mr-2 h-4 w-4" />
+                                                                            Create Correction
+                                                                        </DropdownMenuItem>
+                                                                    )}
+
+                                                                    {canRevoke && (
+                                                                        <DropdownMenuItem
+                                                                            className="text-red-600 focus:text-red-600"
+                                                                            onClick={() =>
+                                                                                openRevokeDialog(item)
+                                                                            }
+                                                                        >
+                                                                            <Ban className="mr-2 h-4 w-4" />
+                                                                            Revoke Approval
+                                                                        </DropdownMenuItem>
+                                                                    )}
+
                                                                 </DropdownMenuContent>
                                                             </DropdownMenu>
                                                         )}
@@ -664,6 +699,78 @@ const UpgradeDashboard = () => {
                     </div>
                 </CardContent>
             </Card>
+
+            {/* REVOKE APPROVAL MODAL */}
+
+            {revokeTarget && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center  bg-black/10 p-4">
+                    <Card className="w-full max-w-md bg-background">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2 text-lg">
+                                <Ban className="h-5 w-5 text-red-600" />
+                                Revoke Approval
+                            </CardTitle>
+
+                            <p className="text-sm text-muted-foreground">
+                                Revoke the approval for{" "}
+                                <span className="font-medium text-foreground">
+                                    {revokeTarget.employee?.name ?? "this employee"}
+                                </span>
+                                ? Please provide a reason.
+                            </p>
+                        </CardHeader>
+
+                        <CardContent className="space-y-4">
+                            <div className="space-y-2">
+                                <label
+                                    htmlFor="revoke-reason"
+                                    className="text-sm font-medium"
+                                >
+                                    Revocation Reason
+                                </label>
+
+                                <Textarea
+                                    id="revoke-reason"
+                                    placeholder="Enter reason for revoking approval..."
+                                    value={revokeReason}
+                                    onChange={(event) =>
+                                        setRevokeReason(event.target.value)
+                                    }
+                                    rows={3}
+                                    disabled={revokeLoading}
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={closeRevokeDialog}
+                                    disabled={revokeLoading}
+                                >
+                                    Cancel
+                                </Button>
+
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    onClick={() =>
+                                        void handleRevokeApproval()
+                                    }
+                                    disabled={
+                                        revokeLoading ||
+                                        !revokeReason.trim()
+                                    }
+                                >
+                                    {revokeLoading
+                                        ? "Revoking..."
+                                        : "Revoke Approval"}
+                                </Button>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+            )}
         </div>
     );
 };

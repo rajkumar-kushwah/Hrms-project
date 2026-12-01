@@ -1,6 +1,29 @@
-import { prisma } from "../config/db.js";
 
-// Company ke sabhi roles
+import { prisma } from "../config/db.js";
+import { DataScope } from "@prisma/client";
+
+// ======================================================
+// TYPES
+// ======================================================
+
+type RolePermissionInput = {
+    moduleId: number;
+    canView: boolean;
+    canCreate: boolean;
+    canEdit: boolean;
+    canDelete: boolean;
+    dataScope: DataScope;
+};
+
+type CreateRoleInput = {
+    name: string;
+    description?: string;
+    permissions: RolePermissionInput[];
+};
+
+// ======================================================
+// GET COMPANY ROLES
+// ======================================================
 
 export const getCompanyRoles = async (
     companyId: string | null,
@@ -11,8 +34,8 @@ export const getCompanyRoles = async (
     let where;
 
     if (isSuperAdmin) {
-        // No company selected: show global roles
-        // Company selected: show that company's roles
+        // No company selected => global roles
+        // Company selected => selected company's roles
         where = { companyId };
     } else if (canViewAllRoles) {
         where = { companyId };
@@ -27,29 +50,45 @@ export const getCompanyRoles = async (
         where,
         include: {
             permissions: {
-                include: { module: true },
+                include: {
+                    module: true,
+                },
             },
             _count: {
-                select: { user: true },
+                select: {
+                    user: true,
+                },
             },
             company: {
-                select: { id: true, name: true },
+                select: {
+                    id: true,
+                    name: true,
+                },
             },
         },
-        orderBy: { id: "asc" },
+        orderBy: {
+            id: "asc",
+        },
     });
 };
 
-
-// Naya role banao
-
-
+// ======================================================
+// CREATE ROLE
+// ======================================================
 
 export const createRole = async (
     companyId: string | null,
     data: {
         name: string;
         description?: string;
+        permissions: {
+            moduleId: number;
+            canView: boolean;
+            canCreate: boolean;
+            canEdit: boolean;
+            canDelete: boolean;
+            dataScope: DataScope;
+        }[];
     }
 ) => {
     const name = data.name?.trim();
@@ -70,63 +109,99 @@ export const createRole = async (
             },
             companyId,
         },
-        select: { id: true, name: true },
+        select: {
+            id: true,
+            name: true,
+        },
     });
 
     if (existing) {
         throw new Error(
-            `Role "${existing.name}" already exists${companyId ? " in this company" : " globally"
-            }`
+            `Role "${existing.name}" already exists in this scope`
         );
     }
 
     const allModules = await prisma.module.findMany({
-        where: { isActive: true },
-        select: { id: true },
+        where: {
+            isActive: true,
+        },
+        select: {
+            id: true,
+        },
     });
 
-    try {
-        return await prisma.$transaction(async (tx) => {
-            const role = await tx.role.create({
-                data: {
-                    name,
-                    description: data.description?.trim() || null,
-                    isActive: true,
-                    companyId,
-                },
-            });
+    const activeModuleIds = new Set(
+        allModules.map((module) => module.id)
+    );
 
-            await tx.permission.createMany({
-                data: allModules.map((module) => ({
-                    roleId: role.id,
-                    moduleId: module.id,
-                    companyId,
-                    canView: false,
-                    canCreate: false,
-                    canEdit: false,
-                    canDelete: false,
-                })),
-                skipDuplicates: true,
-            });
+    const submittedModuleIds = new Set(
+        data.permissions.map((permission) => permission.moduleId)
+    );
 
-            return role;
+    if (
+        submittedModuleIds.size !== data.permissions.length ||
+        data.permissions.some(
+            (permission) => !activeModuleIds.has(permission.moduleId)
+        )
+    ) {
+        throw new Error("Invalid or duplicate module permissions");
+    }
+
+    return prisma.$transaction(async (tx) => {
+        const role = await tx.role.create({
+            data: {
+                name,
+                description: data.description?.trim() || null,
+                isActive: true,
+                companyId,
+            },
         });
-    } catch (error: unknown) {
-        if (
-            error instanceof Error &&
-            "code" in error &&
-            error.code === "P2002"
-        ) {
-            throw new Error(
-                `Role "${name}" already exists in this scope`
-            );
+
+        if (data.permissions.length > 0) {
+            await tx.permission.createMany({
+                data: data.permissions.map((permission) => ({
+                    roleId: role.id,
+                    moduleId: permission.moduleId,
+                    companyId,
+                    canView: permission.canView,
+                    canCreate: permission.canCreate,
+                    canEdit: permission.canEdit,
+                    canDelete: permission.canDelete,
+                    dataScope: permission.dataScope,
+                })),
+            });
         }
 
-        throw error;
-    }
+        return tx.role.findUnique({
+            where: {
+                id: role.id,
+            },
+            include: {
+                permissions: {
+                    include: {
+                        module: true,
+                    },
+                },
+                company: {
+                    select: {
+                        id: true,
+                        name: true,
+                    },
+                },
+                _count: {
+                    select: {
+                        user: true,
+                    },
+                },
+            },
+        });
+    });
 };
 
-// Role ki permissions dekho
+// ======================================================
+// GET ROLE PERMISSIONS
+// ======================================================
+
 export const getRolePermissions = async (
     roleId: number,
     companyId: string | null
@@ -141,7 +216,7 @@ export const getRolePermissions = async (
                 include: {
                     module: {
                         include: {
-                            children: true, // Sub modules bhi
+                            children: true,
                         },
                     },
                 },
@@ -152,222 +227,222 @@ export const getRolePermissions = async (
         },
     });
 
-    if (!role) throw new Error("Role not found");
-
-    return role;
-};
-
-// Permissions update karo
-export const updateRolePermissions = async (
-    roleId: number,
-    companyId: string | null,
-    roleName: string,
-    permissions: {
-        moduleId: number;
-        canView: boolean;
-        canCreate: boolean;
-        canEdit: boolean;
-        canDelete: boolean;
-    }[],
-    description?: string
-) => {
-    // ─────────────────────────────────────────
-    // Find Role
-    // ─────────────────────────────────────────
-
-    const role = await prisma.role.findFirst({
-        where: {
-            id: roleId,
-        },
-    });
-
     if (!role) {
         throw new Error("Role not found");
     }
 
+    return role;
+};
 
-    // ─────────────────────────────────────────
-    // Company Admin can only edit
-    // its own company's role
-    // ─────────────────────────────────────────
-
-    if (
-        companyId !== null &&
-        role.companyId !== companyId
-    ) {
-        throw new Error(
-            "Access denied - this role doesn't belong to your company"
-        );
-    }
+// ======================================================
+// UPDATE ROLE PERMISSIONS
+// ======================================================
 
 
-    const targetCompanyId =
-        role.companyId;
-
-
-    // ─────────────────────────────────────────
-    // Update Role Name
-    // ─────────────────────────────────────────
-
-    const trimmedRoleName =
-        roleName.trim();
+export const updateRolePermissions = async (
+    roleId: number,
+    companyId: string | null,
+    roleName: string,
+    permissions: RolePermissionInput[],
+    description?: string
+) => {
+    const trimmedRoleName = roleName.trim();
 
     if (!trimmedRoleName) {
-        throw new Error(
-            "Role name is required"
-        );
+        throw new Error("Role name is required");
     }
 
+    if (trimmedRoleName.length > 100) {
+        throw new Error("Role name cannot exceed 100 characters");
+    }
 
-    await prisma.role.update({
-        where: {
-            id: roleId,
-        },
-        data: {
-            name: trimmedRoleName,
-            ...(description !== undefined && {
-                description: description.trim(),
-            }),
-        },
-    });
+    return prisma.$transaction(async (tx) => {
+        // Find role
+        const role = await tx.role.findUnique({
+            where: { id: roleId },
+        });
 
+        if (!role) {
+            throw new Error("Role not found");
+        }
 
-    // ─────────────────────────────────────────
-    // Update Permissions
-    // ─────────────────────────────────────────
+        // Company validation
+        if (
+            companyId !== null &&
+            role.companyId !== companyId
+        ) {
+            throw new Error(
+                "Access denied - this role doesn't belong to your company"
+            );
+        }
 
-    // for (const mod of permissions) {
-    //     await prisma.permission.upsert({
-    //         where: {
-    //             roleId_moduleId_companyId: {
-    //                 roleId,
-    //                 moduleId: mod.moduleId,
-    //                 companyId: targetCompanyId!,
-    //             },
-    //         },
+        const targetCompanyId = role.companyId;
 
-    //         update: {
-    //             canView: mod.canView,
-    //             canCreate: mod.canCreate,
-    //             canEdit: mod.canEdit,
-    //             canDelete: mod.canDelete,
-    //         },
+        // Check duplicate role name
+        const duplicateRole = await tx.role.findFirst({
+            where: {
+                id: { not: roleId },
+                companyId: targetCompanyId,
+                name: {
+                    equals: trimmedRoleName,
+                    mode: "insensitive",
+                },
+            },
+            select: { id: true },
+        });
 
-    //         create: {
-    //             roleId,
-    //             moduleId: mod.moduleId,
-    //             companyId: targetCompanyId,
+        if (duplicateRole) {
+            throw new Error(
+                `Role "${trimmedRoleName}" already exists in this scope`
+            );
+        }
 
-    //             canView: mod.canView,
-    //             canCreate: mod.canCreate,
-    //             canEdit: mod.canEdit,
-    //             canDelete: mod.canDelete,
-    //         },
-    //     });
-    // }
+        // Get active modules
+        const allModules = await tx.module.findMany({
+            where: { isActive: true },
+            select: { id: true },
+        });
 
+        // Validate submitted permissions
+        const activeModuleIds = new Set(
+            allModules.map((module) => module.id)
+        );
 
+        const submittedModuleIds = new Set(
+            permissions.map((permission) => permission.moduleId)
+        );
 
-    for (const mod of permissions) {
-        const existingPermission = await prisma.permission.findFirst({
+        if (
+            submittedModuleIds.size !== permissions.length ||
+            submittedModuleIds.size !== activeModuleIds.size ||
+            permissions.some(
+                (permission) => !activeModuleIds.has(permission.moduleId)
+            )
+        ) {
+            throw new Error(
+                "Please provide valid permissions for all active modules"
+            );
+        }
+
+        // Update role details
+        await tx.role.update({
+            where: { id: roleId },
+            data: {
+                name: trimmedRoleName,
+                ...(description !== undefined && {
+                    description: description.trim() || null,
+                }),
+            },
+        });
+
+        // Map existing permissions
+        const existingPermissions = await tx.permission.findMany({
             where: {
                 roleId,
-                moduleId: mod.moduleId,
                 companyId: targetCompanyId,
             },
         });
 
-        const permissionData = {
-            canView: mod.canView,
-            canCreate: mod.canCreate,
-            canEdit: mod.canEdit,
-            canDelete: mod.canDelete,
-        };
+        const existingPermissionMap = new Map(
+            existingPermissions.map((permission) => [
+                permission.moduleId,
+                permission,
+            ])
+        );
 
-        if (existingPermission) {
-            await prisma.permission.update({
-                where: {
-                    id: existingPermission.id,
-                },
-                data: permissionData,
-            });
-        } else {
-            await prisma.permission.create({
-                data: {
-                    roleId,
-                    moduleId: mod.moduleId,
-                    companyId: targetCompanyId,
-                    ...permissionData,
-                },
-            });
+        // Update or create permissions
+        for (const permission of permissions) {
+            const existingPermission = existingPermissionMap.get(
+                permission.moduleId
+            );
+
+            const permissionData = {
+                canView: permission.canView,
+                canCreate: permission.canCreate,
+                canEdit: permission.canEdit,
+                canDelete: permission.canDelete,
+                dataScope: permission.dataScope,
+            };
+
+            if (existingPermission) {
+                await tx.permission.update({
+                    where: {
+                        id: existingPermission.id,
+                    },
+                    data: permissionData,
+                });
+            } else {
+                await tx.permission.create({
+                    data: {
+                        roleId,
+                        moduleId: permission.moduleId,
+                        companyId: targetCompanyId,
+                        ...permissionData,
+                    },
+                });
+            }
         }
-    }
 
-
-    // ─────────────────────────────────────────
-    // Return Updated Role Permissions
-    // ─────────────────────────────────────────
-
-    return await getRolePermissions(
-        roleId,
-        targetCompanyId
-    );
+        return tx.role.findUnique({
+            where: { id: roleId },
+            include: {
+                permissions: {
+                    include: {
+                        module: {
+                            include: {
+                                children: true,
+                            },
+                        },
+                    },
+                    orderBy: {
+                        moduleId: "asc",
+                    },
+                },
+            },
+        });
+    });
 };
 
-// Role delete karo
-// export const deleteRole = async (roleId: number, companyId: string) => {
-//     const role = await prisma.role.findFirst({
-//         where: { id: roleId, companyId },
-//     });
 
-//     if (!role) throw new Error("Role not found");
-
-//     // Pehle permissions delete karo
-//     await prisma.permission.deleteMany({
-//         where: { roleId, companyId },
-//     });
-
-//     // Phir role delete karo
-//     await prisma.role.delete({
-//         where: { id: roleId },
-//     });
-
-//     return { message: "Role deleted successfully" };
-// };
+// ======================================================
+// DELETE ROLE
+// ======================================================
 
 export const deleteRole = async (
     roleId: number,
     companyId: string | null
 ) => {
-    const role = await prisma.role.findFirst({
-        where: {
-            id: roleId,
-            companyId,
-        },
+    return prisma.$transaction(async (tx) => {
+        const role = await tx.role.findFirst({
+            where: {
+                id: roleId,
+                companyId,
+            },
+        });
+
+        if (!role) {
+            throw new Error("Role not found");
+        }
+
+        if (role.isSystemRole) {
+            throw new Error("System roles cannot be deleted");
+        }
+
+        await tx.permission.deleteMany({
+            where: {
+                roleId,
+                companyId,
+            },
+        });
+
+        await tx.role.delete({
+            where: {
+                id: roleId,
+            },
+        });
+
+        return {
+            message: "Role deleted successfully",
+        };
     });
-
-    if (!role) {
-        throw new Error("Role not found");
-    }
-
-    if (role.isSystemRole) {
-        throw new Error("System roles cannot be deleted");
-    }
-
-    await prisma.permission.deleteMany({
-        where: {
-            roleId,
-            companyId,
-        },
-    });
-
-    await prisma.role.delete({
-        where: {
-            id: roleId,
-        },
-    });
-
-    return {
-        message: "Role deleted successfully",
-    };
 };

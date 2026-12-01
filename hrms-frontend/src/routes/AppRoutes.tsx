@@ -131,6 +131,8 @@ const AppRoutes = () => {
                         />
                         <Route path="/employee-upgrade/:id/edit" element={<InitiateUpgrade />}
                         />
+                        <Route path="/employee-upgrade/:correctionId/correction" element={<InitiateUpgrade />}
+                        />
                         <Route path="/employee-upgrade/history" element={<PageLoader><UpgradeHistory /> </PageLoader>}
                         />
                     </Route>

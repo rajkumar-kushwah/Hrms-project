@@ -1,31 +1,23 @@
 
-import {
-    useEffect,
-    useMemo,
-    useState,
-    type FormEvent,
-} from "react";
-import {
-    useNavigate,
-    useParams,
-    useSearchParams,
-} from "react-router-dom";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Save, Lock } from "lucide-react";
+import { ArrowLeft, Lock, Save } from "lucide-react";
 
-import { api } from "@/api/axios";
 import { getEmployees } from "@/services/employee.service";
-import { getCompanies } from "@/services/company.service";
 import { getCategories } from "@/services/category.service";
 import {
+    createUpgradeRequest,
     getUpgradeRequestById,
     resubmitUpgradeRequest,
 } from "@/services/employeeUpgrade.service";
 
 import { useAuthStore } from "@/store/auth.store";
 import {
+    canCreateInModule,
+    canEditInModule,
+    canViewModule,
     isSuperAdminRole,
-    isEmployeeRole,
 } from "@/utilis/roleUtils";
 
 import {
@@ -39,7 +31,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
 import {
     Select,
     SelectContent,
@@ -47,12 +38,11 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-
 import { Textarea } from "@/components/ui/textarea";
 
-// ======================================================
+
 // TYPES
-// ======================================================
+
 
 interface Employee {
     id: string;
@@ -71,18 +61,14 @@ interface Option {
     branchId?: string;
 }
 
-type FieldKey =
-    | "designation"
-    | "grossSalary"
-    | "categoryId";
-
-type FieldKind = "text" | "money" | "category";
-
 interface ProposedData {
     designation: string;
     grossSalary: string;
     categoryId: string;
 }
+
+type FieldKey = keyof ProposedData;
+type FieldKind = "text" | "money" | "category";
 
 type Changes = Partial<Record<FieldKey, string | number>>;
 
@@ -90,7 +76,6 @@ interface Approval {
     id: string;
     status: string;
     comments?: string | null;
-    sequence?: number;
     approver?: {
         id?: string;
         name?: string;
@@ -113,11 +98,19 @@ interface UpgradeRequest {
     approvals?: Approval[];
 }
 
-// ======================================================
-// CONSTANTS
-// ======================================================
+interface FieldConfig {
+    key: FieldKey;
+    label: string;
+    kind: FieldKind;
+}
 
-const initialProposedData: ProposedData = {
+
+// CONSTANTS
+
+
+const MODULE_NAME = "upgrade_dashboard";
+
+const INITIAL_PROPOSED_DATA: ProposedData = {
     designation: "",
     grossSalary: "",
     categoryId: "",
@@ -126,43 +119,37 @@ const initialProposedData: ProposedData = {
 const UPGRADE_TYPES = [
     { value: "PROMOTION", label: "Promotion" },
     { value: "INCREMENT", label: "Increment" },
-    { value: "TRANSFER", label: "Department transfer" },
+    { value: "TRANSFER", label: "Category Transfer" },
 ];
 
-const FIELDS: {
-    key: FieldKey;
-    label: string;
-    kind: FieldKind;
-}[] = [
-        {
-            key: "designation",
-            label: "Designation",
-            kind: "text",
-        },
-        {
-            key: "grossSalary",
-            label: "Gross salary",
-            kind: "money",
-        },
-        {
-            key: "categoryId",
-            label: "Department",
-            kind: "category",
-        },
-    ];
+const FIELDS: FieldConfig[] = [
+    {
+        key: "designation",
+        label: "Designation",
+        kind: "text",
+    },
+    {
+        key: "grossSalary",
+        label: "Gross Salary",
+        kind: "money",
+    },
+    {
+        key: "categoryId",
+        label: "Category",
+        kind: "category",
+    },
+];
 
-const cardClass = "w-full min-w-0 gap-0 overflow-hidden py-0";
-const triggerClass = "w-full min-w-0";
-const contentClass = "max-h-72";
+const CARD_CLASS = "w-full min-w-0 gap-0 overflow-hidden py-0";
+const TRIGGER_CLASS = "w-full min-w-0";
+const CONTENT_CLASS = "max-h-72";
 
-// ======================================================
+
 // HELPERS
-// ======================================================
+
 
 const getResponseData = <T,>(response: unknown): T[] => {
-    const body = (
-        response as { data?: unknown }
-    )?.data;
+    const body = (response as { data?: unknown })?.data;
 
     if (Array.isArray(body)) {
         return body as T[];
@@ -171,12 +158,7 @@ const getResponseData = <T,>(response: unknown): T[] => {
     if (body && typeof body === "object") {
         const result = body as Record<string, unknown>;
 
-        for (const key of [
-            "data",
-            "employees",
-            "categories",
-            "companies",
-        ]) {
+        for (const key of ["data", "employees", "categories"]) {
             if (Array.isArray(result[key])) {
                 return result[key] as T[];
             }
@@ -187,9 +169,7 @@ const getResponseData = <T,>(response: unknown): T[] => {
 };
 
 const getResponseRecord = <T,>(response: unknown): T | null => {
-    const body = (
-        response as { data?: unknown }
-    )?.data;
+    const body = (response as { data?: unknown })?.data;
 
     if (!body || typeof body !== "object") {
         return null;
@@ -197,70 +177,96 @@ const getResponseRecord = <T,>(response: unknown): T | null => {
 
     const result = body as Record<string, unknown>;
 
-    if (
-        result.data &&
-        typeof result.data === "object" &&
-        !Array.isArray(result.data)
-    ) {
-        return result.data as T;
+    if (result.data && typeof result.data === "object") {
+        const data = result.data as Record<string, unknown>;
+
+        if (data.upgrade && typeof data.upgrade === "object") {
+            return data.upgrade as T;
+        }
+
+        return data as T;
     }
 
-    if (
-        result.upgrade &&
-        typeof result.upgrade === "object"
-    ) {
+    if (result.upgrade && typeof result.upgrade === "object") {
         return result.upgrade as T;
     }
 
     return result as T;
 };
 
+const getErrorMessage = (error: unknown): string | undefined => {
+    if (!error || typeof error !== "object") {
+        return undefined;
+    }
+
+    const err = error as {
+        message?: string;
+        response?: {
+            data?: {
+                message?: string;
+                error?: string;
+            };
+        };
+    };
+
+    return (
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        err.message ||
+        undefined
+    );
+};
+
+const toEmployee = (item: Record<string, unknown>): Employee => {
+    const branch = item.branch as | { id?: string | number } | null | undefined;
+
+    return {
+        id: String(item.id ?? ""),
+        name: String(item.name ?? item.fullName ?? item.employeeName ?? "",
+        ),
+
+        employeeCode: item.employeeCode ? String(item.employeeCode) : null,
+        designation: item.designation ? String(item.designation) : null,
+        grossSalary: item.grossSalary == null ? null : Number(item.grossSalary),
+        categoryId: item.categoryId == null ? null : String(item.categoryId),
+        branchId: item.branchId != null ? String(item.branchId) : branch?.id != null ? String(branch.id) : null,
+        employmentStatus: item.employmentStatus ? String(item.employmentStatus) : null,
+    };
+};
+
 const toOptions = (
     rows: Record<string, unknown>[],
 ): Option[] =>
     rows
-        .map((item) => ({
-            id: String(item.id ?? ""),
-            name: String(
-                item.name ??
-                item.categoryName ??
-                item.displayName ??
-                item.title ??
-                "",
-            ),
-            branchId: item.branchId
-                ? String(item.branchId)
-                : undefined,
-        }))
+        .map((item) => {
+            const branch = item.branch as | { id?: string | number } | null | undefined;
+
+            return {
+                id: String(item.id ?? ""),
+                name: String(item.name ?? item.categoryName ?? item.displayName ?? item.title ?? "",
+                ),
+                branchId: item.branchId != null ? String(item.branchId) : branch?.id != null ? String(branch.id) : undefined,
+            };
+        })
         .filter((item) => item.id && item.name);
 
-const nameOf = (
-    list: Option[],
-    id?: string | null,
-): string => {
+const nameOf = (options: Option[], id?: string | null): string => {
     if (!id) return "—";
 
-    return (
-        list.find((item) => item.id === id)?.name ??
-        "—"
-    );
+    return options.find((item) => item.id === id)?.name ?? "—";
 };
 
-const inr = (value: number) =>
+const formatCurrency = (value: number): string =>
     new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: "INR",
-        maximumFractionDigits: 0,
+        style: "currency", currency: "INR", maximumFractionDigits: 0,
     }).format(value);
 
-const toDateInput = (value?: string | Date | null) => {
+const toDateInput = (value?: string | Date | null): string => {
     if (!value) return "";
 
     const date = new Date(value);
 
-    if (Number.isNaN(date.getTime())) {
-        return "";
-    }
+    if (Number.isNaN(date.getTime())) return "";
 
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -269,232 +275,154 @@ const toDateInput = (value?: string | Date | null) => {
     return `${year}-${month}-${day}`;
 };
 
-// ======================================================
-// PAGE
-// ======================================================
+
+// COMPONENT
+
 
 const InitiateUpgrade = () => {
     const navigate = useNavigate();
     const { id: upgradeId } = useParams<{ id: string }>();
-    const [searchParams] = useSearchParams();
 
     const { user } = useAuthStore();
 
-    const isSuperAdmin = isSuperAdminRole(user);
-    const isEmployee = isEmployeeRole(user);
+    const companyId = String(user?.companyId ?? "");
     const isEditMode = Boolean(upgradeId);
+    const isSuperAdmin = isSuperAdminRole(user);
 
-    // --------------------------------------------------
+    const hasViewPermission = canViewModule(user, MODULE_NAME);
+    const hasCreatePermission = canCreateInModule(user, MODULE_NAME);
+    const hasEditPermission = canEditInModule(user, MODULE_NAME);
+
+    const isAccessDenied =
+        isSuperAdmin ||
+        !hasViewPermission ||
+        (isEditMode ? !hasEditPermission : !hasCreatePermission);
+
+
     // STATE
-    // --------------------------------------------------
 
-    const [companies, setCompanies] = useState<Option[]>([]);
-
-    const [selectedCompanyId, setSelectedCompanyId] =
-        useState(
-            searchParams.get("companyId") ?? "",
-        );
 
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [categories, setCategories] = useState<Option[]>([]);
 
-    const [selectedEmployeeId, setSelectedEmployeeId] =
-        useState("");
-
+    const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
     const [selectedEmployee, setSelectedEmployee] =
         useState<Employee | null>(null);
+
+    const [upgradeRequest, setUpgradeRequest] =
+        useState<UpgradeRequest | null>(null);
 
     const [upgradeType, setUpgradeType] = useState("");
     const [effectiveDate, setEffectiveDate] = useState("");
 
+    const [proposedData, setProposedData] =
+        useState<ProposedData>({ ...INITIAL_PROPOSED_DATA });
+
     const [reason, setReason] = useState("");
     const [remarks, setRemarks] = useState("");
-
-    const [proposedData, setProposedData] =
-        useState<ProposedData>(initialProposedData);
-
-    const [upgradeRequest, setUpgradeRequest] =
-        useState<UpgradeRequest | null>(null);
 
     const [loading, setLoading] = useState(false);
     const [detailLoading, setDetailLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
-    // --------------------------------------------------
-    // COMPANY
-    // --------------------------------------------------
 
-    const companyId = String(
-        isSuperAdmin
-            ? selectedCompanyId
-            : user?.companyId ?? "",
-    );
+    // LOAD EMPLOYEES AND CATEGORIES
 
-    // --------------------------------------------------
-    // COMPANIES - SUPER ADMIN
-    // --------------------------------------------------
 
     useEffect(() => {
-        if (!isSuperAdmin) return;
-
-        let active = true;
-
-        const loadCompanies = async () => {
-            try {
-                const response = await getCompanies();
-
-                if (!active) return;
-
-                setCompanies(
-                    toOptions(
-                        getResponseData<Record<string, unknown>>(
-                            response,
-                        ),
-                    ),
-                );
-            } catch {
-                if (active) {
-                    toast.error("Unable to load companies");
-                }
-            }
-        };
-
-        loadCompanies();
-
-        return () => {
-            active = false;
-        };
-    }, [isSuperAdmin]);
-
-    // --------------------------------------------------
-    // COMPANY DATA
-    // --------------------------------------------------
-
-    useEffect(() => {
-        let active = true;
-
-        if (!companyId) {
+        if (isAccessDenied || !companyId) {
             setEmployees([]);
             setCategories([]);
-            setLoading(false);
-
-            return () => {
-                active = false;
-            };
-        }
-
-        const loadCompanyData = async () => {
-            setLoading(true);
-
-            try {
-                // Edit mode gets employee details from the request.
-                // Avoid loading the employee list unnecessarily.
-                if (!isEditMode) {
-                    try {
-                        const employeeRes = await getEmployees(companyId);
-
-                        if (!active) return;
-
-                        setEmployees(
-                            getResponseData<Employee>(employeeRes),
-                        );
-                    } catch {
-                        if (active) {
-                            toast.error("Unable to load employees");
-                        }
-                    }
-                }
-
-                // Employees should not need broad Category module access.
-                // A restricted department-list endpoint can be added later.
-                if (!isEmployee) {
-                    try {
-                        const categoryRes = await getCategories(companyId);
-
-                        if (!active) return;
-
-                        setCategories(
-                            toOptions(
-                                getResponseData<Record<string, unknown>>(
-                                    categoryRes,
-                                ),
-                            ),
-                        );
-                    } catch {
-                        if (active) {
-                            toast.error("Unable to load departments");
-                        }
-                    }
-                } else {
-                    setCategories([]);
-                }
-            } finally {
-                if (active) {
-                    setLoading(false);
-                }
-            }
-        };
-
-        loadCompanyData();
-
-        return () => {
-            active = false;
-        };
-    }, [companyId, isEditMode, isEmployee]);
-
-    // --------------------------------------------------
-    // LOAD EXISTING REQUEST - EDIT MODE
-    // --------------------------------------------------
-
-    useEffect(() => {
-        if (!isEditMode || !upgradeId || !companyId) {
             return;
         }
 
         let active = true;
 
-        const loadUpgradeRequest = async () => {
-            setDetailLoading(true);
+        const loadData = async () => {
+            setLoading(true);
 
             try {
-                const response = await getUpgradeRequestById(
-                    upgradeId,
-                    companyId,
-                );
+                const categoryResponse = await getCategories(companyId);
 
                 if (!active) return;
 
-                const request = getResponseRecord<UpgradeRequest>(
-                    response,
+                setCategories(
+                    toOptions(
+                        getResponseData<Record<string, unknown>>(
+                            categoryResponse,
+                        ),
+                    ),
                 );
+
+                if (!isEditMode) {
+                    const employeeResponse = await getEmployees(companyId);
+
+                    if (!active) return;
+
+                    setEmployees(getResponseData<Record<string, unknown>>(employeeResponse,)
+                        .map(toEmployee)
+                        .filter((employee) => employee.id && employee.name),
+                    );
+                }
+            } catch (error) {
+                if (!active) return;
+
+                toast.error(
+                    getErrorMessage(error) || "Unable to load employee data",
+                );
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
+
+        void loadData();
+
+        return () => {
+            active = false;
+        };
+    }, [companyId, isEditMode, isAccessDenied]);
+
+
+    // LOAD SENT-BACK REQUEST
+
+
+    useEffect(() => {
+        if (
+            isAccessDenied || !isEditMode || !upgradeId || !companyId
+        ) {
+            return;
+        }
+
+        let active = true;
+
+        const loadRequest = async () => {
+            setDetailLoading(true);
+
+            try {
+                const response = await getUpgradeRequestById(upgradeId);
+
+                if (!active) return;
+
+                const request = getResponseRecord<UpgradeRequest>(response);
 
                 if (!request) {
                     throw new Error("Upgrade request not found");
                 }
 
                 if (request.status !== "SENT_BACK") {
-                    toast.error(
-                        "Only sent-back requests can be edited",
-                    );
+                    toast.error("Only sent-back requests can be edited");
                     navigate("/employee-upgrade/dashboard");
                     return;
                 }
 
                 if (request.requestedById !== String(user?.id ?? "")) {
-                    toast.error(
-                        "You are not allowed to edit this request",
-                    );
+                    toast.error("You are not allowed to edit this request");
                     navigate("/employee-upgrade/dashboard");
                     return;
                 }
 
-                if (
-                    request.companyId &&
-                    request.companyId !== companyId
-                ) {
-                    toast.error(
-                        "This request belongs to another company",
-                    );
+                if (request.companyId !== companyId) {
+                    toast.error("This request belongs to another company");
                     navigate("/employee-upgrade/dashboard");
                     return;
                 }
@@ -504,35 +432,20 @@ const InitiateUpgrade = () => {
                 const currentData = request.currentData ?? {};
                 const employeeData = request.employee ?? {};
 
-                const employee: Employee = {
+                const employee = toEmployee({
+                    ...employeeData,
                     id: request.employeeId,
                     name: employeeData.name ?? "Employee",
-                    employeeCode: employeeData.employeeCode ?? null,
-                    designation:
-                        employeeData.designation ??
-                        (currentData.designation as string | null) ??
-                        null,
-                    grossSalary:
-                        employeeData.grossSalary ??
-                        (currentData.grossSalary as number | null) ??
-                        null,
-                    categoryId:
-                        employeeData.categoryId ??
-                        (currentData.categoryId as string | null) ??
-                        null,
-                    branchId: employeeData.branchId ?? null,
-                    employmentStatus:
-                        employeeData.employmentStatus ?? null,
-                };
+                    designation: employeeData.designation ?? currentData.designation,
+                    grossSalary: employeeData.grossSalary ?? currentData.grossSalary,
+                    categoryId: employeeData.categoryId ?? currentData.categoryId,
+                });
 
                 setSelectedEmployee(employee);
                 setSelectedEmployeeId(request.employeeId);
 
                 setUpgradeType(request.upgradeType);
-
-                setEffectiveDate(
-                    toDateInput(request.effectiveDate),
-                );
+                setEffectiveDate(toDateInput(request.effectiveDate));
 
                 setReason(request.reason ?? "");
                 setRemarks(request.remarks ?? "");
@@ -540,367 +453,265 @@ const InitiateUpgrade = () => {
                 const proposed = request.proposedData ?? {};
 
                 setProposedData({
-                    designation:
-                        proposed.designation !== null &&
-                            proposed.designation !== undefined
-                            ? String(proposed.designation)
-                            : "",
+                    designation: proposed.designation == null ? "" : String(proposed.designation),
 
-                    grossSalary:
-                        proposed.grossSalary !== null &&
-                            proposed.grossSalary !== undefined
-                            ? String(proposed.grossSalary)
-                            : "",
+                    grossSalary: proposed.grossSalary == null ? "" : String(proposed.grossSalary),
 
-                    categoryId:
-                        proposed.categoryId !== null &&
-                            proposed.categoryId !== undefined
-                            ? String(proposed.categoryId)
-                            : "",
+                    categoryId: proposed.categoryId == null ? "" : String(proposed.categoryId),
                 });
             } catch (error) {
                 if (!active) return;
 
-                const message = (
-                    error as {
-                        response?: {
-                            data?: { message?: string };
-                        };
-                        message?: string;
-                    }
-                )?.response?.data?.message;
-
-                toast.error(
-                    message ||
-                    "Unable to load upgrade request",
+                toast.error(getErrorMessage(error) || "Unable to load upgrade request",
                 );
             } finally {
-                if (active) {
-                    setDetailLoading(false);
-                }
+                if (active) setDetailLoading(false);
             }
         };
 
-        loadUpgradeRequest();
+        void loadRequest();
 
         return () => {
             active = false;
         };
-    }, [
-        isEditMode,
-        upgradeId,
-        companyId,
-        user?.id,
-        navigate,
-    ]);
+    }, [isAccessDenied, isEditMode, upgradeId, companyId, user?.id, navigate,]);
 
-    // --------------------------------------------------
-    // SELECTED EMPLOYEE - CREATE MODE
-    // --------------------------------------------------
+
+    // CURRENT EMPLOYEE
+
 
     const currentEmployee = useMemo(() => {
-        if (isEditMode) {
-            return selectedEmployee;
-        }
-
-        return (
-            employees.find(
-                (employee) =>
-                    employee.id === selectedEmployeeId,
-            ) ?? null
-        );
-    }, [
-        isEditMode,
-        selectedEmployee,
-        employees,
-        selectedEmployeeId,
+        if (isEditMode) return selectedEmployee;
+        return employees.find((employee) => employee.id === selectedEmployeeId,) ?? null;
+    }, [isEditMode, selectedEmployee, employees, selectedEmployeeId,
     ]);
 
-    // --------------------------------------------------
-    // DEPARTMENT OPTIONS
-    // --------------------------------------------------
 
-    const departmentOptions = useMemo(() => {
-        if (!currentEmployee?.branchId) {
-            return [];
-        }
+    // CATEGORY OPTIONS FOR SELECTED EMPLOYEE
 
-        return categories.filter(
-            (category) =>
-                category.branchId === currentEmployee.branchId,
-        );
-    }, [categories, currentEmployee]);
 
-    // --------------------------------------------------
+    const categoryOptions = useMemo(() => {
+        const branchId = currentEmployee?.branchId;
+
+        if (!branchId) return [];
+
+        return categories.filter((category) => category.branchId === branchId,);
+    }, [categories, currentEmployee?.branchId]);
+
+
     // UPDATE PROPOSED DATA
-    // --------------------------------------------------
 
-    const updateProposedData = (
-        field: FieldKey,
-        value: string,
-    ) => {
+
+    const updateProposedData = (field: FieldKey, value: string) => {
         setProposedData((previous) => ({
             ...previous,
             [field]: value,
         }));
     };
 
-    // --------------------------------------------------
-    // EMPLOYEE CHANGE
-    // --------------------------------------------------
-
     const handleEmployeeChange = (employeeId: string) => {
         setSelectedEmployeeId(employeeId);
-        setProposedData(initialProposedData);
+        setProposedData({ ...INITIAL_PROPOSED_DATA });
     };
 
-    // --------------------------------------------------
-    // DISPLAY VALUES
-    // --------------------------------------------------
 
-    const display = (
-        kind: FieldKind,
-        value: unknown,
-    ): string => {
-        if (
-            value === null ||
-            value === undefined ||
-            value === ""
-        ) {
-            return "—";
-        }
+    // CURRENT VS PROPOSED CHANGES
 
-        switch (kind) {
-            case "money":
-                return Number.isFinite(Number(value))
-                    ? inr(Number(value))
-                    : "—";
-
-            case "category":
-                return nameOf(categories, String(value));
-
-            default:
-                return String(value);
-        }
-    };
-
-    // --------------------------------------------------
-    // CHANGE DETECTION
-    // --------------------------------------------------
 
     const changes = useMemo<Changes>(() => {
         const result: Changes = {};
 
-        if (!currentEmployee) {
-            return result;
-        }
+        if (!currentEmployee) return result;
 
-        FIELDS.forEach((field) => {
-            const raw = proposedData[field.key].trim();
+        FIELDS.forEach(({ key, kind }) => {
+            const value = proposedData[key].trim();
 
-            if (!raw) return;
+            if (!value) return;
 
-            const current = currentEmployee[field.key];
+            const currentValue = currentEmployee[key];
 
-            if (field.kind === "money") {
-                const salary = Number(raw);
+            if (kind === "money") {
+                const salary = Number(value);
 
-                if (
-                    Number.isFinite(salary) &&
-                    salary >= 0 &&
-                    salary !== Number(current ?? 0)
+                if (Number.isFinite(salary) && salary >= 0 && salary !== Number(currentValue ?? 0)
                 ) {
-                    result[field.key] = salary;
+                    result[key] = salary;
                 }
 
                 return;
             }
 
-            if (raw !== String(current ?? "")) {
-                result[field.key] = raw;
+            if (value !== String(currentValue ?? "")) {
+                result[key] = value;
             }
         });
 
         return result;
     }, [currentEmployee, proposedData]);
 
-    // --------------------------------------------------
-    // SALARY HIKE
-    // --------------------------------------------------
+
+    // DISPLAY VALUE
+
+
+    const displayValue = (kind: FieldKind, value: unknown): string => {
+        if (value == null || value === "") return "—";
+
+        if (kind === "money") {
+            return Number.isFinite(Number(value))
+                ? formatCurrency(Number(value))
+                : "—";
+        }
+
+        if (kind === "category") {
+            return nameOf(categories, String(value));
+        }
+
+        return String(value);
+    };
+
+
+    // SALARY CHANGE PERCENTAGE
+
 
     const hikePercent = useMemo(() => {
         const oldSalary = Number(currentEmployee?.grossSalary);
 
-        if (
-            !("grossSalary" in changes) ||
-            !(oldSalary > 0)
-        ) {
+        if (!("grossSalary" in changes) || oldSalary <= 0) {
             return null;
         }
 
-        return (
-            Math.round(
-                (
-                    (
-                        Number(changes.grossSalary) -
-                        oldSalary
-                    ) /
-                    oldSalary
-                ) * 1000,
-            ) / 10
-        );
-    }, [currentEmployee, changes]);
+        return Math.round(
+            ((Number(changes.grossSalary) - oldSalary) / oldSalary) * 1000,
+        ) / 10;
+    }, [currentEmployee?.grossSalary, changes]);
 
-    // --------------------------------------------------
+
+    // APPROVER COMMENTS
+
+
+    const approverComments = useMemo(() => 
+        (upgradeRequest?.approvals ?? []).filter((approval) => Boolean(approval.comments?.trim()),), [upgradeRequest],
+    );
+
+
     // SUBMIT
-    // --------------------------------------------------
 
-    const handleSubmit = async (
-        event: FormEvent<HTMLFormElement>,
-    ) => {
+
+    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        if (isAccessDenied) { toast.error("You do not have permission"); return; }
 
         if (!companyId) {
-            return toast.error("Please select a company");
+            toast.error("Company context is missing");
+            return;
         }
 
         if (!currentEmployee) {
-            return toast.error("Please select an employee");
+            toast.error("Please select an employee");
+            return;
         }
 
         if (!effectiveDate || !reason.trim()) {
-            return toast.error(
-                "Please fill all required fields",
-            );
+            toast.error("Please fill all required fields");
+            return;
         }
 
         if (!isEditMode && !upgradeType) {
-            return toast.error("Please select upgrade type");
+            toast.error("Please select upgrade type");
+            return;
         }
 
-        if (proposedData.grossSalary !== "") {
+        if (proposedData.grossSalary.trim() !== "") {
             const salary = Number(proposedData.grossSalary);
 
-            if (
-                !Number.isFinite(salary) ||
-                salary < 0
-            ) {
-                return toast.error(
-                    "Please enter a valid gross salary",
-                );
+            if (!Number.isFinite(salary) || salary < 0) {
+                toast.error("Please enter a valid gross salary");
+                return;
             }
         }
 
         if (!Object.keys(changes).length) {
-            return toast.error(
-                "Nothing is different from the current details. Change at least one field.",
-            );
+            toast.error("Please change at least one employee detail");
+            return;
         }
 
         const updatedProposedData = {
-            ...(changes.designation !== undefined
-                ? { designation: String(changes.designation) }
-                : {}),
-
-            ...(changes.categoryId !== undefined
-                ? { categoryId: String(changes.categoryId) }
-                : {}),
-
-            ...(changes.grossSalary !== undefined
-                ? { grossSalary: Number(changes.grossSalary) }
-                : {}),
+            ...(changes.designation !== undefined && {
+                designation: String(changes.designation),
+            }),
+            ...(changes.categoryId !== undefined && {
+                categoryId: String(changes.categoryId),
+            }),
+            ...(changes.grossSalary !== undefined && {
+                grossSalary: Number(changes.grossSalary),
+            }),
         };
 
         try {
             setSubmitting(true);
 
             if (isEditMode && upgradeId) {
-                await resubmitUpgradeRequest(
-                    upgradeId,
-                    {
-                        proposedData: updatedProposedData,
-                        effectiveDate,
-                        reason: reason.trim(),
-                        remarks: remarks.trim() || null,
-                    },
-                    companyId,
-                );
+                await resubmitUpgradeRequest(upgradeId, {
+                    proposedData: updatedProposedData,
+                    effectiveDate,
+                    reason: reason.trim(),
+                    remarks: remarks.trim() || null,
+                });
 
-                toast.success(
-                    "Upgrade request resubmitted successfully",
-                );
+                toast.success("Upgrade request resubmitted successfully");
             } else {
-                const payload = {
+                await createUpgradeRequest({
                     employeeId: currentEmployee.id,
                     upgradeType,
                     proposedData: updatedProposedData,
                     effectiveDate,
                     reason: reason.trim(),
                     remarks: remarks.trim() || undefined,
-                };
+                });
 
-                await api.post(
-                    "/employee-upgrades",
-                    payload,
-                    {
-                        params: { companyId },
-                    },
-                );
-
-                toast.success(
-                    "Upgrade request created successfully",
-                );
+                toast.success("Upgrade request created successfully");
             }
 
             navigate("/employee-upgrade/dashboard");
         } catch (error) {
-            const message = (
-                error as {
-                    response?: {
-                        data?: {
-                            message?: string;
-                        };
-                    };
-                }
-            )?.response?.data?.message;
-
             toast.error(
-                message ||
-                (
-                    isEditMode
-                        ? "Unable to resubmit upgrade request"
-                        : "Unable to create upgrade request"
-                ),
+                getErrorMessage(error) ||
+                (isEditMode
+                    ? "Unable to resubmit upgrade request"
+                    : "Unable to create upgrade request"),
             );
         } finally {
             setSubmitting(false);
         }
     };
 
-    // --------------------------------------------------
-    // NAVIGATION
-    // --------------------------------------------------
-
     const goBack = () => {
         navigate("/employee-upgrade/dashboard");
     };
 
-    // --------------------------------------------------
-    // APPROVER COMMENTS
-    // --------------------------------------------------
 
-    const approverComments = useMemo(
-        () =>
-            (upgradeRequest?.approvals ?? []).filter(
-                (approval) =>
-                    Boolean(approval.comments?.trim()),
-            ),
-        [upgradeRequest],
-    );
+    // ACCESS CONTROL
 
-    // ==================================================
+
+    if (isAccessDenied) {
+        return (
+            <div className="p-6">
+                <Card>
+                    <CardContent className="py-10 text-center">
+                        <Lock className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+                        <p className="font-medium">Access Denied</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            You do not have permission to access this page.
+                        </p>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+
+   
     // JSX
-    // ==================================================
+   
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-4">
@@ -908,33 +719,29 @@ const InitiateUpgrade = () => {
             {/* HEADER */}
 
             <div className="flex min-w-0 items-center gap-3">
-                <Button 
+                <Button
                     type="button"
                     variant="add"
                     size="icon"
                     className="shrink-0 cursor-pointer"
-                    aria-label="Back to dashboard"
                     onClick={goBack}
+                    aria-label="Back"
                 >
                     <ArrowLeft className="h-4 w-4" />
                 </Button>
 
                 <div className="min-w-0">
                     <h2 className="text-base font-semibold">
-                        {isEditMode
-                            ? "Edit upgrade request"
-                            : "Initiate upgrade"}
+                        {isEditMode ? "Edit upgrade request" : "Initiate upgrade"}
                     </h2>
 
                     <p className="text-sm text-muted-foreground">
                         {isEditMode
-                            ? "Update the sent-back request and resubmit it for approval."
-                            : "Create a promotion, increment or department transfer request."}
+                            ? "Update the sent-back request and resubmit it."
+                            : "Create a promotion, increment or category transfer request."}
                     </p>
                 </div>
             </div>
-
-            {/* LOADING */}
 
             {(loading || detailLoading) && (
                 <p className="text-sm text-muted-foreground">
@@ -947,66 +754,31 @@ const InitiateUpgrade = () => {
                 className="flex w-full min-w-0 flex-col gap-4"
             >
 
-                {/* EMPLOYEE SELECTION */}
+                {/* EMPLOYEE */}
 
-                <Card className={cardClass}>
+                <Card className={CARD_CLASS}>
                     <CardHeader className="p-4 pb-2">
                         <CardTitle className="text-base">
-                            Employee selection
+                            Employee Selection
                         </CardTitle>
-
                         <CardDescription>
                             {isEditMode
-                                ? "Employee details cannot be changed while resubmitting."
-                                : "Select company and employee."}
+                                ? "Employee cannot be changed while resubmitting."
+                                : "Select an employee from your company."}
                         </CardDescription>
                     </CardHeader>
 
-                    <CardContent className="grid min-w-0 grid-cols-1 gap-4 p-4 pt-2 md:grid-cols-2">
-
-                        {isSuperAdmin && (
-                            <div className="min-w-0 space-y-2">
-                                <Label>Company *</Label>
-
-                                <Select
-                                    value={selectedCompanyId}
-                                    onValueChange={setSelectedCompanyId}
-                                    disabled={isEditMode}
-                                >
-                                    <SelectTrigger className={triggerClass}>
-                                        <SelectValue placeholder="Select company" />
-                                    </SelectTrigger>
-
-                                    <SelectContent
-                                        position="popper"
-                                        className={contentClass}
-                                    >
-                                        {companies.map((company) => (
-                                            <SelectItem
-                                                key={company.id}
-                                                value={company.id}
-                                            >
-                                                {company.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        )}
-
-                        <div className="min-w-0 space-y-2">
+                    <CardContent className="grid grid-cols-1 gap-4 p-4 pt-2 md:grid-cols-2">
+                        <div className="space-y-2">
                             <Label>Employee *</Label>
 
                             {isEditMode ? (
                                 <div className="flex min-h-10 items-center gap-2 rounded-md border bg-muted/40 px-3 text-sm">
                                     <Lock className="h-4 w-4 text-muted-foreground" />
-
-                                    <span>
-                                        {currentEmployee?.name ?? "Loading employee..."}
-                                        {currentEmployee?.employeeCode
-                                            ? ` (${currentEmployee.employeeCode})`
-                                            : ""}
-                                    </span>
+                                    {currentEmployee?.name ?? "Loading employee..."}
+                                    {currentEmployee?.employeeCode
+                                        ? ` (${currentEmployee.employeeCode})`
+                                        : ""}
                                 </div>
                             ) : (
                                 <Select
@@ -1014,21 +786,13 @@ const InitiateUpgrade = () => {
                                     onValueChange={handleEmployeeChange}
                                     disabled={!companyId || loading}
                                 >
-                                    <SelectTrigger className={triggerClass}>
-                                        <SelectValue
-                                            placeholder={
-                                                !companyId
-                                                    ? "Select a company first"
-                                                    : loading
-                                                        ? "Loading employees..."
-                                                        : "Select employee"
-                                            }
-                                        />
+                                    <SelectTrigger className={TRIGGER_CLASS}>
+                                        <SelectValue placeholder="Select employee" />
                                     </SelectTrigger>
 
                                     <SelectContent
                                         position="popper"
-                                        className={contentClass}
+                                        className={CONTENT_CLASS}
                                     >
                                         {employees.map((employee) => (
                                             <SelectItem
@@ -1050,28 +814,25 @@ const InitiateUpgrade = () => {
 
                 {/* UPGRADE INFORMATION */}
 
-                <Card className={cardClass}>
+                <Card className={CARD_CLASS}>
                     <CardHeader className="p-4 pb-2">
                         <CardTitle className="text-base">
-                            Upgrade information
+                            Upgrade Information
                         </CardTitle>
-
                         <CardDescription>
-                            Enter upgrade type and effective date.
+                            Select upgrade type and effective date.
                         </CardDescription>
                     </CardHeader>
 
-                    <CardContent className="grid min-w-0 grid-cols-1 gap-4 p-4 pt-2 md:grid-cols-2">
-
-                        <div className="min-w-0 space-y-2">
-                            <Label>Upgrade type *</Label>
+                    <CardContent className="grid grid-cols-1 gap-4 p-4 pt-2 md:grid-cols-2">
+                        <div className="space-y-2">
+                            <Label>Upgrade Type *</Label>
 
                             {isEditMode ? (
                                 <div className="flex min-h-10 items-center gap-2 rounded-md border bg-muted/40 px-3 text-sm">
                                     <Lock className="h-4 w-4 text-muted-foreground" />
-
                                     {UPGRADE_TYPES.find(
-                                        (type) => type.value === upgradeType,
+                                        (item) => item.value === upgradeType,
                                     )?.label ?? upgradeType}
                                 </div>
                             ) : (
@@ -1079,17 +840,17 @@ const InitiateUpgrade = () => {
                                     value={upgradeType}
                                     onValueChange={setUpgradeType}
                                 >
-                                    <SelectTrigger className={triggerClass}>
+                                    <SelectTrigger className={TRIGGER_CLASS}>
                                         <SelectValue placeholder="Select upgrade type" />
                                     </SelectTrigger>
 
                                     <SelectContent position="popper">
-                                        {UPGRADE_TYPES.map((type) => (
+                                        {UPGRADE_TYPES.map((item) => (
                                             <SelectItem
-                                                key={type.value}
-                                                value={type.value}
+                                                key={item.value}
+                                                value={item.value}
                                             >
-                                                {type.label}
+                                                {item.label}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -1097,12 +858,10 @@ const InitiateUpgrade = () => {
                             )}
                         </div>
 
-                        <div className="min-w-0 space-y-2">
-                            <Label>Effective date *</Label>
-
+                        <div className="space-y-2">
+                            <Label>Effective Date *</Label>
                             <Input
                                 type="date"
-                                className="w-full min-w-0"
                                 value={effectiveDate}
                                 onChange={(event) =>
                                     setEffectiveDate(event.target.value)
@@ -1112,17 +871,16 @@ const InitiateUpgrade = () => {
                     </CardContent>
                 </Card>
 
-                {/* APPROVER COMMENTS */}
+                {/* APPROVAL COMMENTS */}
 
                 {isEditMode && approverComments.length > 0 && (
-                    <Card className={cardClass}>
+                    <Card className={CARD_CLASS}>
                         <CardHeader className="p-4 pb-2">
                             <CardTitle className="text-base">
-                                Approval feedback
+                                Approval Feedback
                             </CardTitle>
-
                             <CardDescription>
-                                Review the comments before resubmitting.
+                                Review approver comments before resubmitting.
                             </CardDescription>
                         </CardHeader>
 
@@ -1134,8 +892,7 @@ const InitiateUpgrade = () => {
                                 >
                                     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                                         <p className="text-sm font-medium">
-                                            {approval.approver?.name ??
-                                                "Approver"}
+                                            {approval.approver?.name ?? "Approver"}
                                         </p>
 
                                         <span className="text-xs text-muted-foreground">
@@ -1154,54 +911,70 @@ const InitiateUpgrade = () => {
 
                 {/* PROPOSED DETAILS */}
 
-                <Card className={cardClass}>
+                <Card className={CARD_CLASS}>
                     <CardHeader className="p-4 pb-2">
                         <CardTitle className="text-base">
-                            Proposed employee details
+                            Proposed Employee Details
                         </CardTitle>
-
                         <CardDescription>
-                            Fill only the fields that need to change.
-                            Empty fields will remain unchanged.
+                            Fill only the fields you want to change. Empty fields will remain unchanged.
                         </CardDescription>
                     </CardHeader>
 
-                    <CardContent className="grid min-w-0 grid-cols-1 gap-4 p-4 pt-2 md:grid-cols-2">
-
+                    <CardContent className="grid grid-cols-1 gap-4 p-4 pt-2">
                         {FIELDS.map((field) => (
-                            <div
-                                key={field.key}
-                                className="min-w-0 space-y-2"
-                            >
+                            <div key={field.key} className="space-y-2">
                                 <Label>
-                                    New {field.label.toLowerCase()}
+                                    New {field.label}
                                 </Label>
 
-                                {field.kind === "text" ||
-                                    field.kind === "money" ? (
-                                    <Input
-                                        type={
-                                            field.kind === "money"
-                                                ? "number"
-                                                : "text"
+                                {field.kind === "category" ? (
+                                    <Select
+                                        value={proposedData.categoryId}
+                                        onValueChange={(value) =>
+                                            updateProposedData("categoryId", value)
                                         }
-                                        min={
-                                            field.kind === "money"
-                                                ? "0"
-                                                : undefined
-                                        }
-                                        step={
-                                            field.kind === "money"
-                                                ? "0.01"
-                                                : undefined
-                                        }
-                                        placeholder={`Enter new ${field.label.toLowerCase()}`}
                                         disabled={
                                             !currentEmployee ||
+                                            !currentEmployee.branchId ||
+                                            categoryOptions.length === 0 ||
                                             detailLoading
                                         }
-                                        className="w-full min-w-0"
+                                    >
+                                        <SelectTrigger className={TRIGGER_CLASS}>
+                                            <SelectValue
+                                                placeholder={
+                                                    !currentEmployee?.branchId
+                                                        ? "Employee branch not assigned"
+                                                        : categoryOptions.length === 0
+                                                            ? "No categories available for this branch"
+                                                            : "Select proposed category"
+                                                }
+                                            />
+                                        </SelectTrigger>
+
+                                        <SelectContent
+                                            position="popper"
+                                            className={CONTENT_CLASS}
+                                        >
+                                            {categoryOptions.map((category) => (
+                                                <SelectItem
+                                                    key={category.id}
+                                                    value={category.id}
+                                                >
+                                                    {category.name}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                ) : (
+                                    <Input
+                                        type={field.kind === "money" ? "number" : "text"}
+                                        min={field.kind === "money" ? "0" : undefined}
+                                        step={field.kind === "money" ? "0.01" : undefined}
+                                        placeholder={`Enter new ${field.label.toLowerCase()}`}
                                         value={proposedData[field.key]}
+                                        disabled={!currentEmployee || detailLoading}
                                         onChange={(event) =>
                                             updateProposedData(
                                                 field.key,
@@ -1209,57 +982,7 @@ const InitiateUpgrade = () => {
                                             )
                                         }
                                     />
-                                ) : (
-                                    <Select
-                                        value={proposedData.categoryId}
-                                        onValueChange={(value) =>
-                                            updateProposedData(
-                                                "categoryId",
-                                                value,
-                                            )
-                                        }
-                                        disabled={
-                                            !currentEmployee ||
-                                            !currentEmployee.branchId ||
-                                            categories.length === 0 ||
-                                            detailLoading
-                                        }
-                                    >
-                                        <SelectTrigger className={triggerClass}>
-                                            <SelectValue
-                                                placeholder={
-                                                    !currentEmployee?.branchId
-                                                        ? "Employee branch not assigned"
-                                                        : categories.length === 0
-                                                            ? "Department options unavailable"
-                                                            : "Select department"
-                                                }
-                                            />
-                                        </SelectTrigger>
-
-                                        <SelectContent
-                                            position="popper"
-                                            className={contentClass}
-                                        >
-                                            {departmentOptions.map((option) => (
-                                                <SelectItem
-                                                    key={option.id}
-                                                    value={option.id}
-                                                >
-                                                    {option.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
                                 )}
-
-                                {field.kind === "category" &&
-                                    isEmployee &&
-                                    !isEditMode && (
-                                        <p className="text-xs text-muted-foreground">
-                                            Department selection requires an authorized department-list endpoint.
-                                        </p>
-                                    )}
                             </div>
                         ))}
                     </CardContent>
@@ -1268,40 +991,30 @@ const InitiateUpgrade = () => {
                 {/* CURRENT VS PROPOSED */}
 
                 {currentEmployee && (
-                    <Card className={cardClass}>
+                    <Card className={CARD_CLASS}>
                         <CardHeader className="p-4 pb-2">
                             <CardTitle className="text-base">
-                                Current vs proposed
+                                Current vs Proposed
                             </CardTitle>
-
                             <CardDescription>
-                                Review the employee details before submitting.
+                                Review employee details before submitting.
                             </CardDescription>
                         </CardHeader>
 
                         <CardContent className="min-w-0 p-4 pt-2">
-                            <div className="w-full min-w-0 overflow-x-auto rounded-lg border">
+                            <div className="w-full overflow-x-auto rounded-lg border">
                                 <table className="w-full min-w-[420px] text-sm">
                                     <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                                         <tr>
-                                            <th className="px-3 py-2 font-medium">
-                                                Field
-                                            </th>
-
-                                            <th className="px-3 py-2 font-medium">
-                                                Current
-                                            </th>
-
-                                            <th className="px-3 py-2 font-medium">
-                                                Proposed
-                                            </th>
+                                            <th className="px-3 py-2 font-medium">Field</th>
+                                            <th className="px-3 py-2 font-medium">Current</th>
+                                            <th className="px-3 py-2 font-medium">Proposed</th>
                                         </tr>
                                     </thead>
 
                                     <tbody>
                                         {FIELDS.map((field) => {
-                                            const changed =
-                                                field.key in changes;
+                                            const changed = field.key in changes;
 
                                             return (
                                                 <tr
@@ -1323,23 +1036,23 @@ const InitiateUpgrade = () => {
                                                                 : "px-3 py-2"
                                                         }
                                                     >
-                                                        {display(
+                                                        {displayValue(
                                                             field.kind,
                                                             currentEmployee[field.key],
                                                         )}
                                                     </td>
 
                                                     <td className="px-3 py-2 font-medium">
-                                                        {changed ? (
-                                                            display(
+                                                        {changed
+                                                            ? displayValue(
                                                                 field.kind,
                                                                 changes[field.key],
                                                             )
-                                                        ) : (
-                                                            <span className="font-normal text-muted-foreground">
-                                                                No change
-                                                            </span>
-                                                        )}
+                                                            : (
+                                                                <span className="font-normal text-muted-foreground">
+                                                                    No change
+                                                                </span>
+                                                            )}
                                                     </td>
                                                 </tr>
                                             );
@@ -1363,40 +1076,33 @@ const InitiateUpgrade = () => {
 
                 {/* REASON AND REMARKS */}
 
-                <Card className={cardClass}>
+                <Card className={CARD_CLASS}>
                     <CardHeader className="p-4 pb-2">
                         <CardTitle className="text-base">
-                            Reason and remarks
+                            Reason and Remarks
                         </CardTitle>
                     </CardHeader>
 
-                    <CardContent className="grid min-w-0 grid-cols-1 gap-4 p-4 pt-2">
-
-                        <div className="min-w-0 space-y-2">
+                    <CardContent className="grid grid-cols-1 gap-4 p-4 pt-2">
+                        <div className="space-y-2">
                             <Label>Reason *</Label>
-
                             <Textarea
                                 placeholder="Example: Promotion due to excellent performance"
                                 value={reason}
-                                onChange={(event) =>
-                                    setReason(event.target.value)
-                                }
+                                onChange={(event) => setReason(event.target.value)}
                                 rows={3}
-                                className="w-full min-w-0 resize-y"
+                                className="resize-y"
                             />
                         </div>
 
-                        <div className="min-w-0 space-y-2">
+                        <div className="space-y-2">
                             <Label>Remarks</Label>
-
                             <Textarea
                                 placeholder="Additional remarks (optional)"
                                 value={remarks}
-                                onChange={(event) =>
-                                    setRemarks(event.target.value)
-                                }
+                                onChange={(event) => setRemarks(event.target.value)}
                                 rows={2}
-                                className="w-full min-w-0 resize-y"
+                                className="resize-y"
                             />
                         </div>
                     </CardContent>
@@ -1405,17 +1111,19 @@ const InitiateUpgrade = () => {
                 {/* ACTIONS */}
 
                 <div className="flex w-full flex-wrap justify-end gap-2 pb-2">
-                    <Button className="cursor-pointer"
+                    <Button
                         type="button"
                         variant="add"
                         onClick={goBack}
+                        className="cursor-pointer"
                     >
                         Cancel
                     </Button>
 
-                    <Button className="cursor-pointer"
-                        variant="add"
+                    <Button
                         type="submit"
+                        variant="add"
+                        className="cursor-pointer"
                         disabled={
                             submitting ||
                             loading ||
@@ -1428,8 +1136,8 @@ const InitiateUpgrade = () => {
                         {submitting
                             ? "Submitting..."
                             : isEditMode
-                                ? "Resubmit upgrade request"
-                                : "Submit upgrade request"}
+                                ? "Resubmit Upgrade Request"
+                                : "Submit Upgrade Request"}
                     </Button>
                 </div>
             </form>

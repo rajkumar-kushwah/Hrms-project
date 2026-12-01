@@ -18,7 +18,7 @@ import {
     getUpgradeRequests,
     actOnUpgradeRequest,
 } from "@/services/employeeUpgrade.service";
-import { getCompanies } from "@/services/company.service";
+
 import { useAuthStore } from "@/store/auth.store";
 
 import {
@@ -49,14 +49,6 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
 
 // --------------------------------------------------
 // Types
@@ -107,11 +99,6 @@ interface UpgradeRequest {
     myApprovals?: UpgradeApproval[];
 }
 
-interface CompanyOption {
-    id: string;
-    name: string;
-}
-
 type ActionType = "APPROVE" | "REJECT" | "SEND_BACK";
 type ApprovalView = "PENDING" | "COMPLETED";
 
@@ -120,16 +107,6 @@ const MODULE_NAME = "upgrade_approvals";
 // --------------------------------------------------
 // Helpers
 // --------------------------------------------------
-
-const getArray = (response: any): any[] => {
-    const body = response?.data;
-
-    if (Array.isArray(body)) return body;
-    if (Array.isArray(body?.data)) return body.data;
-    if (Array.isArray(body?.companies)) return body.companies;
-
-    return [];
-};
 
 const getRequestArray = (response: any): UpgradeRequest[] => {
     const body = response?.data;
@@ -205,44 +182,32 @@ const getApprovalDecision = (status: string) => {
     switch (status) {
         case "APPROVED":
             return {
-                label: "Approved",
-                variant: "default" as const,
-                className: "bg-green-600 hover:bg-green-700",
+                label: "Approved", variant: "default" as const, className: "bg-green-600 hover:bg-green-700",
             };
 
         case "REJECTED":
             return {
-                label: "Rejected",
-                variant: "destructive" as const,
-                className: "",
+                label: "Rejected", variant: "destructive" as const, className: "",
             };
 
         case "SENT_BACK":
             return {
-                label: "Sent Back",
-                variant: "secondary" as const,
-                className: "",
+                label: "Sent Back", variant: "secondary" as const, className: "",
             };
 
         case "PENDING":
             return {
-                label: "Pending",
-                variant: "outline" as const,
-                className: "",
+                label: "Pending", variant: "outline" as const, className: "",
             };
 
         case "SKIPPED":
             return {
-                label: "Skipped",
-                variant: "outline" as const,
-                className: "",
+                label: "Skipped", variant: "outline" as const, className: "",
             };
 
         default:
             return {
-                label: status,
-                variant: "outline" as const,
-                className: "",
+                label: status, variant: "outline" as const, className: "",
             };
     }
 };
@@ -256,22 +221,15 @@ const ApprovalRequests = () => {
 
     const isSuperAdmin = isSuperAdminRole(user);
 
-    const canViewApproval = canViewModule(
-        user,
-        MODULE_NAME
-    );
+    const canViewApproval = canViewModule(user, MODULE_NAME);
+    const canEditApproval = canEditInModule(user, MODULE_NAME);
 
-    const canEditApproval = canEditInModule(
-        user,
-        MODULE_NAME
-    );
+    // Company is always taken from authenticated session.
+    const companyId = String(user?.companyId ?? "");
 
     // --------------------------------------------------
     // States
     // --------------------------------------------------
-
-    const [companies, setCompanies] = useState<CompanyOption[]>([]);
-    const [selectedCompanyId, setSelectedCompanyId] = useState("");
 
     const [requests, setRequests] = useState<UpgradeRequest[]>([]);
 
@@ -289,61 +247,56 @@ const ApprovalRequests = () => {
     const [actionLoading, setActionLoading] =
         useState<ActionType | null>(null);
 
-    const companyId = String(
-        isSuperAdmin
-            ? selectedCompanyId
-            : user?.companyId ?? ""
-    );
-
-    // --------------------------------------------------
-    // Load Companies
-    // --------------------------------------------------
-
-    useEffect(() => {
-        if (!isSuperAdmin || !canViewApproval) return;
-
-        let active = true;
-
-        const loadCompanies = async () => {
-            try {
-                const response = await getCompanies();
-
-                if (!active) return;
-
-                const list = getArray(response);
-
-                setCompanies(
-                    list.map((company: any) => ({
-                        id: String(company.id),
-                        name:
-                            company.name ??
-                            company.companyName ??
-                            "Company",
-                    }))
-                );
-            } catch (error: any) {
-                if (!active) return;
-
-                toast.error(
-                    error?.response?.data?.message ??
-                    "Unable to load companies"
-                );
-            }
-        };
-
-        void loadCompanies();
-
-        return () => {
-            active = false;
-        };
-    }, [isSuperAdmin, canViewApproval]);
-
     // --------------------------------------------------
     // Fetch Approval Requests
     // --------------------------------------------------
 
+    const getErrorMessage = (error: unknown): string | undefined => {
+        if (typeof error === "string") {
+            return error;
+        }
+
+        if (!error || typeof error !== "object") {
+            return undefined;
+        }
+
+        const err = error as {
+            message?: string;
+            response?: {
+                data?: {
+                    message?: string | string[];
+                    error?: string;
+                    errors?: string[];
+                    data?: {
+                        message?: string;
+                    };
+                };
+            };
+        };
+
+        const responseData = err.response?.data;
+        const backendMessage = responseData?.message;
+
+        if (Array.isArray(backendMessage)) {
+            return backendMessage[0];
+        }
+
+        return (
+            backendMessage ||
+            responseData?.error ||
+            responseData?.data?.message ||
+            responseData?.errors?.[0] ||
+            err.message ||
+            undefined
+        );
+    };
+
     const fetchRequests = useCallback(async () => {
-        if (!canViewApproval || !companyId) {
+        if (
+            isSuperAdmin ||
+            !canViewApproval ||
+            !companyId
+        ) {
             setRequests([]);
             setSelectedRequest(null);
             return;
@@ -353,7 +306,6 @@ const ApprovalRequests = () => {
             setLoading(true);
 
             const response = await getUpgradeRequests(
-                companyId,
                 undefined,
                 activeView
             );
@@ -376,13 +328,18 @@ const ApprovalRequests = () => {
             setSelectedRequest(null);
 
             toast.error(
-                error?.response?.data?.message ??
+                getErrorMessage(error) ??
                 "Unable to load approval requests"
             );
         } finally {
             setLoading(false);
         }
-    }, [companyId, canViewApproval, activeView]);
+    }, [
+        isSuperAdmin,
+        canViewApproval,
+        companyId,
+        activeView,
+    ]);
 
     useEffect(() => {
         void fetchRequests();
@@ -448,6 +405,13 @@ const ApprovalRequests = () => {
                 return (
                     <Badge className="bg-blue-600 hover:bg-blue-700">
                         Applied
+                    </Badge>
+                );
+
+            case "REVOKED":
+                return (
+                    <Badge className="bg-red-600 text-white hover:bg-red-700">
+                        Revoked
                     </Badge>
                 );
 
@@ -597,11 +561,9 @@ const ApprovalRequests = () => {
             return;
         }
 
-        if (activeView !== "PENDING") {
-            return;
-        }
+        if (activeView !== "PENDING") return;
 
-        if (!selectedRequest || !companyId) {
+        if (isSuperAdmin || !companyId || !selectedRequest) {
             toast.error("Please select an upgrade request");
             return;
         }
@@ -622,8 +584,7 @@ const ApprovalRequests = () => {
                 {
                     action,
                     comments: comments.trim() || undefined,
-                },
-                companyId
+                }
             );
 
             if (action === "APPROVE") {
@@ -640,7 +601,7 @@ const ApprovalRequests = () => {
             await fetchRequests();
         } catch (error: any) {
             toast.error(
-                error?.response?.data?.message ??
+                getErrorMessage(error) ??
                 `Unable to ${action.toLowerCase().replace("_", " ")} request`
             );
         } finally {
@@ -654,7 +615,7 @@ const ApprovalRequests = () => {
     // Permission Guard
     // --------------------------------------------------
 
-    if (!canViewApproval) {
+    if (isSuperAdmin || !canViewApproval) {
         return (
             <div className="p-4 md:p-6">
                 <Card>
@@ -696,7 +657,7 @@ const ApprovalRequests = () => {
                     </div>
                 </div>
 
-                <Button
+                <Button className="cursor-pointer"
                     variant="add"
                     size="sm"
                     onClick={() => void fetchRequests()}
@@ -709,36 +670,6 @@ const ApprovalRequests = () => {
                     Refresh
                 </Button>
             </div>
-
-            {/* Company Selector */}
-
-            {isSuperAdmin && (
-                <div className="max-w-sm">
-                    <Select
-                        value={selectedCompanyId}
-                        onValueChange={(value) => {
-                            setSelectedCompanyId(value);
-                            setSelectedRequest(null);
-                            setSearch("");
-                        }}
-                    >
-                        <SelectTrigger>
-                            <SelectValue placeholder="Select company" />
-                        </SelectTrigger>
-
-                        <SelectContent>
-                            {companies.map((company) => (
-                                <SelectItem
-                                    key={company.id}
-                                    value={company.id}
-                                >
-                                    {company.name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </div>
-            )}
 
             {/* Statistics */}
 
@@ -793,7 +724,8 @@ const ApprovalRequests = () => {
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button className="cursor-pointer"
+                        <Button
+                            className="cursor-pointer"
                             size="sm"
                             variant={
                                 activeView === "PENDING"
@@ -810,7 +742,8 @@ const ApprovalRequests = () => {
                             Pending
                         </Button>
 
-                        <Button className="cursor-pointer"
+                        <Button
+                            className="cursor-pointer"
                             size="sm"
                             variant={
                                 activeView === "COMPLETED"
@@ -843,9 +776,9 @@ const ApprovalRequests = () => {
                 </CardHeader>
 
                 <CardContent>
-                    {!companyId && isSuperAdmin ? (
+                    {!companyId ? (
                         <div className="py-10 text-center text-sm text-muted-foreground">
-                            Please select a company to view approval requests.
+                            Your account is not associated with a company.
                         </div>
                     ) : loading ? (
                         <div className="py-10 text-center text-sm text-muted-foreground">
@@ -932,8 +865,7 @@ const ApprovalRequests = () => {
                                                             <span
                                                                 className="block truncate text-sm text-muted-foreground"
                                                                 title={
-                                                                    latestApproval?.comments ??
-                                                                    ""
+                                                                    latestApproval?.comments ?? ""
                                                                 }
                                                             >
                                                                 {latestApproval?.comments || "—"}
@@ -944,9 +876,9 @@ const ApprovalRequests = () => {
 
                                                 {activeView === "PENDING" && canEditApproval && (
                                                     <TableCell className="text-right">
-                                                        <Button
+                                                        <Button className="cursor-pointer"
                                                             size="sm"
-                                                            variant="outline"
+                                                            variant="add"
                                                             onClick={() => {
                                                                 setSelectedRequest(request);
                                                                 setComments("");
@@ -1010,7 +942,7 @@ const ApprovalRequests = () => {
                             </p>
                         </div>
 
-                        <Button
+                        <Button className="cursor-pointer"
                             variant="ghost"
                             size="sm"
                             onClick={() => {
@@ -1172,8 +1104,9 @@ const ApprovalRequests = () => {
                                 </div>
 
                                 <div className="flex flex-wrap gap-2">
-                                    <Button
+                                    <Button className="cursor-pointer"
                                         size="sm"
+                                        variant="add"
                                         onClick={() =>
                                             void handleApprovalAction("APPROVE")
                                         }
@@ -1184,7 +1117,7 @@ const ApprovalRequests = () => {
                                             : "Approve"}
                                     </Button>
 
-                                    <Button
+                                    <Button className="cursor-pointer"
                                         size="sm"
                                         variant="destructive"
                                         onClick={() =>
@@ -1197,7 +1130,7 @@ const ApprovalRequests = () => {
                                             : "Reject"}
                                     </Button>
 
-                                    <Button
+                                    <Button className="cursor-pointer"
                                         size="sm"
                                         variant="outline"
                                         onClick={() =>

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { User } from "../types/auth.types";
+import { useCompanyStore } from "./company.store";
 // import { persist } from "zustand/middleware";
 
 interface AuthState {
@@ -28,7 +29,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
     setInitialized: (val: boolean) => set({ isInitialized: val }),
 
-    logout: () => set({ user: null, isAuthenticated: false, loading: false, isInitialized: true }),
+    logout: () =>{ useCompanyStore.getState().clearSelectedCompany(); set({ user: null, isAuthenticated: false, loading: false, isInitialized: true })},
 
 
 }))

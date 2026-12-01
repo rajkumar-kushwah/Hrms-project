@@ -1,6 +1,9 @@
 export const MODULES = {
     EMPLOYEE: "employee",
     EMPLOYEE_UPGRADE: "employee_upgrade",
+    UPGRADE_DASHBOARD: "upgrade_dashboard",
+    UPGRADE_APPROVALS: "upgrade_approvals",
+
     COMPANY_USERS: "company-users",
     ATTENDANCE: "attendance",
     ATTENDANCE_LIVE: "attendance_live",

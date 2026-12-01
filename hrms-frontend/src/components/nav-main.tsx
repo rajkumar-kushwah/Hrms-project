@@ -17,7 +17,7 @@ import { ChevronRightIcon } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 import { useAuthStore } from "@/store/auth.store";
 import { iconMap } from "@/lib/icon-map";
-import { canViewModule } from "@/utilis/roleUtils";
+import { canViewModule, isSuperAdminRole } from "@/utilis/roleUtils";
 
 // export function NavMain({
 //   items,
@@ -86,12 +86,24 @@ export function NavMain() {
       new Map(items.map((p) => [p.module.id, p])).values()
     );
 
-  const visibleModules = uniquePermissions(
-    permissions.filter(
-      (p) => p.canView && p.module.parentId === null &&
-        canViewModule(user, p.module.name)
-    )
-  ).sort((a, b) => a.module.order - b.module.order);
+const isSuperAdmin = isSuperAdminRole(user);
+
+const visibleModules = uniquePermissions(
+  permissions.filter((p) => {
+    const moduleName = p.module.name;
+
+    // Company Management is only for Super Admin
+    if (moduleName === "company" && !isSuperAdmin) {
+      return false;
+    }
+
+    return (
+      p.canView &&
+      p.module.parentId === null &&
+      canViewModule(user, moduleName)
+    );
+  })
+).sort((a, b) => a.module.order - b.module.order);
 
   return (
     <SidebarGroup>

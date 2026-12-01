@@ -1,13 +1,16 @@
 
 import type { Request, Response } from "express";
+
 import * as EmployeeUpgradeService from "../services/employeeUpgrade.service.js";
 
 import {
     getCompanyId,
-    isCompanyAdminRole,
-    isHRRole,
+    getModuleDataScope,
+    hasModulePermission,
     isSuperAdminRole,
 } from "../utilis/roleUtils.js";
+
+import { MODULES } from "../utilis/moduleUtils.js";
 
 import {
     EmployeeUpgradeStatus,
@@ -16,12 +19,12 @@ import {
 
 import type { ApprovalAction } from "../services/employeeUpgrade.service.js";
 
-// --------------------------------------------------
-// Helpers
-// --------------------------------------------------
+
+// HELPERS
+
 
 const getParamId = (
-    value: string | string[] | undefined
+    value: string | string[] | undefined,
 ): string | null => {
     if (typeof value !== "string" || !value.trim()) {
         return null;
@@ -30,40 +33,82 @@ const getParamId = (
     return value.trim();
 };
 
-const getStringQuery = (
-    value: unknown
-): string | undefined => {
-    return typeof value === "string" && value.trim()
+const getStringQuery = (value: unknown): string | undefined =>
+    typeof value === "string" && value.trim()
         ? value.trim()
         : undefined;
-};
 
 const isApprovalAction = (
-    value: unknown
-): value is ApprovalAction => {
-    return (
-        value === "APPROVE" ||
-        value === "REJECT" ||
-        value === "SEND_BACK"
-    );
+    value: unknown,
+): value is ApprovalAction =>
+    value === "APPROVE" ||
+    value === "REJECT" ||
+    value === "SEND_BACK";
+
+const getPagination = (req: Request) => {
+    const pageValue = getStringQuery(req.query.page);
+    const limitValue = getStringQuery(req.query.limit);
+
+    const page = pageValue ? Number(pageValue) : 1;
+    const limit = limitValue ? Number(limitValue) : 10;
+
+    if (
+        !Number.isInteger(page) ||
+        !Number.isInteger(limit) ||
+        page < 1 ||
+        limit < 1 ||
+        limit > 100
+    ) {
+        return null;
+    }
+
+    return { page, limit };
 };
 
-// --------------------------------------------------
-// Create Employee Upgrade Request
-// --------------------------------------------------
+// Super Admin is not allowed in Employee Upgrade.
+// Company users always use their authenticated session company.
+const isUpgradeAccessAllowed = (req: Request): boolean =>
+    Boolean(req.user?.id) && !isSuperAdminRole(req.user);
+
+const getSelectedCompany = (req: Request): string | null => {
+    if (!isUpgradeAccessAllowed(req)) {
+        return null;
+    }
+
+    const companyId = getCompanyId(req);
+
+    return typeof companyId === "string" && companyId.trim()
+        ? companyId.trim()
+        : null;
+};
+
+const companyError = () => "Company not found.";
+
+const denySuperAdminAccess = (res: Response) =>
+    res.status(403).json({
+        success: false,
+        message: "Super Admin cannot access Employee Upgrade.",
+    });
+
+const denyPermission = (
+    res: Response,
+    message = "You do not have permission to perform this action.",
+) =>
+    res.status(403).json({
+        success: false,
+        message,
+    });
+
+
+// CREATE REQUEST
+
 
 export const createUpgradeRequest = async (
     req: Request,
-    res: Response
+    res: Response,
 ) => {
     try {
         const requestedById = req.user?.id;
-
-        const rawCompanyId = getCompanyId(req);
-        const companyId =
-            typeof rawCompanyId === "string"
-                ? rawCompanyId
-                : null;
 
         if (!requestedById) {
             return res.status(401).json({
@@ -72,13 +117,31 @@ export const createUpgradeRequest = async (
             });
         }
 
+        if (isSuperAdminRole(req.user)) {
+            return denySuperAdminAccess(res);
+        }
+
+        const companyId = getSelectedCompany(req);
+
         if (!companyId) {
             return res.status(400).json({
                 success: false,
-                message: isSuperAdminRole(req.user)
-                    ? "Please select a company before creating an upgrade request."
-                    : "Company not found.",
+                message: companyError(),
             });
+        }
+
+        if (
+            !hasModulePermission(
+                req.user,
+                MODULES.UPGRADE_DASHBOARD,
+                "create",
+                companyId,
+            )
+        ) {
+            return denyPermission(
+                res,
+                "You do not have permission to create upgrade requests.",
+            );
         }
 
         const {
@@ -103,7 +166,7 @@ export const createUpgradeRequest = async (
         if (
             typeof upgradeType !== "string" ||
             !Object.values(EmployeeUpgradeType).includes(
-                upgradeType as EmployeeUpgradeType
+                upgradeType as EmployeeUpgradeType,
             )
         ) {
             return res.status(400).json({
@@ -169,6 +232,12 @@ export const createUpgradeRequest = async (
                         : null,
             });
 
+        if (upgradeType === EmployeeUpgradeType.CORRECTION) {
+            return res.status(400).json({
+                success: false,
+                message: "Use the correction request endpoint for corrections.",
+            });
+        }
         return res.status(201).json({
             success: true,
             message: "Employee upgrade request created successfully.",
@@ -180,30 +249,31 @@ export const createUpgradeRequest = async (
                 ? error.message
                 : "Failed to create employee upgrade request";
 
-        return res.status(400).json({
+        const lower = message.toLowerCase();
+
+        const statusCode =
+            lower.includes("not found") ? 404 :
+                lower.includes("cannot") ||
+                    lower.includes("not belong") ? 403 :
+                    400;
+
+        return res.status(statusCode).json({
             success: false,
             message,
         });
     }
 };
 
-// --------------------------------------------------
-// Get All Employee Upgrade Requests
-// --------------------------------------------------
+
+// GET REQUESTS / APPROVAL VIEWS
 
 
 export const getUpgradeRequests = async (
     req: Request,
-    res: Response
+    res: Response,
 ) => {
     try {
         const userId = req.user?.id;
-
-        const rawCompanyId = getCompanyId(req);
-        const companyId =
-            typeof rawCompanyId === "string"
-                ? rawCompanyId
-                : null;
 
         if (!userId) {
             return res.status(401).json({
@@ -212,33 +282,21 @@ export const getUpgradeRequests = async (
             });
         }
 
-        if (!companyId) {
-            if (isSuperAdminRole(req.user)) {
-                return res.status(200).json({
-                    success: true,
-                    data: [],
-                    pagination: {
-                        total: 0,
-                        page: 1,
-                        limit: 10,
-                        totalPages: 0,
-                    },
-                });
-            }
+        if (isSuperAdminRole(req.user)) {
+            return denySuperAdminAccess(res);
+        }
 
+        const companyId = getSelectedCompany(req);
+
+        if (!companyId) {
             return res.status(400).json({
                 success: false,
-                message: "Please select a company.",
+                message: companyError(),
             });
         }
 
-        const statusValue = getStringQuery(req.query.status);
-        const employeeId = getStringQuery(req.query.employeeId);
-        const search = getStringQuery(req.query.search);
-
-        // Validate and narrow approvalView type
         const approvalViewValue = getStringQuery(
-            req.query.approvalView
+            req.query.approvalView,
         );
 
         if (
@@ -248,29 +306,46 @@ export const getUpgradeRequests = async (
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Invalid approval view. Use PENDING or COMPLETED.",
+                message: "Invalid approval view.",
             });
         }
 
-        const approvalView:
-            | "PENDING"
-            | "COMPLETED"
-            | undefined =
+        const approvalView =
             approvalViewValue === "PENDING" ||
-            approvalViewValue === "COMPLETED"
+                approvalViewValue === "COMPLETED"
                 ? approvalViewValue
                 : undefined;
 
-        const pageValue = getStringQuery(req.query.page);
-        const limitValue = getStringQuery(req.query.limit);
+        // Approval list uses upgrade_approvals permission.
+        // Dashboard list uses upgrade_dashboard permission.
+        const moduleName = approvalView
+            ? MODULES.UPGRADE_APPROVALS
+            : MODULES.UPGRADE_DASHBOARD;
 
-        const page = pageValue ? Number(pageValue) : 1;
-        const limit = limitValue ? Number(limitValue) : 10;
+        if (
+            !hasModulePermission(
+                req.user,
+                moduleName,
+                "view",
+                companyId,
+            )
+        ) {
+            return denyPermission(
+                res,
+                approvalView
+                    ? "You do not have permission to view upgrade approvals."
+                    : "You do not have permission to view employee upgrades.",
+            );
+        }
+
+        const statusValue = getStringQuery(req.query.status);
+        const employeeId = getStringQuery(req.query.employeeId);
+        const search = getStringQuery(req.query.search);
 
         if (
             statusValue &&
             !Object.values(EmployeeUpgradeStatus).includes(
-                statusValue as EmployeeUpgradeStatus
+                statusValue as EmployeeUpgradeStatus,
             )
         ) {
             return res.status(400).json({
@@ -279,18 +354,24 @@ export const getUpgradeRequests = async (
             });
         }
 
-        if (
-            !Number.isInteger(page) ||
-            !Number.isInteger(limit) ||
-            page < 1 ||
-            limit < 1 ||
-            limit > 100
-        ) {
+        const pagination = getPagination(req);
+
+        if (!pagination) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid pagination parameters.",
             });
         }
+
+        // Apply dashboard data scope only to dashboard listing.
+        // Approval listing is restricted by approverId in the service.
+        const scope = approvalView
+            ? undefined
+            : getModuleDataScope(
+                req.user,
+                MODULES.UPGRADE_DASHBOARD,
+                companyId,
+            );
 
         const status =
             approvalView === "PENDING"
@@ -300,9 +381,18 @@ export const getUpgradeRequests = async (
                     : undefined;
 
         const filters: EmployeeUpgradeService.UpgradeListFilters = {
-            ...(status !== undefined ? { status } : {}),
-            ...(employeeId ? { employeeId } : {}),
+            ...pagination,
+
+            ...(status ? { status } : {}),
             ...(search ? { search } : {}),
+
+            ...(scope === "OWN"
+                ? { scopeUserId: userId }
+                : {}),
+
+            ...(scope !== "OWN" && !approvalView && employeeId
+                ? { employeeId }
+                : {}),
 
             ...(approvalView
                 ? {
@@ -310,15 +400,12 @@ export const getUpgradeRequests = async (
                     approverId: userId,
                 }
                 : {}),
-
-            page,
-            limit,
         };
 
         const result =
             await EmployeeUpgradeService.getUpgradeRequests(
                 companyId,
-                filters
+                filters,
             );
 
         return res.status(200).json({
@@ -339,24 +426,15 @@ export const getUpgradeRequests = async (
 };
 
 
-// --------------------------------------------------
-// Get Employee Upgrade Request By ID
-// --------------------------------------------------
+// GET REQUEST BY ID
+
 
 export const getUpgradeRequestById = async (
     req: Request,
-    res: Response
+    res: Response,
 ) => {
     try {
         const userId = req.user?.id;
-
-        const rawCompanyId = getCompanyId(req);
-        const companyId =
-            typeof rawCompanyId === "string"
-                ? rawCompanyId
-                : null;
-
-        const id = getParamId(req.params.id);
 
         if (!userId) {
             return res.status(401).json({
@@ -365,12 +443,17 @@ export const getUpgradeRequestById = async (
             });
         }
 
+        if (isSuperAdminRole(req.user)) {
+            return denySuperAdminAccess(res);
+        }
+
+        const companyId = getSelectedCompany(req);
+        const id = getParamId(req.params.id);
+
         if (!companyId) {
             return res.status(400).json({
                 success: false,
-                message: isSuperAdminRole(req.user)
-                    ? "Please select a company."
-                    : "Company not found.",
+                message: companyError(),
             });
         }
 
@@ -381,11 +464,43 @@ export const getUpgradeRequestById = async (
             });
         }
 
+        const canViewDashboard = hasModulePermission(
+            req.user,
+            MODULES.UPGRADE_DASHBOARD,
+            "view",
+            companyId,
+        );
+
+        const canViewApprovals = hasModulePermission(
+            req.user,
+            MODULES.UPGRADE_APPROVALS,
+            "view",
+            companyId,
+        );
+
+        if (!canViewDashboard && !canViewApprovals) {
+            return denyPermission(
+                res,
+                "You do not have permission to view this upgrade request.",
+            );
+        }
+
+        // Apply OWN scope only when accessing through dashboard permission.
+        const scope = canViewDashboard
+            ? getModuleDataScope(
+                req.user,
+                MODULES.UPGRADE_DASHBOARD,
+                companyId,
+            )
+            : undefined;
+
         const upgrade =
             await EmployeeUpgradeService.getUpgradeRequestById(
                 id,
                 companyId,
-                userId
+                userId,
+                scope === "OWN",
+                !canViewDashboard && canViewApprovals,
             );
 
         return res.status(200).json({
@@ -398,10 +513,13 @@ export const getUpgradeRequestById = async (
                 ? error.message
                 : "Failed to fetch employee upgrade request";
 
+        const lower = message.toLowerCase();
+
         const statusCode =
-            message.toLowerCase().includes("not found")
-                ? 404
-                : 500;
+            lower.includes("not found") ? 404 :
+                lower.includes("permission") ||
+                    lower.includes("not authorized") ? 403 :
+                    500;
 
         return res.status(statusCode).json({
             success: false,
@@ -410,9 +528,9 @@ export const getUpgradeRequestById = async (
     }
 };
 
-// --------------------------------------------------
-// Resubmit Sent-Back Employee Upgrade Request
-// --------------------------------------------------
+
+// RESUBMIT SENT-BACK REQUEST
+
 
 export const resubmitUpgradeRequest = async (
     req: Request,
@@ -421,14 +539,6 @@ export const resubmitUpgradeRequest = async (
     try {
         const requestedById = req.user?.id;
 
-        const rawCompanyId = getCompanyId(req);
-        const companyId =
-            typeof rawCompanyId === "string"
-                ? rawCompanyId
-                : null;
-
-        const id = getParamId(req.params.id);
-
         if (!requestedById) {
             return res.status(401).json({
                 success: false,
@@ -436,12 +546,17 @@ export const resubmitUpgradeRequest = async (
             });
         }
 
+        if (isSuperAdminRole(req.user)) {
+            return denySuperAdminAccess(res);
+        }
+
+        const companyId = getSelectedCompany(req);
+        const id = getParamId(req.params.id);
+
         if (!companyId) {
             return res.status(400).json({
                 success: false,
-                message: isSuperAdminRole(req.user)
-                    ? "Please select a company."
-                    : "Company not found.",
+                message: companyError(),
             });
         }
 
@@ -450,6 +565,20 @@ export const resubmitUpgradeRequest = async (
                 success: false,
                 message: "Upgrade request ID is required.",
             });
+        }
+
+        if (
+            !hasModulePermission(
+                req.user,
+                MODULES.UPGRADE_DASHBOARD,
+                "edit",
+                companyId,
+            )
+        ) {
+            return denyPermission(
+                res,
+                "You do not have permission to resubmit upgrade requests.",
+            );
         }
 
         const {
@@ -526,16 +655,14 @@ export const resubmitUpgradeRequest = async (
                 ? error.message
                 : "Failed to resubmit upgrade request";
 
-        const lowerMessage = message.toLowerCase();
+        const lower = message.toLowerCase();
 
         const statusCode =
-            lowerMessage.includes("not found")
-                ? 404
-                : lowerMessage.includes("not authorized") ||
-                    lowerMessage.includes("cannot resubmit") ||
-                    lowerMessage.includes("another company")
-                    ? 403
-                    : 400;
+            lower.includes("not found") ? 404 :
+                lower.includes("not authorized") ||
+                    lower.includes("cannot") ||
+                    lower.includes("permission") ? 403 :
+                    400;
 
         return res.status(statusCode).json({
             success: false,
@@ -544,24 +671,16 @@ export const resubmitUpgradeRequest = async (
     }
 };
 
-// --------------------------------------------------
-// Approve / Reject / Send Back Employee Upgrade Request
-// --------------------------------------------------
+
+// APPROVE / REJECT / SEND BACK
+
 
 export const actOnUpgradeRequest = async (
     req: Request,
-    res: Response
+    res: Response,
 ) => {
     try {
         const approverId = req.user?.id;
-
-        const rawCompanyId = getCompanyId(req);
-        const companyId =
-            typeof rawCompanyId === "string"
-                ? rawCompanyId
-                : null;
-
-        const id = getParamId(req.params.id);
 
         if (!approverId) {
             return res.status(401).json({
@@ -570,12 +689,17 @@ export const actOnUpgradeRequest = async (
             });
         }
 
+        if (isSuperAdminRole(req.user)) {
+            return denySuperAdminAccess(res);
+        }
+
+        const companyId = getSelectedCompany(req);
+        const id = getParamId(req.params.id);
+
         if (!companyId) {
             return res.status(400).json({
                 success: false,
-                message: isSuperAdminRole(req.user)
-                    ? "Please select a company."
-                    : "Company not found.",
+                message: companyError(),
             });
         }
 
@@ -586,6 +710,20 @@ export const actOnUpgradeRequest = async (
             });
         }
 
+        if (
+            !hasModulePermission(
+                req.user,
+                MODULES.UPGRADE_APPROVALS,
+                "edit",
+                companyId,
+            )
+        ) {
+            return denyPermission(
+                res,
+                "You do not have permission to process upgrade approvals.",
+            );
+        }
+
         const { action: actionValue, comments } = req.body;
 
         if (!isApprovalAction(actionValue)) {
@@ -594,8 +732,6 @@ export const actOnUpgradeRequest = async (
                 message: "Invalid approval action.",
             });
         }
-
-        const action: ApprovalAction = actionValue;
 
         if (
             comments !== undefined &&
@@ -609,7 +745,8 @@ export const actOnUpgradeRequest = async (
         }
 
         if (
-            (action === "REJECT" || action === "SEND_BACK") &&
+            (actionValue === "REJECT" ||
+                actionValue === "SEND_BACK") &&
             (
                 typeof comments !== "string" ||
                 !comments.trim()
@@ -626,7 +763,7 @@ export const actOnUpgradeRequest = async (
                 upgradeId: id,
                 companyId,
                 approverId,
-                action,
+                action: actionValue,
                 comments:
                     typeof comments === "string"
                         ? comments.trim() || null
@@ -636,9 +773,9 @@ export const actOnUpgradeRequest = async (
         return res.status(200).json({
             success: true,
             message:
-                action === "APPROVE"
-                    ? "Upgrade request approved successfully."
-                    : action === "REJECT"
+                actionValue === "APPROVE"
+                    ? "Upgrade approval processed successfully."
+                    : actionValue === "REJECT"
                         ? "Upgrade request rejected successfully."
                         : "Upgrade request sent back successfully.",
             data: upgrade,
@@ -649,16 +786,15 @@ export const actOnUpgradeRequest = async (
                 ? error.message
                 : "Failed to process upgrade approval";
 
-        const lowerMessage = message.toLowerCase();
+        const lower = message.toLowerCase();
 
         const statusCode =
-            lowerMessage.includes("not found")
-                ? 404
-                : lowerMessage.includes("not authorized") ||
-                    lowerMessage.includes("not assigned") ||
-                    lowerMessage.includes("permission")
-                    ? 403
-                    : 400;
+            lower.includes("not found") ? 404 :
+                lower.includes("not assigned") ||
+                    lower.includes("cannot approve") ||
+                    lower.includes("permission") ||
+                    lower.includes("not authorized") ? 403 :
+                    400;
 
         return res.status(statusCode).json({
             success: false,
@@ -668,9 +804,8 @@ export const actOnUpgradeRequest = async (
 };
 
 
-// --------------------------------------------------
-// Get Employee Upgrade History
-// --------------------------------------------------
+// EMPLOYEE UPGRADE HISTORY
+
 
 export const getEmployeeUpgradeHistory = async (
     req: Request,
@@ -686,51 +821,53 @@ export const getEmployeeUpgradeHistory = async (
             });
         }
 
-        const rawCompanyId = getCompanyId(req);
-        const companyId =
-            typeof rawCompanyId === "string"
-                ? rawCompanyId
-                : null;
+        if (isSuperAdminRole(req.user)) {
+            return denySuperAdminAccess(res);
+        }
+
+        const companyId = getSelectedCompany(req);
 
         if (!companyId) {
             return res.status(400).json({
                 success: false,
-                message: isSuperAdminRole(req.user)
-                    ? "Please select a company."
-                    : "Company not found.",
+                message: companyError(),
             });
         }
 
-        const isAdmin =
-            isSuperAdminRole(req.user) ||
-            isCompanyAdminRole(req.user) ||
-            isHRRole(req.user);
-
-        // Employees and other non-admin roles can see only their own history.
-        const employeeId = isAdmin
-            ? getStringQuery(req.query.employeeId)
-            : userId;
-
-        const search = getStringQuery(req.query.search);
-        const changeType = getStringQuery(req.query.changeType);
-        const pageValue = getStringQuery(req.query.page);
-        const limitValue = getStringQuery(req.query.limit);
-
-        const page = pageValue ? Number(pageValue) : 1;
-        const limit = limitValue ? Number(limitValue) : 10;
-
         if (
-            !Number.isInteger(page) ||
-            !Number.isInteger(limit) ||
-            page < 1 ||
-            limit < 1 ||
-            limit > 100
+            !hasModulePermission(
+                req.user,
+                MODULES.UPGRADE_DASHBOARD,
+                "view",
+                companyId,
+            )
         ) {
+            return denyPermission(
+                res,
+                "You do not have permission to view employee upgrade history.",
+            );
+        }
+
+        const scope = getModuleDataScope(
+            req.user,
+            MODULES.UPGRADE_DASHBOARD,
+            companyId,
+        );
+
+        const pagination = getPagination(req);
+
+        if (!pagination) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid pagination parameters.",
             });
         }
+
+        const search = getStringQuery(req.query.search);
+        const changeType = getStringQuery(req.query.changeType);
+        const requestedEmployeeId = getStringQuery(
+            req.query.employeeId,
+        );
 
         if (
             changeType &&
@@ -744,16 +881,25 @@ export const getEmployeeUpgradeHistory = async (
             });
         }
 
+        // OWN: user can only see their own employee history.
+        // COMPANY / ALL: can see company history, subject to PBAC permission.
+        const employeeId =
+            scope === "OWN"
+                ? userId
+                : requestedEmployeeId;
+
         const result =
             await EmployeeUpgradeService.getEmployeeUpgradeHistory(
                 companyId,
                 {
+                    ...pagination,
                     ...(employeeId ? { employeeId } : {}),
                     ...(search ? { search } : {}),
-                    page,
-                    limit,
                     ...(changeType
-                        ? { changeType: changeType as EmployeeUpgradeType }
+                        ? {
+                            changeType:
+                                changeType as EmployeeUpgradeType,
+                        }
                         : {}),
                 },
             );
@@ -769,6 +915,245 @@ export const getEmployeeUpgradeHistory = async (
                 : "Failed to fetch employee upgrade history";
 
         return res.status(500).json({
+            success: false,
+            message,
+        });
+    }
+};
+
+
+// CREATE CORRECTION REQUEST
+
+export const createCorrectionRequest = async (
+    req: Request,
+    res: Response,
+) => {
+    try {
+        const requestedById = req.user?.id;
+
+        if (!requestedById) {
+            return res.status(401).json({
+                success: false,
+                message: "User authentication is required.",
+            });
+        }
+
+        if (isSuperAdminRole(req.user)) {
+            return denySuperAdminAccess(res);
+        }
+
+        const companyId = getSelectedCompany(req);
+        const originalUpgradeId = getParamId(req.params.id);
+
+        if (!companyId) {
+            return res.status(400).json({
+                success: false,
+                message: companyError(),
+            });
+        }
+
+        if (!originalUpgradeId) {
+            return res.status(400).json({
+                success: false,
+                message: "Original upgrade ID is required.",
+            });
+        }
+
+        if (
+            !hasModulePermission(
+                req.user,
+                MODULES.UPGRADE_DASHBOARD,
+                "create",
+                companyId,
+            )
+        ) {
+            return denyPermission(
+                res,
+                "You do not have permission to create correction requests.",
+            );
+        }
+
+        const {
+            proposedData,
+            effectiveDate,
+            reason,
+            remarks,
+        } = req.body;
+
+        if (
+            !proposedData ||
+            typeof proposedData !== "object" ||
+            Array.isArray(proposedData)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid proposed employee details are required.",
+            });
+        }
+
+        if (
+            typeof effectiveDate !== "string" ||
+            Number.isNaN(Date.parse(effectiveDate))
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid effective date is required.",
+            });
+        }
+
+        if (
+            typeof reason !== "string" ||
+            !reason.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Correction reason is required.",
+            });
+        }
+
+        if (
+            remarks !== undefined &&
+            remarks !== null &&
+            typeof remarks !== "string"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Remarks must be a string.",
+            });
+        }
+
+        const correction =
+            await EmployeeUpgradeService.createCorrectionRequest({
+                originalUpgradeId,
+                companyId,
+                requestedById,
+                proposedData,
+                effectiveDate: new Date(effectiveDate),
+                reason: reason.trim(),
+                remarks:
+                    typeof remarks === "string"
+                        ? remarks.trim() || null
+                        : null,
+            });
+
+        return res.status(201).json({
+            success: true,
+            message: "Correction request created successfully.",
+            data: correction,
+        });
+    } catch (error: unknown) {
+        const message =
+            error instanceof Error
+                ? error.message
+                : "Failed to create correction request";
+
+        const lower = message.toLowerCase();
+
+        const statusCode =
+            lower.includes("not found") ? 404 :
+                lower.includes("cannot") ||
+                    lower.includes("not belong") ||
+                    lower.includes("not authorized") ||
+                    lower.includes("permission") ? 403 :
+                    400;
+
+        return res.status(statusCode).json({
+            success: false,
+            message,
+        });
+    }
+};
+
+// REVOKE APPROVAL
+
+
+export const revokeUpgradeApproval = async (
+    req: Request,
+    res: Response,
+) => {
+    try {
+        const revokedById = req.user?.id;
+
+        if (!revokedById) {
+            return res.status(401).json({
+                success: false,
+                message: "User authentication is required.",
+            });
+        }
+
+        if (isSuperAdminRole(req.user)) {
+            return denySuperAdminAccess(res);
+        }
+
+        const companyId = getSelectedCompany(req);
+        const id = getParamId(req.params.id);
+
+        if (!companyId) {
+            return res.status(400).json({
+                success: false,
+                message: companyError(),
+            });
+        }
+
+        if (!id) {
+            return res.status(400).json({
+                success: false,
+                message: "Upgrade request ID is required.",
+            });
+        }
+
+        if (
+            !hasModulePermission(
+                req.user,
+                MODULES.UPGRADE_APPROVALS,
+                "edit",
+                companyId,
+            )
+        ) {
+            return denyPermission(
+                res,
+                "You do not have permission to revoke upgrade approvals.",
+            );
+        }
+
+        const { reason } = req.body;
+
+        if (typeof reason !== "string" || !reason.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Revocation reason is required.",
+            });
+        }
+
+        const upgrade =
+            await EmployeeUpgradeService.revokeUpgradeApproval({
+                upgradeId: id,
+                companyId,
+                revokedById,
+                reason: reason.trim(),
+            });
+
+        return res.status(200).json({
+            success: true,
+            message: "Upgrade approval revoked successfully.",
+            data: upgrade,
+        });
+    } catch (error: unknown) {
+        const message =
+            error instanceof Error
+                ? error.message
+                : "Failed to revoke upgrade approval";
+
+        const lower = message.toLowerCase();
+
+        const statusCode =
+            lower.includes("not found") ? 404 :
+                lower.includes("permission") ||
+                    lower.includes("not authorized") ||
+                    lower.includes("company admin") ? 403 :
+                    400;
+
+        return res.status(statusCode).json({
             success: false,
             message,
         });

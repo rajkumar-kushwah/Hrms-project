@@ -7,6 +7,54 @@ import {
     isSuperAdminRole,
 } from "../utilis/roleUtils.js";
 
+
+
+
+import { UpgradeApproverType } from "@prisma/client";
+
+const createDefaultUpgradeWorkflow = async (
+    companyId: string,
+    companyAdminRoleId: number
+) => {
+    const existingWorkflow =
+        await prisma.employeeUpgradeWorkflow.findUnique({
+            where: { companyId },
+        });
+
+    if (existingWorkflow) return existingWorkflow;
+
+    return prisma.employeeUpgradeWorkflow.create({
+        data: {
+            companyId,
+            isActive: true,
+            steps: {
+                create: [
+                    {
+                        name: "Reporting Manager Approval",
+                        sequence: 1,
+                        approverType:
+                            UpgradeApproverType.REPORTING_MANAGER,
+                        isRequired: false,
+                        isActive: true,
+                    },
+                    {
+                        name: "Company Admin Approval",
+                        sequence: 2,
+                        approverType: UpgradeApproverType.ROLE,
+                        roleId: companyAdminRoleId,
+                        isRequired: true,
+                        isActive: true,
+                    },
+                ],
+            },
+        },
+        include: {
+            steps: true,
+        },
+    });
+};
+
+
 // ─────────────────────────────────────────────
 // Normalize Role / Module Name
 // ─────────────────────────────────────────────
@@ -292,6 +340,7 @@ export const assignCompanyAdmin = async (
         },
     });
 
+
     if (!company) {
         throw new Error("Company not found");
     }
@@ -425,6 +474,11 @@ export const assignCompanyAdmin = async (
         },
     });
 
+    // Create default Employee Upgrade workflow
+    await createDefaultUpgradeWorkflow(
+        companyId,
+        companyAdminRole.id
+    );
 
     // ─────────────────────────────────────────
     // Response

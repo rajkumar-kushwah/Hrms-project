@@ -26,6 +26,14 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
+
+import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -52,47 +60,22 @@ import {
     canCreateInModule,
     canDeleteInModule,
     canEditInModule,
-    canModifyModule,
     canViewModule,
     formatRole,
     getRoleRawName,
 } from "@/utilis/roleUtils";
 
-interface Module {
-    id: number;
-    name: string;
-    displayName: string;
-    parentId?: number | null;
-}
+import type {
+    Module,
+    Permission,
+    Role,
+} from "@/types/role.types";
 
-interface Permission {
-    moduleId: number;
-    canView: boolean;
-    canCreate: boolean;
-    canEdit: boolean;
-    canDelete: boolean;
-}
-
-interface Role {
-    id: number;
-    name: string;
-    description?: string | null;
-    isActive: boolean;
-    company?: {
-        id: string;
-        name: string;
-    } | null;
-    permissions: {
-        module: Module;
-        canView: boolean;
-        canCreate: boolean;
-        canEdit: boolean;
-        canDelete: boolean;
-    }[];
-    _count: {
-        user: number;
-    };
-}
+const DATA_SCOPE_OPTIONS = [
+    { label: "Own", value: "OWN" },
+    { label: "Company", value: "COMPANY" },
+    { label: "All", value: "ALL" },
+] as const;
 
 const Roles = () => {
     const { user } = useAuthStore();
@@ -137,17 +120,21 @@ const Roles = () => {
 
     const [permissions, setPermissions] = useState<Permission[]>([]);
 
+    // Common Data Scope
+    const [selectedDataScope, setSelectedDataScope] =
+        useState<Permission["dataScope"]>("OWN");
+
     // Selected company ID for API requests
     const effectiveCompanyId = isSuperAdmin
         ? selectedCompanyId ?? undefined
         : undefined;
 
-    // Initialize permissions
-    const initPermissions = (
-        existingPermissions?: Role["permissions"]
-    ) => {
-        setPermissions(
-            modules.map((mod) => {
+   
+   // Initialize permissions
+const initPermissions = useCallback(
+    (existingPermissions?: Role["permissions"]) => {
+        const initializedPermissions: Permission[] = modules.map(
+            (mod) => {
                 const existing = existingPermissions?.find(
                     (permission) => permission.module.id === mod.id
                 );
@@ -158,24 +145,38 @@ const Roles = () => {
                     canCreate: existing?.canCreate ?? false,
                     canEdit: existing?.canEdit ?? false,
                     canDelete: existing?.canDelete ?? false,
+                    dataScope: existing?.dataScope ?? "OWN",
                 };
-            })
+            }
         );
-    };
 
-    // Load roles whenever selected company changes
+        setPermissions(initializedPermissions);
+
+        // Existing selected Data Scope ko preserve karo
+        const existingScope = existingPermissions?.[0]?.dataScope;
+
+        setSelectedDataScope(existingScope ?? "OWN");
+    },
+    [modules]
+);
+
+    // Load roles
     const loadRoles = useCallback(async () => {
         try {
             const res = await getRoles(effectiveCompanyId);
             setRoles(res.data.data ?? []);
         } catch (error: any) {
             setRoles([]);
-            toast.error(error?.message || "Failed to load roles");
+            toast.error(
+                error?.response?.data?.message ||
+                error?.message ||
+                "Failed to load roles"
+            );
         }
     }, [effectiveCompanyId]);
 
     // Load modules
-    const loadModules = async () => {
+    const loadModules = useCallback(async () => {
         try {
             const res = await getModules();
             const flat: Module[] = res.data.data ?? [];
@@ -195,9 +196,13 @@ const Roles = () => {
 
             setModules(sorted);
         } catch (error: any) {
-            toast.error(error?.message || "Failed to load modules");
+            toast.error(
+                error?.response?.data?.message ||
+                error?.message ||
+                "Failed to load modules"
+            );
         }
-    };
+    }, []);
 
     useEffect(() => {
         void loadRoles();
@@ -205,13 +210,27 @@ const Roles = () => {
 
     useEffect(() => {
         void loadModules();
-    }, []);
+    }, [loadModules]);
 
     useEffect(() => {
         if (modules.length > 0 && !editRole) {
             initPermissions();
         }
-    }, [modules]);
+    }, [modules, editRole, initPermissions]);
+
+    // Close dialog
+    const handleClose = () => {
+        setOpen(false);
+        setEditRole(null);
+
+        setForm({
+            name: "",
+            description: "",
+        });
+
+        setErrors({});
+        initPermissions();
+    };
 
     // Company selection change
     const handleCompanyChange = (companyId: string | null) => {
@@ -243,7 +262,7 @@ const Roles = () => {
                     updatedPermission.canDelete = false;
                 }
 
-                // Create/Edit/Delete ON => View ON
+                // Other permissions ON => View ON
                 if (
                     action !== "canView" &&
                     updatedPermission[action]
@@ -271,6 +290,20 @@ const Roles = () => {
 
             return updatedPermissions;
         });
+    };
+
+    // Update common Data Scope for all modules
+    const handleDataScopeChange = (
+        value: Permission["dataScope"]
+    ) => {
+        setSelectedDataScope(value);
+
+        setPermissions((prev) =>
+            prev.map((permission) => ({
+                ...permission,
+                dataScope: value,
+            }))
+        );
     };
 
     // Submit role
@@ -306,23 +339,22 @@ const Roles = () => {
         setErrors({});
 
         try {
+            const payload = {
+                ...form,
+                permissions,
+            };
+
             if (editRole) {
                 await updateRole(
                     editRole.id,
-                    {
-                        ...form,
-                        permissions,
-                    },
+                    payload,
                     effectiveCompanyId
                 );
 
                 toast.success("Role updated successfully!");
             } else {
                 await createRole(
-                    {
-                        ...form,
-                        permissions,
-                    },
+                    payload,
                     effectiveCompanyId
                 );
 
@@ -380,7 +412,6 @@ const Roles = () => {
             await deleteRole(id, effectiveCompanyId);
 
             toast.success("Role deleted successfully!");
-
             await loadRoles();
         } catch (error: any) {
             toast.error(
@@ -389,20 +420,6 @@ const Roles = () => {
                 "Failed to delete role"
             );
         }
-    };
-
-    // Close dialog
-    const handleClose = () => {
-        setOpen(false);
-        setEditRole(null);
-
-        setForm({
-            name: "",
-            description: "",
-        });
-
-        setErrors({});
-        initPermissions();
     };
 
     if (!canViewRoles) {
@@ -417,7 +434,7 @@ const Roles = () => {
         <div className="flex flex-col gap-4">
 
             {/* Header */}
-            <div className="flex items-center  justify-end gap-3">
+            <div className="flex items-center justify-end gap-3">
 
                 {isSuperAdmin && (
                     <div className="w-full max-w-xs">
@@ -429,7 +446,8 @@ const Roles = () => {
                 )}
 
                 {canCreateRoles && (
-                    <Button className="cursor-pointer"
+                    <Button
+                        className="cursor-pointer"
                         variant="add"
                         size="sm"
                         onClick={() => {
@@ -454,7 +472,7 @@ const Roles = () => {
                     }
                 }}
             >
-                <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+                <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
 
                     <DialogHeader>
                         <DialogTitle>
@@ -462,7 +480,7 @@ const Roles = () => {
                         </DialogTitle>
 
                         <DialogDescription>
-                            Update role details
+                            Configure role details and module permissions.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -518,24 +536,62 @@ const Roles = () => {
                             </div>
                         </div>
 
+                        {/* Common Data Scope */}
+                        <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+                            <div>
+                                <Label>Data Scope</Label>
+                                <p className="text-xs text-muted-foreground mt-1">
+                                    Apply the selected data scope to all modules.
+                                </p>
+                            </div>
+
+                            <Select
+                                value={selectedDataScope}
+                                onValueChange={(value) =>
+                                    handleDataScopeChange(
+                                        value as Permission["dataScope"]
+                                    )
+                                }
+                            >
+                                <SelectTrigger className="w-44 h-9">
+                                    <SelectValue placeholder="Select Data Scope" />
+                                </SelectTrigger>
+
+                                <SelectContent>
+                                    {DATA_SCOPE_OPTIONS.map((option) => (
+                                        <SelectItem
+                                            key={option.value}
+                                            value={option.value}
+                                        >
+                                            {option.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+
                         {/* Permissions Table */}
-                        <div className="border rounded-lg overflow-hidden">
+                        <div className="border rounded-lg overflow-x-auto">
 
                             <Table>
                                 <TableHeader className="bg-muted">
                                     <TableRow>
-                                        <TableHead className="w-50">
+                                        <TableHead className="min-w-48">
                                             Module
                                         </TableHead>
+
                                         <TableHead className="text-center">
                                             View
                                         </TableHead>
+
                                         <TableHead className="text-center">
                                             Create
                                         </TableHead>
+
                                         <TableHead className="text-center">
                                             Edit
                                         </TableHead>
+
                                         <TableHead className="text-center">
                                             Delete
                                         </TableHead>
@@ -621,7 +677,8 @@ const Roles = () => {
                             )}
                         </div>
 
-                        <Button className="cursor-pointer"
+                        <Button
+                            className="cursor-pointer"
                             variant="add"
                             onClick={handleSubmit}
                         >
@@ -643,9 +700,12 @@ const Roles = () => {
                             <TableHead>Users</TableHead>
                             <TableHead>Company</TableHead>
                             <TableHead>Status</TableHead>
-                            <TableHead className="sticky right-0 bg-muted">
-                                Actions
-                            </TableHead>
+
+                            {(canEditRoles || canDeleteRoles) && (
+                                <TableHead className="sticky right-0 bg-muted">
+                                    Actions
+                                </TableHead>
+                            )}
                         </TableRow>
                     </TableHeader>
 
@@ -684,8 +744,8 @@ const Roles = () => {
                                     </Badge>
                                 </TableCell>
 
-                                <TableCell className="sticky right-0 bg-card">
-                                    {(canEditRoles || canDeleteRoles) && (
+                                {(canEditRoles || canDeleteRoles) && (
+                                    <TableCell className="sticky right-0 bg-card">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
                                                 <Button
@@ -698,7 +758,8 @@ const Roles = () => {
 
                                             <DropdownMenuContent align="end">
                                                 {canEditRoles && (
-                                                    <DropdownMenuItem className="cursor-pointer"
+                                                    <DropdownMenuItem
+                                                        className="cursor-pointer"
                                                         onClick={() =>
                                                             handleEdit(role)
                                                         }
@@ -708,7 +769,8 @@ const Roles = () => {
                                                 )}
 
                                                 {canDeleteRoles && (
-                                                    <DropdownMenuItem className="cursor-pointer"
+                                                    <DropdownMenuItem
+                                                        className="cursor-pointer"
                                                         variant="destructive"
                                                         onClick={() =>
                                                             handleDelete(role.id)
@@ -717,23 +779,19 @@ const Roles = () => {
                                                         Delete
                                                     </DropdownMenuItem>
                                                 )}
-
-                                                {!canModifyModule(user, "roles") && (
-                                                    <DropdownMenuItem disabled>
-                                                        Cannot modify
-                                                    </DropdownMenuItem>
-                                                )}
                                             </DropdownMenuContent>
                                         </DropdownMenu>
-                                    )}
-                                </TableCell>
+                                    </TableCell>
+                                )}
                             </TableRow>
                         ))}
 
                         {roles.length === 0 && (
                             <TableRow>
                                 <TableCell
-                                    colSpan={7}
+                                    colSpan={
+                                        canEditRoles || canDeleteRoles ? 7 : 6
+                                    }
                                     className="text-center text-muted-foreground py-8"
                                 >
                                     No roles found

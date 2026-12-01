@@ -12,12 +12,15 @@ export type EmployeeUpgradeStatus =
     | "REJECTED"
     | "SENT_BACK"
     | "APPLIED"
-    | "CANCELLED";
+    | "CANCELLED"
+    | "REVOKED";
+
 
 export interface UpgradeEmployee {
     id: string;
     name: string;
     employeeCode?: string | null;
+
 }
 
 export interface EmployeeUpgrade {
@@ -33,6 +36,7 @@ export interface EmployeeUpgrade {
         id: string;
         name: string;
     };
+    appliedAt?: string | null;
 }
 
 export interface UpgradePagination {

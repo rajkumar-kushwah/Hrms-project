@@ -1,3 +1,6 @@
+
+type DataScope = "OWN" | "COMPANY" | "ALL";
+
 export interface Module {
   id: number;
   name: string;
@@ -11,6 +14,7 @@ export interface Permission {
   canCreate: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  dataScope: DataScope;
 }
 
 export interface Role {
@@ -31,6 +35,7 @@ export interface Role {
     canCreate: boolean;
     canEdit: boolean;
     canDelete: boolean;
+    dataScope: DataScope;
   }[];
 
   _count: {

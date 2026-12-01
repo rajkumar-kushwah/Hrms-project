@@ -83,28 +83,24 @@ export const getRoleName = (input: RoleInput): string => {
 export const isSuperAdminRole = (input: RoleInput): boolean => {
     if (!input) return false;
 
-    // 1. Agar input seedha string hai (jaise "super_admin")
     if (typeof input === "string") {
-        const norm = normalizeRole(input);
-        return norm === "super_admin" || norm === "superadmin" || norm === "administrator";
+        const roleName = normalizeRole(input);
+        return roleName === "super_admin" || roleName === "superadmin";
     }
 
     const roleObj = getRoleObject(input);
 
-    // 2. Agar explicit flag true hai
-    if (roleObj?.isGlobalAdmin) return true;
+    if (!roleObj) return false;
 
-    // 3. Agar companyId null, undefined, ya empty string hai aur role maujood hai
-    if ("companyId" in input && (input.companyId === null || input.companyId === undefined || input.companyId === "")) {
-        if (roleObj) return true;
-    }
+    // Explicit trusted system flag
+    if (roleObj.isGlobalAdmin === true) return true;
 
-    // 4. Role name ke base par check karein (Database se aaye hue naam ke liye)
-    const roleName = getRoleName(input);
+    const roleName = normalizeRole(roleObj.name);
+
     return (
-        roleName === "super_admin" ||
-        roleName === "superadmin" ||
-        roleName === "administrator"
+        (roleName === "super_admin" || roleName === "superadmin") &&
+        "companyId" in input &&
+        input.companyId === null
     );
 };
 
@@ -182,35 +178,29 @@ export const getUserRole = (
 // Universal Dynamic Module Permission Check
 // ─────────────────────────────────────────────────────────────
 
+
+
+
 // export const getUserModulePermission = (
 //     user: RoleInput,
 //     moduleName: string,
-//     action: "canView" | "canCreate" | "canEdit" | "canDelete" = "canView"
+//     action: "canView" | "canCreate" | "canEdit" | "canDelete"
 // ): boolean => {
-//     // 1. Agar user Super Admin hai, toh sab kuch allow karo
-//     if (isSuperAdminRole(user)) {
-//         return true;
-//     }
-
 //     const roleObj = getRoleObject(user);
 //     const permissions = roleObj?.permissions;
 
-//     if (!permissions || !Array.isArray(permissions)) {
+//     if (!Array.isArray(permissions)) {
 //         return false;
 //     }
 
-//     // 2. Database ke module name ke sath dynamic match karein (Case-insensitive)
 //     const targetModule = moduleName.trim().toLowerCase();
+
 //     const modulePermission = permissions.find(
-//         (permission) => permission?.module?.name?.trim().toLowerCase() === targetModule
+//         (permission) =>
+//             permission?.module?.name?.trim().toLowerCase() === targetModule
 //     );
 
-//     if (!modulePermission) {
-//         return false;
-//     }
-
-//     // 3. Action boolean return karein
-//     return Boolean(modulePermission[action]);
+//     return modulePermission?.[action] === true;
 // };
 
 
@@ -228,12 +218,11 @@ export const getUserModulePermission = (
 
     const targetModule = moduleName.trim().toLowerCase();
 
-    const modulePermission = permissions.find(
+    return permissions.some(
         (permission) =>
-            permission?.module?.name?.trim().toLowerCase() === targetModule
+            permission?.module?.name?.trim().toLowerCase() === targetModule &&
+            permission[action] === true
     );
-
-    return modulePermission?.[action] === true;
 };
 
 // ============================================

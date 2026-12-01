@@ -1,10 +1,9 @@
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Search, Building2, History } from "lucide-react";
+import { RefreshCw, Search, History } from "lucide-react";
 import { toast } from "sonner";
 
 import { getEmployeeUpgradeHistory } from "@/services/employeeUpgrade.service";
-import { getCompanies } from "@/services/company.service";
 
 import type {
     EmployeeCareerHistory,
@@ -12,10 +11,13 @@ import type {
     EmployeeUpgradeHistoryResponse,
     EmployeeUpgradeStatus,
 } from "@/types/employeeUpgrade.types";
-import type { Company } from "@/types/company.types";
 
 import { useAuthStore } from "@/store/auth.store";
-import { isSuperAdminRole } from "@/utilis/roleUtils";
+
+import {
+    isSuperAdminRole,
+    canViewModule,
+} from "@/utilis/roleUtils";
 
 import {
     Card,
@@ -37,12 +39,22 @@ import {
     TableRow,
 } from "@/components/ui/table";
 
+// --------------------------------------------------
+// Constants
+// --------------------------------------------------
+
+const MODULE_NAME = "upgrade_dashboard";
+
 const changeTypes: EmployeeUpgradeType[] = [
     "PROMOTION",
     "INCREMENT",
     "TRANSFER",
     "ROLE_CHANGE",
 ];
+
+// --------------------------------------------------
+// Helpers
+// --------------------------------------------------
 
 const getChangeTypeClass = (type: EmployeeUpgradeType) => {
     switch (type) {
@@ -67,18 +79,25 @@ const getHistoryStatusClass = (status: EmployeeUpgradeStatus) => {
     switch (status) {
         case "DRAFT":
             return "bg-gray-100 text-gray-700 border-gray-300";
+
         case "PENDING":
             return "bg-yellow-100 text-yellow-800 border-yellow-300";
+
         case "APPROVED":
             return "bg-green-100 text-green-800 border-green-300";
+
         case "APPLIED":
             return "bg-emerald-100 text-emerald-800 border-emerald-300";
+
         case "REJECTED":
             return "bg-red-100 text-red-800 border-red-300";
+
         case "SENT_BACK":
             return "bg-orange-100 text-orange-800 border-orange-300";
+
         case "CANCELLED":
             return "bg-slate-100 text-slate-700 border-slate-300";
+
         default:
             return "bg-gray-100 text-gray-700 border-gray-300";
     }
@@ -93,7 +112,7 @@ const formatLabel = (value?: string | null) => {
         .replace(/\b\w/g, (char) => char.toUpperCase());
 };
 
-const formatDate = (value?: string) => {
+const formatDate = (value?: string | null) => {
     if (!value) return "—";
 
     const date = new Date(value);
@@ -135,14 +154,29 @@ const getChangeSummary = (
     };
 };
 
+// --------------------------------------------------
+// Component
+// --------------------------------------------------
+
 const UpgradeHistory = () => {
     const { user } = useAuthStore();
+
     const isSuperAdmin = isSuperAdminRole(user);
 
-    const [companies, setCompanies] = useState<Company[]>([]);
-    const [selectedCompanyId, setSelectedCompanyId] = useState("");
+    const canViewHistory = canViewModule(
+        user,
+        MODULE_NAME
+    );
+
+    // Company is taken only from authenticated session.
+    const companyId = String(user?.companyId ?? "");
+
+    // --------------------------------------------------
+    // States
+    // --------------------------------------------------
 
     const [history, setHistory] = useState<EmployeeCareerHistory[]>([]);
+
     const [search, setSearch] = useState("");
     const [changeType, setChangeType] = useState("");
 
@@ -150,42 +184,18 @@ const UpgradeHistory = () => {
     const [totalPages, setTotalPages] = useState(1);
     const [total, setTotal] = useState(0);
 
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
 
-    const companyId = isSuperAdmin
-        ? selectedCompanyId
-        : String(user?.companyId ?? "");
+    // --------------------------------------------------
+    // Fetch History
+    // --------------------------------------------------
 
-    // Load companies for Super Admin
-    useEffect(() => {
-        if (!isSuperAdmin) return;
-
-        let active = true;
-
-        const fetchCompanies = async () => {
-            try {
-                const response = await getCompanies();
-
-                if (active) {
-                    setCompanies(response.data.data ?? []);
-                }
-            } catch {
-                if (active) {
-                    toast.error("Failed to load companies");
-                }
-            }
-        };
-
-        void fetchCompanies();
-
-        return () => {
-            active = false;
-        };
-    }, [isSuperAdmin]);
-
-    // Fetch history
     const fetchHistory = useCallback(async () => {
-        if (!companyId) {
+        if (
+            isSuperAdmin ||
+            !canViewHistory ||
+            !companyId
+        ) {
             setHistory([]);
             setTotal(0);
             setTotalPages(1);
@@ -196,9 +206,13 @@ const UpgradeHistory = () => {
         try {
             setLoading(true);
 
-            const response = await getEmployeeUpgradeHistory(companyId, {
-                ...(search.trim() ? { search: search.trim() } : {}),
-                ...(changeType ? { changeType } : {}),
+            const response = await getEmployeeUpgradeHistory({
+                ...(search.trim()
+                    ? { search: search.trim() }
+                    : {}),
+                ...(changeType
+                    ? { changeType }
+                    : {}),
                 page,
                 limit: 10,
             });
@@ -220,7 +234,9 @@ const UpgradeHistory = () => {
                 }
             )?.response?.data?.message;
 
-            toast.error(message || "Failed to load upgrade history");
+            toast.error(
+                message || "Failed to load upgrade history"
+            );
 
             setHistory([]);
             setTotal(0);
@@ -228,11 +244,22 @@ const UpgradeHistory = () => {
         } finally {
             setLoading(false);
         }
-    }, [companyId, search, changeType, page]);
+    }, [
+        isSuperAdmin,
+        canViewHistory,
+        companyId,
+        search,
+        changeType,
+        page,
+    ]);
 
     useEffect(() => {
         void fetchHistory();
     }, [fetchHistory]);
+
+    // --------------------------------------------------
+    // Filters
+    // --------------------------------------------------
 
     const handleSearch = (value: string) => {
         setSearch(value);
@@ -244,9 +271,39 @@ const UpgradeHistory = () => {
         setPage(1);
     };
 
+    // --------------------------------------------------
+    // Permission Guard
+    // --------------------------------------------------
+
+    if (isSuperAdmin || !canViewHistory) {
+        return (
+            <div className="p-4 md:p-6">
+                <Card>
+                    <CardContent className="py-10 text-center">
+                        <History className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+
+                        <p className="font-medium">
+                            Access Denied
+                        </p>
+
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            You do not have permission to view Employee Upgrade History.
+                        </p>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+
+    // --------------------------------------------------
+    // Render
+    // --------------------------------------------------
+
     return (
         <div className="w-full min-w-0 space-y-5 p-4 md:p-6">
+
             {/* HEADER */}
+
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">
@@ -258,48 +315,24 @@ const UpgradeHistory = () => {
                     </p>
                 </div>
 
-                <Button className="cursor-pointer"
+                <Button
+                    className="cursor-pointer"
                     variant="add"
                     size="sm"
                     onClick={() => void fetchHistory()}
                     disabled={loading || !companyId}
                 >
-                    <RefreshCw className="mr-2 h-4 w-4" />
+                    <RefreshCw
+                        className={`mr-2 h-4 w-4 ${
+                            loading ? "animate-spin" : ""
+                        }`}
+                    />
                     Refresh
                 </Button>
             </div>
 
-            {/* COMPANY SELECTOR */}
-            {isSuperAdmin && (
-                <div className="flex flex-col gap-2 sm:max-w-sm">
-                    <label className="text-sm font-medium">
-                        Select Company
-                    </label>
-
-                    <div className="relative">
-                        <Building2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-
-                        <select
-                            value={selectedCompanyId}
-                            onChange={(event) => {
-                                setSelectedCompanyId(event.target.value);
-                                setPage(1);
-                            }}
-                            className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm"
-                        >
-                            <option value="">Select Company</option>
-
-                            {companies.map((company) => (
-                                <option key={company.id} value={company.id}>
-                                    {company.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                </div>
-            )}
-
             {/* SUMMARY */}
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Card>
                     <CardContent className="flex items-center justify-between p-4">
@@ -337,6 +370,7 @@ const UpgradeHistory = () => {
             </div>
 
             {/* HISTORY TABLE */}
+
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -382,189 +416,180 @@ const UpgradeHistory = () => {
                 </CardHeader>
 
                 <CardContent>
-                    <div className="w-full overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Employee</TableHead>
-                                    <TableHead>Change Type</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead>Previous Details</TableHead>
-                                    <TableHead>Updated Details</TableHead>
-                                    <TableHead>Effective Date</TableHead>
-                                    <TableHead>Updated By</TableHead>
-                                </TableRow>
-                            </TableHeader>
-
-                            <TableBody>
-                                {isSuperAdmin && !companyId ? (
+                    {!companyId ? (
+                        <div className="py-10 text-center text-sm text-muted-foreground">
+                            Your account is not associated with a company.
+                        </div>
+                    ) : loading ? (
+                        <div className="py-10 text-center text-sm text-muted-foreground">
+                            Loading upgrade history...
+                        </div>
+                    ) : (
+                        <div className="w-full overflow-x-auto">
+                            <Table>
+                                <TableHeader>
                                     <TableRow>
-                                        <TableCell
-                                            colSpan={6}
-                                            className="h-24 text-center text-muted-foreground"
-                                        >
-                                            Please select a company.
-                                        </TableCell>
+                                        <TableHead>Employee</TableHead>
+                                        <TableHead>Change Type</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead>Previous Details</TableHead>
+                                        <TableHead>Updated Details</TableHead>
+                                        <TableHead>Effective Date</TableHead>
+                                        <TableHead>Updated By</TableHead>
                                     </TableRow>
-                                ) : loading ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={6}
-                                            className="h-24 text-center text-muted-foreground"
-                                        >
-                                            Loading upgrade history...
-                                        </TableCell>
-                                    </TableRow>
-                                ) : history.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={6}
-                                            className="h-24 text-center text-muted-foreground"
-                                        >
-                                            No upgrade history found.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    history.map((item) => {
-                                        const designation = getChangeSummary(
-                                            item,
-                                            "designation",
-                                        );
+                                </TableHeader>
 
-                                        const salary = getChangeSummary(
-                                            item,
-                                            "grossSalary",
-                                        );
+                                <TableBody>
+                                    {history.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell
+                                                colSpan={7}
+                                                className="h-24 text-center text-muted-foreground"
+                                            >
+                                                No upgrade history found.
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : (
+                                        history.map((item) => {
+                                            const designation = getChangeSummary(
+                                                item,
+                                                "designation"
+                                            );
 
-                                        const category = getChangeSummary(
-                                            item,
-                                            "categoryId",
-                                        );
+                                            const salary = getChangeSummary(
+                                                item,
+                                                "grossSalary"
+                                            );
 
-                                        return (
-                                            <TableRow key={item.id}>
-                                                <TableCell>
-                                                    <div className="font-medium">
-                                                        {item.employee?.name ?? "—"}
-                                                    </div>
+                                            const category = getChangeSummary(
+                                                item,
+                                                "categoryId"
+                                            );
 
-                                                    <div className="text-xs text-muted-foreground">
-                                                        {item.employee?.employeeCode ?? "—"}
-                                                    </div>
-                                                </TableCell>
+                                            return (
+                                                <TableRow key={item.id}>
+                                                    <TableCell>
+                                                        <div className="font-medium">
+                                                            {item.employee?.name ?? "—"}
+                                                        </div>
 
+                                                        <div className="text-xs text-muted-foreground">
+                                                            {item.employee?.employeeCode ?? "—"}
+                                                        </div>
+                                                    </TableCell>
 
-
-                                                <TableCell>
-                                                    <Badge
-                                                        variant="outline"
-                                                        className={getChangeTypeClass(item.changeType)}
-                                                    >
-                                                        {formatLabel(item.changeType)}
-                                                    </Badge>
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    {item.upgrade?.status ? (
+                                                    <TableCell>
                                                         <Badge
                                                             variant="outline"
-                                                            className={getHistoryStatusClass(item.upgrade.status)}
+                                                            className={getChangeTypeClass(item.changeType)}
                                                         >
-                                                            {formatLabel(item.upgrade.status)}
+                                                            {formatLabel(item.changeType)}
                                                         </Badge>
-                                                    ) : (
-                                                        "—"
-                                                    )}
-                                                </TableCell>
+                                                    </TableCell>
 
-                                                <TableCell>
-                                                    <div className="space-y-1 text-xs">
-                                                        {designation && (
-                                                            <p>
-                                                                <span className="text-muted-foreground">
-                                                                    Designation:{" "}
-                                                                </span>
-                                                                {designation.previous}
-                                                            </p>
+                                                    <TableCell>
+                                                        {item.upgrade?.status ? (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className={getHistoryStatusClass(item.upgrade.status)}
+                                                            >
+                                                                {formatLabel(item.upgrade.status)}
+                                                            </Badge>
+                                                        ) : (
+                                                            "—"
                                                         )}
+                                                    </TableCell>
 
-                                                        {salary && (
-                                                            <p>
-                                                                <span className="text-muted-foreground">
-                                                                    Salary:{" "}
-                                                                </span>
-                                                                {salary.previous}
-                                                            </p>
-                                                        )}
+                                                    <TableCell>
+                                                        <div className="space-y-1 text-xs">
+                                                            {designation && (
+                                                                <p>
+                                                                    <span className="text-muted-foreground">
+                                                                        Designation:{" "}
+                                                                    </span>
+                                                                    {designation.previous}
+                                                                </p>
+                                                            )}
 
-                                                        {category && (
-                                                            <p className="max-w-40 truncate">
-                                                                <span className="text-muted-foreground">
-                                                                    Category:{" "}
-                                                                </span>
-                                                                {category.previous}
-                                                            </p>
-                                                        )}
+                                                            {salary && (
+                                                                <p>
+                                                                    <span className="text-muted-foreground">
+                                                                        Salary:{" "}
+                                                                    </span>
+                                                                    {salary.previous}
+                                                                </p>
+                                                            )}
 
-                                                        {!designation && !salary && !category && "—"}
-                                                    </div>
-                                                </TableCell>
+                                                            {category && (
+                                                                <p className="max-w-40 truncate">
+                                                                    <span className="text-muted-foreground">
+                                                                        Category:{" "}
+                                                                    </span>
+                                                                    {category.previous}
+                                                                </p>
+                                                            )}
 
-                                                <TableCell>
-                                                    <div className="space-y-1 text-xs">
-                                                        {designation && (
-                                                            <p>
-                                                                <span className="text-muted-foreground">
-                                                                    Designation:{" "}
-                                                                </span>
-                                                                <span className="font-medium">
-                                                                    {designation.next}
-                                                                </span>
-                                                            </p>
-                                                        )}
+                                                            {!designation && !salary && !category && "—"}
+                                                        </div>
+                                                    </TableCell>
 
-                                                        {salary && (
-                                                            <p>
-                                                                <span className="text-muted-foreground">
-                                                                    Salary:{" "}
-                                                                </span>
-                                                                <span className="font-medium">
-                                                                    {salary.next}
-                                                                </span>
-                                                            </p>
-                                                        )}
+                                                    <TableCell>
+                                                        <div className="space-y-1 text-xs">
+                                                            {designation && (
+                                                                <p>
+                                                                    <span className="text-muted-foreground">
+                                                                        Designation:{" "}
+                                                                    </span>
+                                                                    <span className="font-medium">
+                                                                        {designation.next}
+                                                                    </span>
+                                                                </p>
+                                                            )}
 
-                                                        {category && (
-                                                            <p className="max-w-40 truncate">
-                                                                <span className="text-muted-foreground">
-                                                                    Category:{" "}
-                                                                </span>
-                                                                <span className="font-medium">
-                                                                    {category.next}
-                                                                </span>
-                                                            </p>
-                                                        )}
+                                                            {salary && (
+                                                                <p>
+                                                                    <span className="text-muted-foreground">
+                                                                        Salary:{" "}
+                                                                    </span>
+                                                                    <span className="font-medium">
+                                                                        {salary.next}
+                                                                    </span>
+                                                                </p>
+                                                            )}
 
-                                                        {!designation && !salary && !category && "—"}
-                                                    </div>
-                                                </TableCell>
+                                                            {category && (
+                                                                <p className="max-w-40 truncate">
+                                                                    <span className="text-muted-foreground">
+                                                                        Category:{" "}
+                                                                    </span>
+                                                                    <span className="font-medium">
+                                                                        {category.next}
+                                                                    </span>
+                                                                </p>
+                                                            )}
 
-                                                <TableCell>
-                                                    {formatDate(item.effectiveDate)}
-                                                </TableCell>
+                                                            {!designation && !salary && !category && "—"}
+                                                        </div>
+                                                    </TableCell>
 
-                                                <TableCell>
-                                                    {item.createdBy?.name ?? "—"}
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
+                                                    <TableCell>
+                                                        {formatDate(item.effectiveDate)}
+                                                    </TableCell>
+
+                                                    <TableCell>
+                                                        {item.createdBy?.name ?? "—"}
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    )}
 
                     {/* PAGINATION */}
+
                     <div className="mt-4 flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
                         <p className="text-xs text-muted-foreground">
                             Showing {history.length} of {total} records
@@ -575,7 +600,9 @@ const UpgradeHistory = () => {
                                 variant="outline"
                                 size="sm"
                                 disabled={loading || page <= 1}
-                                onClick={() => setPage((current) => current - 1)}
+                                onClick={() =>
+                                    setPage((current) => current - 1)
+                                }
                             >
                                 Previous
                             </Button>
@@ -588,7 +615,9 @@ const UpgradeHistory = () => {
                                 variant="outline"
                                 size="sm"
                                 disabled={loading || page >= totalPages}
-                                onClick={() => setPage((current) => current + 1)}
+                                onClick={() =>
+                                    setPage((current) => current + 1)
+                                }
                             >
                                 Next
                             </Button>

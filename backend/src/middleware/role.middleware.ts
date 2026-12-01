@@ -1,16 +1,15 @@
 
 
 
+
+
 // import type { NextFunction, Request, Response } from "express";
-// import { 
-//   isSuperAdminRole, 
-//   hasModulePermission 
+// import {
+//   isSuperAdminRole,
+//   hasModulePermission,
 // } from "../utilis/roleUtils.js";
 
-// // ─────────────────────────────────────────────────────────────
-// // Role + Permission Check (Optimized - No Extra DB Hits)
-// // ─────────────────────────────────────────────────────────────
-
+// // Module permission check
 // export const authorize = (
 //   moduleName: string,
 //   action: "canView" | "canCreate" | "canEdit" | "canDelete"
@@ -19,22 +18,20 @@
 //     try {
 //       const user = req.user;
 
-//       if (!user || !user.roleId) {
+//       if (!user || !user.roleId || !user.role) {
 //         return res.status(403).json({
 //           success: false,
 //           message: "Unauthorized or no role assigned",
 //         });
 //       }
 
-//       // 1. Super Admin bypasses all checks
-//       if (isSuperAdminRole(user)) {
-//         return next();
-//       }
+//       const actionType = action.replace("can", "").toLowerCase() as
+//         | "view"
+//         | "create"
+//         | "edit"
+//         | "delete";
 
-//       // 2. Map action ("canView" -> "view", "canCreate" -> "create", etc.)
-//       const actionType = action.replace("can", "").toLowerCase() as "view" | "create" | "edit" | "delete";
-
-//       // 3. Check permissions directly from pre-fetched req.user (In-Memory, Zero DB queries)
+//       // Every role, including Super Admin, must have module permission.
 //       const allowed = hasModulePermission(user, moduleName, actionType);
 
 //       if (!allowed) {
@@ -45,8 +42,9 @@
 //       }
 
 //       return next();
-//     } catch (err) {
-//       console.error("Authorization Error:", err);
+//     } catch (error) {
+//       console.error("Authorization Error:", error);
+
 //       return res.status(500).json({
 //         success: false,
 //         message: "Permission check error",
@@ -55,10 +53,9 @@
 //   };
 // };
 
-// // ─────────────────────────────────────────────────────────────
-// // Only Super Admin
-// // ─────────────────────────────────────────────────────────────
-
+// // Identity-specific check.
+// // Use only for operations that must be restricted to Super Admin identity,
+// // not for ordinary module access.
 // export const checkSuperAdmin = (
 //   req: Request,
 //   res: Response,
@@ -79,68 +76,84 @@
 
 import type { NextFunction, Request, Response } from "express";
 import {
-  isSuperAdminRole,
-  hasModulePermission,
+    hasModulePermission,
+    getCompanyId,
+    isSuperAdminRole,
 } from "../utilis/roleUtils.js";
 
-// Module permission check
+type PermissionAction =
+    | "canView"
+    | "canCreate"
+    | "canEdit"
+    | "canDelete";
+
 export const authorize = (
-  moduleName: string,
-  action: "canView" | "canCreate" | "canEdit" | "canDelete"
+    moduleName: string,
+    action: PermissionAction,
 ) => {
-  return (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const user = req.user;
+    return (
+        req: Request,
+        res: Response,
+        next: NextFunction,
+    ) => {
+        try {
+            const user = req.user;
 
-      if (!user || !user.roleId || !user.role) {
-        return res.status(403).json({
-          success: false,
-          message: "Unauthorized or no role assigned",
-        });
-      }
+            if (!user || !user.roleId || !user.role) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Unauthorized or no role assigned",
+                });
+            }
 
-      const actionType = action.replace("can", "").toLowerCase() as
-        | "view"
-        | "create"
-        | "edit"
-        | "delete";
+            const actionType = action.replace(
+                "can",
+                "",
+            ).toLowerCase() as
+                | "view"
+                | "create"
+                | "edit"
+                | "delete";
 
-      // Every role, including Super Admin, must have module permission.
-      const allowed = hasModulePermission(user, moduleName, actionType);
+            const companyId = getCompanyId(req);
 
-      if (!allowed) {
-        return res.status(403).json({
-          success: false,
-          message: `Access denied for ${moduleName} (${action})`,
-        });
-      }
+            const allowed = hasModulePermission(
+                user,
+                moduleName,
+                actionType,
+                companyId,
+            );
 
-      return next();
-    } catch (error) {
-      console.error("Authorization Error:", error);
+            if (!allowed) {
+                return res.status(403).json({
+                    success: false,
+                    message: `Access denied for ${moduleName} (${action})`,
+                });
+            }
 
-      return res.status(500).json({
-        success: false,
-        message: "Permission check error",
-      });
-    }
-  };
+            return next();
+        } catch (error) {
+            console.error("Authorization Error:", error);
+
+            return res.status(500).json({
+                success: false,
+                message: "Permission check error",
+            });
+        }
+    };
 };
 
-// Identity-specific check.
-// Use only for operations that must be restricted to Super Admin identity,
-// not for ordinary module access.
 export const checkSuperAdmin = (
-  req: Request,
-  res: Response,
-  next: NextFunction
+    req: Request,
+    res: Response,
+    next: NextFunction,
 ) => {
-  if (!isSuperAdminRole(req.user)) {
-    return res.status(403).json({
-      success: false,
-      message: "Only Super Admin can perform this action",
-    });
-  }
+    if (!req.user || !isSuperAdminRole(req.user)) {
+        return res.status(403).json({
+            success: false,
+            message: "Only Super Admin can perform this action",
+        });
+    }
 
-  return next();
+    return next();
 };

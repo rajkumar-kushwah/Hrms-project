@@ -1,13 +1,14 @@
-
 import { Router } from "express";
 
 import {
     createUpgradeRequest,
+    createCorrectionRequest,
     getUpgradeRequests,
     getUpgradeRequestById,
     actOnUpgradeRequest,
     resubmitUpgradeRequest,
     getEmployeeUpgradeHistory,
+    revokeUpgradeApproval,
 } from "../controllers/employeeUpgrade.controller.js";
 
 import { protect } from "../middleware/auth.middleware.js";
@@ -16,52 +17,68 @@ import { MODULES } from "../utilis/moduleUtils.js";
 
 const router = Router();
 
-// Get all upgrade requests
+// Dashboard list
+// Controller handles dashboard / approval PBAC separately.
 router.get(
     "/",
     protect,
-    authorize(MODULES.EMPLOYEE_UPGRADE, "canView"),
-    getUpgradeRequests
+    getUpgradeRequests,
 );
 
-// Create upgrade request
+// Create normal upgrade request
 router.post(
     "/",
     protect,
-    authorize(MODULES.EMPLOYEE_UPGRADE, "canCreate"),
-    createUpgradeRequest
+    authorize(MODULES.UPGRADE_DASHBOARD, "canCreate"),
+    createUpgradeRequest,
 );
 
-// Get employee upgrade history
-// Controller restricts employees to their own history.
+// Create correction against an APPLIED upgrade
+router.post(
+    "/:id/correction",
+    protect,
+    authorize(MODULES.UPGRADE_DASHBOARD, "canCreate"),
+    createCorrectionRequest,
+);
+
+// Employee upgrade history
 router.get(
     "/history",
     protect,
-    getEmployeeUpgradeHistory
+    authorize(MODULES.UPGRADE_DASHBOARD, "canView"),
+    getEmployeeUpgradeHistory,
 );
 
-// Get upgrade request by ID
+// Single request
+// Controller handles dashboard / approval PBAC separately.
 router.get(
     "/:id",
     protect,
-    authorize(MODULES.EMPLOYEE_UPGRADE, "canView"),
-    getUpgradeRequestById
+    getUpgradeRequestById,
 );
 
-// Approve / Reject / Send Back Employee Upgrade Request
+// Approval action
 router.post(
     "/:id/action",
     protect,
-    authorize(MODULES.EMPLOYEE_UPGRADE, "canEdit"),
-    actOnUpgradeRequest
+    authorize(MODULES.UPGRADE_APPROVALS, "canEdit"),
+    actOnUpgradeRequest,
 );
 
-// Resubmit Sent-Back Employee Upgrade Request
+// Resubmit sent-back request
 router.put(
     "/:id/resubmit",
     protect,
-    authorize(MODULES.EMPLOYEE_UPGRADE, "canEdit"),
-    resubmitUpgradeRequest
+    authorize(MODULES.UPGRADE_DASHBOARD, "canEdit"),
+    resubmitUpgradeRequest,
+);
+
+// Revoke approved but unapplied request
+router.post(
+    "/:id/revoke",
+    protect,
+    authorize(MODULES.UPGRADE_APPROVALS, "canEdit"),
+    revokeUpgradeApproval,
 );
 
 export default router;

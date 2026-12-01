@@ -39,6 +39,7 @@ model Company {
   employeeUpgrades        EmployeeUpgrade[]
   upgradeApprovals        UpgradeApproval[]
   employeeCareerHistories EmployeeCareerHistory[]
+  employeeUpgradeWorkflow EmployeeUpgradeWorkflow?
 }
 
 model User {
@@ -96,30 +97,33 @@ model User {
   role                  Role?            @relation(fields: [roleId], references: [id])
 
   // Employee Upgrade Relations
-  employeeUpgrades EmployeeUpgrade[] @relation("UpgradeEmployee")
-  upgradeRequests  EmployeeUpgrade[] @relation("UpgradeRequester")
-  upgradeApprovals UpgradeApproval[] @relation("UpgradeApprover")
+  employeeUpgrades   EmployeeUpgrade[] @relation("UpgradeEmployee")
+  upgradeRequests    EmployeeUpgrade[] @relation("UpgradeRequester")
+  upgradeApprovals   UpgradeApproval[] @relation("UpgradeApprover")
+  upgradeRevocations EmployeeUpgrade[] @relation("UpgradeRevoker")
 
   // Career History Relations
-  careerHistory        EmployeeCareerHistory[] @relation("CareerHistoryEmployee")
-  careerHistoryCreated EmployeeCareerHistory[] @relation("CareerHistoryCreator")
+  careerHistory        EmployeeCareerHistory[]       @relation("CareerHistoryEmployee")
+  careerHistoryCreated EmployeeCareerHistory[]       @relation("CareerHistoryCreator")
+  upgradeWorkflowSteps EmployeeUpgradeWorkflowStep[] @relation("UpgradeWorkflowStepUser")
 
   @@unique([companyId, employeeCode])
 }
 
 model Role {
-  id                 Int          @id @default(autoincrement())
-  name               String
-  code               String?
-  systemKey          String?
-  description        String?
-  isActive           Boolean      @default(true)
-  companyId          String?
-  isSystemRole       Boolean      @default(false)
-  requiresOnboarding Boolean      @default(true)
-  permissions        Permission[]
-  company            Company?     @relation(fields: [companyId], references: [id])
-  user               User[]
+  id                           Int                           @id @default(autoincrement())
+  name                         String
+  code                         String?
+  systemKey                    String?
+  description                  String?
+  isActive                     Boolean                       @default(true)
+  companyId                    String?
+  isSystemRole                 Boolean                       @default(false)
+  requiresOnboarding           Boolean                       @default(true)
+  permissions                  Permission[]
+  company                      Company?                      @relation(fields: [companyId], references: [id])
+  user                         User[]
+  employeeUpgradeWorkflowSteps EmployeeUpgradeWorkflowStep[]
 
   @@unique([name, companyId])
   @@unique([code, companyId])
@@ -426,12 +430,21 @@ model EmployeeUpgrade {
   approvedAt  DateTime?
   appliedAt   DateTime?
 
+  revokedById    String?
+  revokedAt      DateTime?
+  revokeReason   String?
+  correctionOfId String?
+
+  originalUpgrade EmployeeUpgrade?  @relation("UpgradeCorrections", fields: [correctionOfId], references: [id], onDelete: Restrict)
+  corrections     EmployeeUpgrade[] @relation("UpgradeCorrections")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   company     Company @relation(fields: [companyId], references: [id])
   employee    User    @relation("UpgradeEmployee", fields: [employeeId], references: [id])
   requestedBy User    @relation("UpgradeRequester", fields: [requestedById], references: [id])
+  revokedBy   User?   @relation("UpgradeRevoker", fields: [revokedById], references: [id])
 
   approvals     UpgradeApproval[]
   careerHistory EmployeeCareerHistory?
@@ -439,6 +452,8 @@ model EmployeeUpgrade {
   @@index([companyId, status])
   @@index([employeeId])
   @@index([effectiveDate])
+  @@index([revokedById])
+  @@index([correctionOfId])
 }
 
 model UpgradeApproval {
@@ -450,6 +465,10 @@ model UpgradeApproval {
   sequence Int
   status   UpgradeApprovalStatus @default(PENDING)
 
+  workflowStepId String?
+  stepName       String?
+  approverType   UpgradeApproverType?
+
   comments String?
   actedAt  DateTime?
 
@@ -459,6 +478,8 @@ model UpgradeApproval {
   company  Company         @relation(fields: [companyId], references: [id])
   upgrade  EmployeeUpgrade @relation(fields: [upgradeId], references: [id], onDelete: Cascade)
   approver User            @relation("UpgradeApprover", fields: [approverId], references: [id])
+
+  workflowStep EmployeeUpgradeWorkflowStep? @relation(fields: [workflowStepId], references: [id], onDelete: SetNull)
 
   @@unique([upgradeId, sequence])
   @@index([companyId, approverId, status])
@@ -487,6 +508,41 @@ model EmployeeCareerHistory {
   @@index([companyId, employeeId, effectiveDate])
 }
 
+model EmployeeUpgradeWorkflow {
+  id        String   @id @default(uuid())
+  companyId String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company                       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  steps   EmployeeUpgradeWorkflowStep[]
+}
+
+model EmployeeUpgradeWorkflowStep {
+  id           String              @id @default(uuid())
+  workflowId   String
+  name         String
+  sequence     Int
+  approverType UpgradeApproverType
+  roleId       Int?
+  userId       String?
+  isRequired   Boolean             @default(true)
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  workflow EmployeeUpgradeWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  role     Role?                   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  user     User?                   @relation("UpgradeWorkflowStepUser", fields: [userId], references: [id], onDelete: Restrict)
+
+  approvals UpgradeApproval[]
+
+  @@unique([workflowId, sequence])
+  @@index([workflowId, isActive])
+  @@index([roleId])
+  @@index([userId])
+}
 
 // upgrade start 
 
@@ -495,6 +551,7 @@ enum EmployeeUpgradeType {
   INCREMENT
   TRANSFER
   ROLE_CHANGE
+  CORRECTION
 }
 
 enum EmployeeUpgradeStatus {
@@ -505,6 +562,7 @@ enum EmployeeUpgradeStatus {
   SENT_BACK
   APPLIED
   CANCELLED
+  REVOKED
 }
 
 enum UpgradeApprovalStatus {
@@ -513,6 +571,12 @@ enum UpgradeApprovalStatus {
   REJECTED
   SENT_BACK
   SKIPPED
+}
+
+enum UpgradeApproverType {
+  REPORTING_MANAGER
+  ROLE
+  USER
 }
 
 // upgrade end

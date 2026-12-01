@@ -4,6 +4,7 @@ import { seedModules } from "./seeds/modules.seed.ts";
 import { seedSuperAdminRole } from "./seeds/roles.seed.ts";
 import { seedSuperAdmin } from "./seeds/admin.seed.ts";
 import { seedOnboardingTemplates } from "./seeds/onboarding.seed.ts";
+import { seedEmployeeUpgradeWorkflows } from "./seeds/upgrade-workflow.seed.ts";
 
 async function main() {
   console.log(" Seeding started...\n");
@@ -14,6 +15,7 @@ async function main() {
 
   console.log("Database query successful");
   await seedModules();        //  Pehle modules
+  await seedEmployeeUpgradeWorkflows();
 
   // const documentVerificationModule = await prisma.module.findUnique({
   //   where: {
