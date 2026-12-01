@@ -437,7 +437,7 @@ const initPermissions = useCallback(
             <div className="flex items-center justify-end gap-3">
 
                 {isSuperAdmin && (
-                    <div className="w-full max-w-xs">
+                    <div className="w-full">
                         <CompanySelector
                             selectedCompanyId={selectedCompanyId}
                             onCompanyChange={handleCompanyChange}
