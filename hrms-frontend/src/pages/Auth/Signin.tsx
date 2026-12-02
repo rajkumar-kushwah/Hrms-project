@@ -76,10 +76,7 @@ const Signin = () => {
         }
     };
 
-    const handleChange = (
-        name: "email" | "password",
-        value: string
-    ) => {
+    const handleChange = (name: "email" | "password", value: string) => {
         if (name === "email") {
             setEmail(value);
         } else {
@@ -91,9 +88,7 @@ const Signin = () => {
 
         setError((prev) => ({
             ...prev,
-            [name]: result.success
-                ? undefined
-                : result.error.issues[0]?.message,
+            [name]: result.success ? undefined : result.error.issues[0]?.message,
         }));
     };
 
@@ -101,7 +96,6 @@ const Signin = () => {
         <div className="min-h-screen bg-background">
             <main className="flex min-h-screen items-center justify-center px-5 py-4">
                 <div className="w-full max-w-md rounded-3xl border bg-card p-6 shadow-xl sm:p-8">
-
                     {/* Logo */}
                     <div className="mb-4 flex justify-center">
                         <img
@@ -113,76 +107,52 @@ const Signin = () => {
 
                     {/* Login Heading */}
                     <div className="mb-5 text-center">
-                        <h2 className="text-2xl font-bold tracking-tight">
-                            Welcome back
-                        </h2>
+                        <h2 className="text-2xl font-bold tracking-tight">Welcome back</h2>
 
                         <p className="mt-1 text-sm text-muted-foreground">
                             Sign in to your HRMS account to continue
                         </p>
                     </div>
 
-
                     {/* Login Form */}
-                    <form
-                        onSubmit={handleSubmit}
-                        className="space-y-5"
-                    >
-
+                    <form onSubmit={handleSubmit} className="space-y-5">
                         {/* Email */}
                         <Field>
-                            <Label htmlFor="email">
-                                Email
-                            </Label>
+                            <Label htmlFor="email">Email</Label>
 
                             <Input
                                 id="email"
                                 type="email"
                                 placeholder="Enter your email"
                                 value={email}
-                                onChange={(e) =>
-                                    handleChange("email", e.target.value)
-                                }
+                                onChange={(e) => handleChange("email", e.target.value)}
                                 className="mt-2"
                             />
 
                             {error.email && (
-                                <p className="mt-1 text-sm text-destructive">
-                                    {error.email}
-                                </p>
+                                <p className="mt-1 text-sm text-destructive">{error.email}</p>
                             )}
                         </Field>
 
                         {/* Password */}
                         <Field>
-                            <Label htmlFor="password">
-                                Password
-                            </Label>
+                            <Label htmlFor="password">Password</Label>
 
                             <div className="relative mt-2">
-
                                 <Input
                                     id="password"
                                     type={showPassword ? "text" : "password"}
                                     placeholder="Enter your password"
                                     value={password}
-                                    onChange={(e) =>
-                                        handleChange("password", e.target.value)
-                                    }
+                                    onChange={(e) => handleChange("password", e.target.value)}
                                     className="pr-10"
                                 />
 
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        setShowPassword((prev) => !prev)
-                                    }
+                                    onClick={() => setShowPassword((prev) => !prev)}
                                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
-                                    aria-label={
-                                        showPassword
-                                            ? "Hide password"
-                                            : "Show password"
-                                    }
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
                                 >
                                     {showPassword ? (
                                         <EyeOff className="h-4 w-4" />
@@ -190,13 +160,10 @@ const Signin = () => {
                                         <Eye className="h-4 w-4" />
                                     )}
                                 </button>
-
                             </div>
 
                             {error.password && (
-                                <p className="mt-1 text-sm text-destructive">
-                                    {error.password}
-                                </p>
+                                <p className="mt-1 text-sm text-destructive">{error.password}</p>
                             )}
                         </Field>
 
@@ -236,9 +203,7 @@ const Signin = () => {
                                 Back to HRMS
                             </Link>
                         </FieldDescription>
-
                     </form>
-
                 </div>
             </main>
         </div>
@@ -246,5 +211,3 @@ const Signin = () => {
 };
 
 export default Signin;
-
-

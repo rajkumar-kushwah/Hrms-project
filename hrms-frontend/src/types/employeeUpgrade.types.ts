@@ -1,9 +1,4 @@
-
-export type EmployeeUpgradeType =
-    | "PROMOTION"
-    | "INCREMENT"
-    | "TRANSFER"
-    | "ROLE_CHANGE";
+export type EmployeeUpgradeType = "PROMOTION" | "INCREMENT" | "TRANSFER" | "ROLE_CHANGE";
 
 export type EmployeeUpgradeStatus =
     | "DRAFT"
@@ -15,12 +10,10 @@ export type EmployeeUpgradeStatus =
     | "CANCELLED"
     | "REVOKED";
 
-
 export interface UpgradeEmployee {
     id: string;
     name: string;
     employeeCode?: string | null;
-
 }
 
 export interface EmployeeUpgrade {
@@ -37,6 +30,8 @@ export interface EmployeeUpgrade {
         name: string;
     };
     appliedAt?: string | null;
+    revokeReason?: string | null;
+    revokedAt?: string | null;
 }
 
 export interface UpgradePagination {
@@ -95,5 +90,4 @@ export interface EmployeeUpgradeHistoryResponse {
     success: boolean;
     data: EmployeeCareerHistory[];
     pagination: UpgradePagination;
-
 }

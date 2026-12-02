@@ -12,7 +12,6 @@ export interface SigninResponse {
 }
 
 export interface User {
-
     id: number;
     name: string;
     email: string;
@@ -23,10 +22,11 @@ export interface User {
     companyId?: number | null;
     company?: {
         id: number;
-        name: string
-        permissions: Permission[]
+        name: string;
+        permissions: Permission[];
     } | null;
-    createdByUser?: {   // Add karo
+    createdByUser?: {
+        // Add karo
         id: string;
         name: string;
     } | null;
@@ -36,7 +36,6 @@ export interface User {
     createdAt?: string;
     updatedAt?: string;
 }
-
 
 // store/auth.store.ts
 interface Permission {

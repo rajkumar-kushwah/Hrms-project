@@ -1,20 +1,19 @@
-
-import { Card, CardDescription, CardTitle } from '@/components/ui/card';
-import React, { useState } from 'react';
-import { getCompanies, getMyCompany } from '@/services/company.service';
-import type { Company } from '@/types/company.types';
-import { useAuthStore } from '@/store/auth.store';
-import { getCompanyUsers } from '@/services/companyUser.service';
-import type { CompanyUser } from '@/types/companyuser.types';
-import type { Branch } from '@/types/branch.types';
-import { toast } from 'sonner';
-import { getBranches } from '@/services/branch.service';
-import { getCategories } from '@/services/category.service';
-import { getEmployees } from '@/services/employee.service';
-import { getTodayAttendance } from '@/services/attendance.service';
-import type { Attendance } from '@/types/attendance.types';
-import type { Category } from '@/types/category.types';
-import type { Employee } from '@/types/employee.types';
+import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import React, { useState } from "react";
+import { getCompanies, getMyCompany } from "@/services/company.service";
+import type { Company } from "@/types/company.types";
+import { useAuthStore } from "@/store/auth.store";
+import { getCompanyUsers } from "@/services/companyUser.service";
+import type { CompanyUser } from "@/types/companyuser.types";
+import type { Branch } from "@/types/branch.types";
+import { toast } from "sonner";
+import { getBranches } from "@/services/branch.service";
+import { getCategories } from "@/services/category.service";
+import { getEmployees } from "@/services/employee.service";
+import { getTodayAttendance } from "@/services/attendance.service";
+import type { Attendance } from "@/types/attendance.types";
+import type { Category } from "@/types/category.types";
+import type { Employee } from "@/types/employee.types";
 import {
     Building2,
     Users,
@@ -24,12 +23,8 @@ import {
     Tags,
     UsersRound,
     CalendarCheck,
-} from 'lucide-react';
-import {
-    isCompanyAdminRole,
-    isSuperAdminRole,
-    canViewModule,
-} from '@/utilis/roleUtils';
+} from "lucide-react";
+import { isCompanyAdminRole, isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 
 const DashboardStats = () => {
     const { user } = useAuthStore();
@@ -41,12 +36,12 @@ const DashboardStats = () => {
     const isAdmin = isSuperAdmin || isCompanyAdmin;
 
     // Module view permissions
-    const canViewCompanies = canViewModule(user, 'company');
-    const canViewUsers = canViewModule(user, 'company-users');
-    const canViewBranches = canViewModule(user, 'branch');
-    const canViewCategories = canViewModule(user, 'category');
-    const canViewEmployees = canViewModule(user, 'employee');
-    const canViewAttendance = canViewModule(user, 'attendance');
+    const canViewCompanies = canViewModule(user, "company");
+    const canViewUsers = canViewModule(user, "company-users");
+    const canViewBranches = canViewModule(user, "branch");
+    const canViewCategories = canViewModule(user, "category");
+    const canViewEmployees = canViewModule(user, "employee");
+    const canViewAttendance = canViewModule(user, "attendance");
 
     const [companies, setCompanies] = useState<Company[]>([]);
     const [companyUsers, setCompanyUsers] = useState<CompanyUser[]>([]);
@@ -90,17 +85,13 @@ const DashboardStats = () => {
                     // Fetch company data
                     const companyData = await Promise.all(
                         allCompanies.map(async (company) => {
-                            const [
-                                userRes,
-                                branchRes,
-                                categoryRes,
-                                employeeRes,
-                            ] = await Promise.all([
-                                getCompanyUsers(company.id),
-                                getBranches(company.id),
-                                getCategories(company.id),
-                                getEmployees(company.id),
-                            ]);
+                            const [userRes, branchRes, categoryRes, employeeRes] =
+                                await Promise.all([
+                                    getCompanyUsers(company.id),
+                                    getBranches(company.id),
+                                    getCategories(company.id),
+                                    getEmployees(company.id),
+                                ]);
 
                             return {
                                 users: userRes.data.data ?? [],
@@ -108,7 +99,7 @@ const DashboardStats = () => {
                                 categories: categoryRes.data.data ?? [],
                                 employees: employeeRes.data.data ?? [],
                             };
-                        })
+                        }),
                     );
 
                     if (cancelled) return;
@@ -119,19 +110,14 @@ const DashboardStats = () => {
                     setEmployees(companyData.flatMap((item) => item.employees));
                 } else if (isCompanyAdmin) {
                     // Company Admin: fetch only own company data
-                    const [
-                        companyRes,
-                        branchRes,
-                        userRes,
-                        categoryRes,
-                        employeeRes,
-                    ] = await Promise.all([
-                        getMyCompany(),
-                        getBranches(),
-                        getCompanyUsers(),
-                        getCategories(),
-                        getEmployees(),
-                    ]);
+                    const [companyRes, branchRes, userRes, categoryRes, employeeRes] =
+                        await Promise.all([
+                            getMyCompany(),
+                            getBranches(),
+                            getCompanyUsers(),
+                            getCategories(),
+                            getEmployees(),
+                        ]);
 
                     if (cancelled) return;
 
@@ -145,9 +131,7 @@ const DashboardStats = () => {
                 if (cancelled) return;
 
                 const message =
-                    error instanceof Error
-                        ? error.message
-                        : 'Failed to fetch dashboard data';
+                    error instanceof Error ? error.message : "Failed to fetch dashboard data";
 
                 toast.error(message);
             }
@@ -176,7 +160,6 @@ const DashboardStats = () => {
 
     return (
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2">
-
             {/* Total Companies: Super Admin only */}
             {isSuperAdmin && canViewCompanies && (
                 <Card className="group p-4 border rounded-xl hover:shadow-lg transition-all duration-300 hover:opacity-95 hover:scale-[1.02] active:scale-[0.98]">
@@ -318,11 +301,9 @@ const DashboardStats = () => {
                             <CalendarCheck className="h-5 w-5 text-[var(--input-green)] transition-colors duration-300 group-hover:text-white group-active:text-white" />
                         </div>
                         <div>
-                            <CardTitle className="text-sm md:text-sm">
-                                Attendance Today
-                            </CardTitle>
+                            <CardTitle className="text-sm md:text-sm">Attendance Today</CardTitle>
                             <CardDescription className="text-xs font-bold">
-                                {attendance?.status ?? 'Not Marked'}
+                                {attendance?.status ?? "Not Marked"}
                             </CardDescription>
                         </div>
                     </div>

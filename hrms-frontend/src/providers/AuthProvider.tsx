@@ -4,41 +4,41 @@ import { getprofile } from "@/services/profile.service";
 import { socket } from "@/lib/socket";
 
 const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const { setUser, logout, setInitialized } = useAuthStore();
+    const { setUser, logout, setInitialized } = useAuthStore();
 
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const res = await getprofile();
-        const user = res.data.data;
+    useEffect(() => {
+        const loadUser = async () => {
+            try {
+                const res = await getprofile();
+                const user = res.data.data;
 
-        setUser(user);
+                setUser(user);
 
-        // Connect socket only after successful profile authentication
-        if (!socket.connected) {
-          socket.connect();
-        }
-      } catch (err) {
-        console.log("PROFILE ERROR:", err);
+                // Connect socket only after successful profile authentication
+                if (!socket.connected) {
+                    socket.connect();
+                }
+            } catch (err) {
+                console.log("PROFILE ERROR:", err);
 
-        if (socket.connected) {
-          socket.disconnect();
-        }
+                if (socket.connected) {
+                    socket.disconnect();
+                }
 
-        logout();
-      } finally {
-        setInitialized(true);
-      }
-    };
+                logout();
+            } finally {
+                setInitialized(true);
+            }
+        };
 
-    loadUser();
+        loadUser();
 
-    return () => {
-      // Don't disconnect here; AuthProvider may remount in React StrictMode.
-    };
-  }, [setUser, logout, setInitialized]);
+        return () => {
+            // Don't disconnect here; AuthProvider may remount in React StrictMode.
+        };
+    }, [setUser, logout, setInitialized]);
 
-  return <>{children}</>;
+    return <>{children}</>;
 };
 
 export default AuthProvider;

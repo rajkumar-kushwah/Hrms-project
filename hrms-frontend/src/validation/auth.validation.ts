@@ -9,12 +9,9 @@ export const signinSchema = z.object({
         .max(64, {
             message: "Email must be at most 64 characters",
         })
-        .regex(
-            /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9.-]+$/,
-            {
-                message: "Invalid email address",
-            }
-        ),
+        .regex(/^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9.-]+$/, {
+            message: "Invalid email address",
+        }),
 
     password: z
         .string()

@@ -1,14 +1,6 @@
-
-
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-    ChevronDown,
-    LogOut,
-    Settings,
-    UserRound,
-    LockKeyhole,
-} from "lucide-react";
+import { ChevronDown, LogOut, Settings, UserRound, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -24,11 +16,7 @@ import { Button } from "@/components/ui/button";
 
 import UserAvatar from "@/pages/common/UserAvatar";
 import { useAuthStore } from "@/store/auth.store";
-import {
-    formatRole,
-    getUserName,
-    getUserRole,
-} from "@/utilis/roleUtils";
+import { formatRole, getUserName, getUserRole } from "@/utilis/roleUtils";
 import { LogoutUser } from "@/services/auth.service";
 
 export function ProfileDropdown() {
@@ -39,12 +27,15 @@ export function ProfileDropdown() {
 
     const [isOpen, setIsOpen] = useState(false);
 
-    const profile = useMemo(() => ({
-        name: getUserName(user),
-        email: user?.email ?? "",
-        role: getUserRole(user),
-        roleLabel: formatRole(user, "User"),
-    }), [user]);
+    const profile = useMemo(
+        () => ({
+            name: getUserName(user),
+            email: user?.email ?? "",
+            role: getUserRole(user),
+            roleLabel: formatRole(user, "User"),
+        }),
+        [user],
+    );
 
     const handleNavigate = (path: string) => {
         setIsOpen(false);
@@ -84,8 +75,9 @@ export function ProfileDropdown() {
                     </span>
 
                     <ChevronDown
-                        className={`hidden h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 sm:block ${isOpen ? "rotate-180" : ""
-                            }`}
+                        className={`hidden h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 sm:block ${
+                            isOpen ? "rotate-180" : ""
+                        }`}
                     />
                 </Button>
             </DropdownMenuTrigger>

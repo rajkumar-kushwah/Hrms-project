@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -29,8 +28,7 @@ import {
 } from "@/utilis/roleUtils";
 import UserAvatar from "../common/UserAvatar";
 
-const formatCurrency = (amount: number) =>
-    `₹${Math.round(amount).toLocaleString("en-IN")}`;
+const formatCurrency = (amount: number) => `₹${Math.round(amount).toLocaleString("en-IN")}`;
 
 const STATUS_STYLES: Record<string, string> = {
     DRAFT: "bg-gray-200 text-gray-700",
@@ -40,8 +38,9 @@ const STATUS_STYLES: Record<string, string> = {
 
 const StatusBadge = ({ status }: { status: string }) => (
     <span
-        className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLES[status] ?? "bg-gray-200 text-gray-700"
-            }`}
+        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+            STATUS_STYLES[status] ?? "bg-gray-200 text-gray-700"
+        }`}
     >
         {status}
     </span>
@@ -50,9 +49,7 @@ const StatusBadge = ({ status }: { status: string }) => (
 const Payroll = () => {
     const { user } = useAuthStore();
 
-    const selectedCompanyId = useCompanyStore(
-        (state) => state.selectedCompanyId
-    );
+    const selectedCompanyId = useCompanyStore((state) => state.selectedCompanyId);
 
     // Centralized payroll permissions
     const isSuperAdmin = isSuperAdminRole(user);
@@ -61,8 +58,7 @@ const Payroll = () => {
     const canCreatePayroll = canCreateInModule(user, "payroll");
     const canEditPayroll = canEditInModule(user, "payroll");
 
-    const canSelectEmployees =
-        canCreatePayroll || canEditPayroll;
+    const canSelectEmployees = canCreatePayroll || canEditPayroll;
 
     const currentDate = new Date();
 
@@ -82,11 +78,7 @@ const Payroll = () => {
         const requestId = ++requestIdRef.current;
 
         const loadPayroll = async () => {
-            if (
-                !canViewPayroll ||
-                !user ||
-                (isSuperAdmin && !selectedCompanyId)
-            ) {
+            if (!canViewPayroll || !user || (isSuperAdmin && !selectedCompanyId)) {
                 setPayrollData([]);
                 setSelectedIds(new Set());
                 setLoading(false);
@@ -101,7 +93,7 @@ const Payroll = () => {
                 const response = await getPayrollSummary(
                     month,
                     year,
-                    isSuperAdmin ? selectedCompanyId : undefined
+                    isSuperAdmin ? selectedCompanyId : undefined,
                 );
 
                 if (requestId !== requestIdRef.current) return;
@@ -109,8 +101,7 @@ const Payroll = () => {
                 // Ignore results if the Super Admin changed companies.
                 if (
                     isSuperAdmin &&
-                    useCompanyStore.getState().selectedCompanyId !==
-                    selectedCompanyId
+                    useCompanyStore.getState().selectedCompanyId !== selectedCompanyId
                 ) {
                     return;
                 }
@@ -121,30 +112,25 @@ const Payroll = () => {
 
                 if (
                     isSuperAdmin &&
-                    useCompanyStore.getState().selectedCompanyId !==
-                    selectedCompanyId
+                    useCompanyStore.getState().selectedCompanyId !== selectedCompanyId
                 ) {
                     return;
                 }
 
                 const responseMessage =
-                    typeof error === "object" &&
-                        error !== null &&
-                        "response" in error
+                    typeof error === "object" && error !== null && "response" in error
                         ? (
-                            error as {
-                                response?: {
-                                    data?: { message?: string };
-                                };
-                            }
-                        ).response?.data?.message
+                              error as {
+                                  response?: {
+                                      data?: { message?: string };
+                                  };
+                              }
+                          ).response?.data?.message
                         : undefined;
 
                 toast.error(
                     responseMessage ??
-                    (error instanceof Error
-                        ? error.message
-                        : "Failed to load payroll.")
+                        (error instanceof Error ? error.message : "Failed to load payroll."),
                 );
 
                 setPayrollData([]);
@@ -161,15 +147,7 @@ const Payroll = () => {
         return () => {
             requestIdRef.current += 1;
         };
-    }, [
-        user,
-        canViewPayroll,
-        month,
-        year,
-        isSuperAdmin,
-        selectedCompanyId,
-        reloadKey,
-    ]);
+    }, [user, canViewPayroll, month, year, isSuperAdmin, selectedCompanyId, reloadKey]);
 
     // Search employees.
     const filteredEmployees = useMemo(() => {
@@ -179,26 +157,19 @@ const Payroll = () => {
 
         return payrollData.filter(
             (employee) =>
-                getUserName(employee.user)
-                    .toLowerCase()
-                    .includes(searchValue) ||
-                (employee.user.employeeCode ?? "")
-                    .toLowerCase()
-                    .includes(searchValue) ||
-                (employee.user.designation ?? "")
-                    .toLowerCase()
-                    .includes(searchValue)
+                getUserName(employee.user).toLowerCase().includes(searchValue) ||
+                (employee.user.employeeCode ?? "").toLowerCase().includes(searchValue) ||
+                (employee.user.designation ?? "").toLowerCase().includes(searchValue),
         );
     }, [payrollData, search]);
 
     const filteredEmployeeIds = useMemo(
         () => filteredEmployees.map((employee) => employee.userId),
-        [filteredEmployees]
+        [filteredEmployees],
     );
 
     const allFilteredSelected =
-        filteredEmployeeIds.length > 0 &&
-        filteredEmployeeIds.every((id) => selectedIds.has(id));
+        filteredEmployeeIds.length > 0 && filteredEmployeeIds.every((id) => selectedIds.has(id));
 
     // Select or deselect all filtered employees.
     const toggleSelectAll = () => {
@@ -238,33 +209,28 @@ const Payroll = () => {
     const selectedDraftEmployees = useMemo(
         () =>
             payrollData.filter(
-                (employee) =>
-                    selectedIds.has(employee.userId) &&
-                    employee.status === "DRAFT"
+                (employee) => selectedIds.has(employee.userId) && employee.status === "DRAFT",
             ),
-        [payrollData, selectedIds]
+        [payrollData, selectedIds],
     );
 
     // Selected confirmed employees.
     const selectedConfirmedEmployees = useMemo(
         () =>
             payrollData.filter(
-                (employee) =>
-                    selectedIds.has(employee.userId) &&
-                    employee.status === "CONFIRMED"
+                (employee) => selectedIds.has(employee.userId) && employee.status === "CONFIRMED",
             ),
-        [payrollData, selectedIds]
+        [payrollData, selectedIds],
     );
 
     const selectedDraftIds = useMemo(
         () => selectedDraftEmployees.map((employee) => employee.userId),
-        [selectedDraftEmployees]
+        [selectedDraftEmployees],
     );
 
     const selectedConfirmedIds = useMemo(
-        () =>
-            selectedConfirmedEmployees.map((employee) => employee.userId),
-        [selectedConfirmedEmployees]
+        () => selectedConfirmedEmployees.map((employee) => employee.userId),
+        [selectedConfirmedEmployees],
     );
 
     // Hide entire page without view permission.
@@ -274,9 +240,7 @@ const Payroll = () => {
         <div className="space-y-4 p-1">
             {/* Page Description */}
             <div>
-                <p className="text-sm text-muted-foreground">
-                    Manage employee salary and payroll
-                </p>
+                <p className="text-sm text-muted-foreground">Manage employee salary and payroll</p>
             </div>
 
             {/* Search */}
@@ -311,9 +275,7 @@ const Payroll = () => {
                 selectedConfirmedEmployees={selectedConfirmedEmployees}
                 selectedDraftIds={selectedDraftIds}
                 selectedConfirmedIds={selectedConfirmedIds}
-                onActionComplete={() =>
-                    setReloadKey((previous) => previous + 1)
-                }
+                onActionComplete={() => setReloadKey((previous) => previous + 1)}
             />
 
             {/* Company Selection Message */}
@@ -333,19 +295,15 @@ const Payroll = () => {
                                     <button
                                         type="button"
                                         onClick={toggleSelectAll}
-                                        disabled={
-                                            loading ||
-                                            filteredEmployeeIds.length === 0
-                                        }
-                                        className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors ${allFilteredSelected
-                                            ? "border-[var(--themePrimary)] bg-[var(--themePrimary)] text-white"
-                                            : "border-input bg-background"
-                                            }`}
+                                        disabled={loading || filteredEmployeeIds.length === 0}
+                                        className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors ${
+                                            allFilteredSelected
+                                                ? "border-[var(--themePrimary)] bg-[var(--themePrimary)] text-white"
+                                                : "border-input bg-background"
+                                        }`}
                                         aria-label="Select all employees"
                                     >
-                                        {allFilteredSelected && (
-                                            <Check className="h-3 w-3" />
-                                        )}
+                                        {allFilteredSelected && <Check className="h-3 w-3" />}
                                     </button>
                                 </TableHead>
                             )}
@@ -391,43 +349,33 @@ const Payroll = () => {
                             </TableRow>
                         ) : (
                             filteredEmployees.map((employee) => {
-                                const isSelected = selectedIds.has(
-                                    employee.userId
-                                );
+                                const isSelected = selectedIds.has(employee.userId);
 
                                 return (
                                     <TableRow
                                         key={employee.userId}
-                                        className={
-                                            isSelected ? "bg-muted/50" : ""
-                                        }
+                                        className={isSelected ? "bg-muted/50" : ""}
                                     >
                                         {canSelectEmployees && (
                                             <TableCell>
                                                 <button
                                                     type="button"
-                                                    onClick={() =>
-                                                        toggleEmployee(employee.userId)
-                                                    }
-                                                    className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors ${isSelected
-                                                        ? "border-[var(--themePrimary)] bg-[var(--themePrimary)] text-white"
-                                                        : "border-input bg-background"
-                                                        }`}
+                                                    onClick={() => toggleEmployee(employee.userId)}
+                                                    className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors ${
+                                                        isSelected
+                                                            ? "border-[var(--themePrimary)] bg-[var(--themePrimary)] text-white"
+                                                            : "border-input bg-background"
+                                                    }`}
                                                     aria-label={`Select ${getUserName(employee.user)}`}
                                                 >
-                                                    {isSelected && (
-                                                        <Check className="h-3 w-3" />
-                                                    )}
+                                                    {isSelected && <Check className="h-3 w-3" />}
                                                 </button>
                                             </TableCell>
                                         )}
 
                                         <TableCell>
                                             <div className="flex items-center gap-2">
-                                                <UserAvatar
-                                                    user={employee.user}
-                                                    size="sm"
-                                                />
+                                                <UserAvatar user={employee.user} size="sm" />
                                                 <div>
                                                     <p className="font-medium">
                                                         {getUserName(employee.user)}
@@ -439,17 +387,13 @@ const Payroll = () => {
                                             </div>
                                         </TableCell>
 
-                                        <TableCell>
-                                            {employee.user.designation ?? "—"}
-                                        </TableCell>
+                                        <TableCell>{employee.user.designation ?? "—"}</TableCell>
 
                                         <TableCell>
                                             {formatCurrency(employee.grossSalary)}
                                         </TableCell>
 
-                                        <TableCell>
-                                            {employee.totalWorkingDays}
-                                        </TableCell>
+                                        <TableCell>{employee.totalWorkingDays}</TableCell>
 
                                         <TableCell>
                                             <Badge variant="secondary">
@@ -458,13 +402,10 @@ const Payroll = () => {
                                         </TableCell>
 
                                         <TableCell>
-                                            {employee.presentDays} /{" "}
-                                            {employee.totalWorkingDays}
+                                            {employee.presentDays} / {employee.totalWorkingDays}
                                         </TableCell>
 
-                                        <TableCell>
-                                            {employee.paidLeaveDays}
-                                        </TableCell>
+                                        <TableCell>{employee.paidLeaveDays}</TableCell>
 
                                         <TableCell>
                                             <Badge
@@ -478,14 +419,10 @@ const Payroll = () => {
                                             </Badge>
                                         </TableCell>
 
-                                        <TableCell>
-                                            {employee.absentDays}
-                                        </TableCell>
+                                        <TableCell>{employee.absentDays}</TableCell>
 
                                         <TableCell>
-                                            {formatCurrency(
-                                                employee.deductionAmount
-                                            )}
+                                            {formatCurrency(employee.deductionAmount)}
                                         </TableCell>
 
                                         <TableCell>
@@ -495,9 +432,7 @@ const Payroll = () => {
                                         </TableCell>
 
                                         <TableCell>
-                                            <StatusBadge
-                                                status={employee.status}
-                                            />
+                                            <StatusBadge status={employee.status} />
                                         </TableCell>
                                     </TableRow>
                                 );

@@ -666,6 +666,16 @@ export const updateEmployee = async (
         );
     }
 
+    // Prevent direct salary changes.
+    if (
+        data.grossSalary !== undefined &&
+        Number(data.grossSalary) !== Number(existing.grossSalary)
+    ) {
+        throw new Error(
+            "Salary cannot be updated directly. Please use Employee Upgrade."
+        );
+    }
+
     // Employee self-edit: allow only safe profile fields.
     const updateData: UpdateEmployeeData = isAdmin
         ? { ...data }

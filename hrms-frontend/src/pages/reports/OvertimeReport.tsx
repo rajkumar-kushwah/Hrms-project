@@ -1,12 +1,7 @@
-
 import React from "react";
 import { toast } from "sonner";
 
-import {
-    FileSpreadsheet,
-    RefreshCw,
-    Search,
-} from "lucide-react";
+import { FileSpreadsheet, RefreshCw, Search } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -33,10 +28,7 @@ import { getCompanies } from "@/services/company.service";
 
 import { useAuthStore } from "@/store/auth.store";
 
-import {
-    isSuperAdminRole,
-    canViewModule,
-} from "@/utilis/roleUtils";
+import { isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 import UserAvatar from "../common/UserAvatar";
 
 // ─────────────────────────────────────────────
@@ -123,9 +115,7 @@ const EMPTY_PAGINATION: Pagination = {
 const getCurrentMonth = (): string => {
     const date = new Date();
 
-    return `${date.getFullYear()}-${String(
-        date.getMonth() + 1
-    ).padStart(2, "0")}`;
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 };
 
 // Get selected month's date range
@@ -137,16 +127,13 @@ const getMonthDateRange = (monthValue: string) => {
 
     return {
         startDate: `${year}-${String(month).padStart(2, "0")}-01`,
-        endDate: `${year}-${String(month).padStart(2, "0")}-${String(
-            lastDay
-        ).padStart(2, "0")}`,
+        endDate: `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`,
     };
 };
 
 // Format hours
 
-const formatHours = (hours: number) =>
-    `${Number(hours || 0).toFixed(2)} hrs`;
+const formatHours = (hours: number) => `${Number(hours || 0).toFixed(2)} hrs`;
 
 // Format date
 
@@ -160,18 +147,10 @@ const formatDate = (date: string) =>
 // Error message
 
 const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error
-    ) {
+    if (typeof error === "object" && error !== null && "response" in error) {
         const response = error.response;
 
-        if (
-            typeof response === "object" &&
-            response !== null &&
-            "data" in response
-        ) {
+        if (typeof response === "object" && response !== null && "data" in response) {
             const data = response.data;
 
             if (
@@ -194,19 +173,11 @@ const getErrorMessage = (error: unknown): string => {
 
 // Excel column widths
 
-const getColumnWidths = (
-    rows: Record<string, string | number>[]
-) => {
+const getColumnWidths = (rows: Record<string, string | number>[]) => {
     if (!rows.length) return [];
 
     return Object.keys(rows[0]).map((key) => ({
-        wch:
-            Math.max(
-                key.length,
-                ...rows.map((row) =>
-                    String(row[key] ?? "").length
-                )
-            ) + 2,
+        wch: Math.max(key.length, ...rows.map((row) => String(row[key] ?? "").length)) + 2,
     }));
 };
 
@@ -219,24 +190,20 @@ const TABLE_COLUMNS: TableColumn[] = [
         label: "Date",
         render: (record) => formatDate(record.date),
     },
-  {
-    label: "Employee",
-    render: (record) => (
-        <div className="flex items-center gap-2">
-            <UserAvatar user={record} size="sm" />
+    {
+        label: "Employee",
+        render: (record) => (
+            <div className="flex items-center gap-2">
+                <UserAvatar user={record} size="sm" />
 
-            <div>
-                <p className="font-medium">
-                    {record.employeeName}
-                </p>
+                <div>
+                    <p className="font-medium">{record.employeeName}</p>
 
-                <p className="text-xs text-muted-foreground">
-                    {record.email}
-                </p>
+                    <p className="text-xs text-muted-foreground">{record.email}</p>
+                </div>
             </div>
-        </div>
-    ),
-},
+        ),
+    },
     {
         label: "Employee Code",
         render: (record) => record.employeeCode ?? "—",
@@ -309,10 +276,7 @@ const OvertimeReport = () => {
 
     // Permissions
 
-    const canViewOvertimeReport = canViewModule(
-        user,
-        MODULE_NAME
-    );
+    const canViewOvertimeReport = canViewModule(user, MODULE_NAME);
 
     const isSuperAdmin = isSuperAdminRole(user);
 
@@ -321,8 +285,7 @@ const OvertimeReport = () => {
     const [records, setRecords] = React.useState<OvertimeRecord[]>([]);
     const [summary, setSummary] = React.useState<Summary>(EMPTY_SUMMARY);
 
-    const [pagination, setPagination] =
-        React.useState<Pagination>(EMPTY_PAGINATION);
+    const [pagination, setPagination] = React.useState<Pagination>(EMPTY_PAGINATION);
 
     // Company states
 
@@ -331,9 +294,7 @@ const OvertimeReport = () => {
 
     // Filters
 
-    const [selectedMonth, setSelectedMonth] = React.useState(
-        getCurrentMonth
-    );
+    const [selectedMonth, setSelectedMonth] = React.useState(getCurrentMonth);
 
     const [search, setSearch] = React.useState("");
 
@@ -387,18 +348,15 @@ const OvertimeReport = () => {
                 const list: Company[] = Array.isArray(payload)
                     ? payload
                     : Array.isArray(payload?.companies)
-                        ? payload.companies
-                        : [];
+                      ? payload.companies
+                      : [];
 
                 if (cancelled) return;
 
                 setCompanies(list);
 
                 setSelectedCompanyId((current) => {
-                    if (
-                        current &&
-                        list.some((company) => company.id === current)
-                    ) {
+                    if (current && list.some((company) => company.id === current)) {
                         return current;
                     }
 
@@ -450,42 +408,28 @@ const OvertimeReport = () => {
         setLoading(true);
 
         try {
-            const { startDate, endDate } =
-                getMonthDateRange(selectedMonth);
+            const { startDate, endDate } = getMonthDateRange(selectedMonth);
 
             const response = await getOvertimeReport({
                 startDate,
                 endDate,
-                ...(search.trim()
-                    ? { search: search.trim() }
-                    : {}),
-                ...(isSuperAdmin
-                    ? { companyId: selectedCompanyId }
-                    : {}),
+                ...(search.trim() ? { search: search.trim() } : {}),
+                ...(isSuperAdmin ? { companyId: selectedCompanyId } : {}),
                 page,
                 limit: PAGE_LIMIT,
             });
 
             if (!response?.success) {
-                throw new Error(
-                    response?.message ||
-                    "Failed to load overtime report."
-                );
+                throw new Error(response?.message || "Failed to load overtime report.");
             }
 
             const result = response.data as Report;
 
-            setRecords(
-                Array.isArray(result?.data)
-                    ? result.data
-                    : []
-            );
+            setRecords(Array.isArray(result?.data) ? result.data : []);
 
             setSummary(result?.summary ?? EMPTY_SUMMARY);
 
-            setPagination(
-                result?.pagination ?? EMPTY_PAGINATION
-            );
+            setPagination(result?.pagination ?? EMPTY_PAGINATION);
         } catch (error: unknown) {
             setRecords([]);
             setSummary(EMPTY_SUMMARY);
@@ -495,14 +439,7 @@ const OvertimeReport = () => {
         } finally {
             setLoading(false);
         }
-    }, [
-        canViewOvertimeReport,
-        selectedMonth,
-        search,
-        isSuperAdmin,
-        selectedCompanyId,
-        page,
-    ]);
+    }, [canViewOvertimeReport, selectedMonth, search, isSuperAdmin, selectedCompanyId, page]);
 
     // ─────────────────────────────────────────
     // AUTOMATIC REPORT FETCH
@@ -545,8 +482,7 @@ const OvertimeReport = () => {
         setPage(1);
     };
 
-    const hasActiveFilters =
-        selectedMonth !== getCurrentMonth() || search.trim() !== "";
+    const hasActiveFilters = selectedMonth !== getCurrentMonth() || search.trim() !== "";
 
     // ─────────────────────────────────────────
     // REFRESH
@@ -558,10 +494,7 @@ const OvertimeReport = () => {
         setIsSpinning(true);
 
         try {
-            await Promise.all([
-                loadReport(),
-                new Promise((resolve) => setTimeout(resolve, 700)),
-            ]);
+            await Promise.all([loadReport(), new Promise((resolve) => setTimeout(resolve, 700))]);
         } finally {
             setIsSpinning(false);
         }
@@ -584,11 +517,8 @@ const OvertimeReport = () => {
 
             const rows = records.map((record) =>
                 Object.fromEntries(
-                    EXPORT_COLUMNS.map((column) => [
-                        column.label,
-                        column.getValue(record),
-                    ])
-                )
+                    EXPORT_COLUMNS.map((column) => [column.label, column.getValue(record)]),
+                ),
             ) as Record<string, string | number>[];
 
             const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -597,16 +527,9 @@ const OvertimeReport = () => {
 
             const workbook = XLSX.utils.book_new();
 
-            XLSX.utils.book_append_sheet(
-                workbook,
-                worksheet,
-                "Overtime Report"
-            );
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Overtime Report");
 
-            XLSX.writeFile(
-                workbook,
-                `overtime-report-${selectedMonth}.xlsx`
-            );
+            XLSX.writeFile(workbook, `overtime-report-${selectedMonth}.xlsx`);
 
             toast.success("Overtime report exported successfully.");
         } catch {
@@ -628,7 +551,6 @@ const OvertimeReport = () => {
 
     return (
         <div className="space-y-4 p-1">
-
             {/* HEADER */}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -641,16 +563,9 @@ const OvertimeReport = () => {
                     variant="add"
                     size="sm"
                     onClick={handleRefresh}
-                    disabled={
-                        isSpinning ||
-                        loading ||
-                        (isSuperAdmin && !selectedCompanyId)
-                    }
+                    disabled={isSpinning || loading || (isSuperAdmin && !selectedCompanyId)}
                 >
-                    <RefreshCw
-                        className={`mr-2 h-4 w-4 ${isSpinning ? "animate-spin" : ""
-                            }`}
-                    />
+                    <RefreshCw className={`mr-2 h-4 w-4 ${isSpinning ? "animate-spin" : ""}`} />
                     Refresh
                 </Button>
             </div>
@@ -658,17 +573,13 @@ const OvertimeReport = () => {
             {/* FILTERS */}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-
                 {/* COMPANY FILTER */}
 
                 {isSuperAdmin && (
                     <Select
                         value={selectedCompanyId}
                         onValueChange={handleCompanyChange}
-                        disabled={
-                            companiesLoading ||
-                            companies.length === 0
-                        }
+                        disabled={companiesLoading || companies.length === 0}
                     >
                         <SelectTrigger className="w-full sm:w-[220px]">
                             <SelectValue
@@ -676,8 +587,8 @@ const OvertimeReport = () => {
                                     companiesLoading
                                         ? "Loading companies..."
                                         : companies.length === 0
-                                            ? "No companies available"
-                                            : "Select company"
+                                          ? "No companies available"
+                                          : "Select company"
                                 }
                             />
                         </SelectTrigger>
@@ -702,9 +613,7 @@ const OvertimeReport = () => {
                     type="month"
                     value={selectedMonth}
                     max={getCurrentMonth()}
-                    onChange={(event) =>
-                        handleMonthChange(event.target.value)
-                    }
+                    onChange={(event) => handleMonthChange(event.target.value)}
                     className="h-9 rounded-md border bg-background px-3 text-sm"
                 />
 
@@ -717,9 +626,7 @@ const OvertimeReport = () => {
                         type="text"
                         placeholder="Search employee..."
                         value={search}
-                        onChange={(event) =>
-                            handleSearchChange(event.target.value)
-                        }
+                        onChange={(event) => handleSearchChange(event.target.value)}
                         className="h-9 w-full rounded-md border bg-background pl-9 pr-3 text-sm outline-none focus:ring-1 focus:ring-ring"
                     />
                 </div>
@@ -767,17 +674,10 @@ const OvertimeReport = () => {
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         {summaryCards.map((card) => (
-                            <Card
-                                key={card.label}
-                                className="p-3"
-                            >
-                                <p className="text-xs text-muted-foreground">
-                                    {card.label}
-                                </p>
+                            <Card key={card.label} className="p-3">
+                                <p className="text-xs text-muted-foreground">{card.label}</p>
 
-                                <p className="mt-1 text-2xl font-bold">
-                                    {card.value}
-                                </p>
+                                <p className="mt-1 text-2xl font-bold">{card.value}</p>
                             </Card>
                         ))}
                     </div>
@@ -785,7 +685,6 @@ const OvertimeReport = () => {
                     {/* REPORT TABLE */}
 
                     <div className="relative">
-
                         {loading && (
                             <div className="absolute inset-0 z-10 flex items-start justify-center bg-background/60 pt-16 backdrop-blur-[1px]">
                                 <div className="flex items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm shadow-sm">
@@ -852,9 +751,7 @@ const OvertimeReport = () => {
                                 size="sm"
                                 className="cursor-pointer"
                                 disabled={page <= 1 || loading}
-                                onClick={() =>
-                                    setPage((previous) => previous - 1)
-                                }
+                                onClick={() => setPage((previous) => previous - 1)}
                             >
                                 Previous
                             </Button>
@@ -872,9 +769,7 @@ const OvertimeReport = () => {
                                     loading ||
                                     pagination.totalPages === 0
                                 }
-                                onClick={() =>
-                                    setPage((previous) => previous + 1)
-                                }
+                                onClick={() => setPage((previous) => previous + 1)}
                             >
                                 Next
                             </Button>

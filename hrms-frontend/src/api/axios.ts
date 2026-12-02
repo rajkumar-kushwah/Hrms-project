@@ -1,30 +1,26 @@
 import axios from "axios";
 
 const baseURL = import.meta.env.DEV
-  ? "http://localhost:5000/api"
-  : "https://hrms-backend-ms3u.onrender.com/api";
+    ? "http://localhost:5000/api"
+    : "https://hrms-backend-ms3u.onrender.com/api";
 
 export const api = axios.create({
-  baseURL,
-  withCredentials: true,
-  headers: {
-    "Content-Type": "application/json",
-  },
+    baseURL,
+    withCredentials: true,
+    headers: {
+        "Content-Type": "application/json",
+    },
 });
 
 api.interceptors.request.use((config) => {
-  if (
-    typeof FormData !== "undefined" &&
-    config.data instanceof FormData
-  ) {
-    config.headers.delete("Content-Type");
-  }
+    if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+        config.headers.delete("Content-Type");
+    }
 
-  return config;
+    return config;
 });
 
 // baseURL: "https://hrms-backend-ms3u.onrender.com/api",
-
 
 // api.interceptors.response.use(
 //   (response) => response,
@@ -48,27 +44,27 @@ api.interceptors.request.use((config) => {
 // (file ke top par `import axios from "axios";` hona chahiye, jo aapke
 // paas api instance banane ke liye pehle se hoga)
 api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    // Server unreachable / Network error
-    if (!error.response) {
-      return Promise.reject(
-        new Error(
-          "Cannot reach the server. It may be starting up, please try again in a minute."
-        )
-      );
-    }
+    (response) => response,
+    (error) => {
+        // Server unreachable / Network error
+        if (!error.response) {
+            return Promise.reject(
+                new Error(
+                    "Cannot reach the server. It may be starting up, please try again in a minute.",
+                ),
+            );
+        }
 
-    const serverMessage = error.response.data?.message;
-    const status = error.response.status;
+        const serverMessage = error.response.data?.message;
+        const status = error.response.status;
 
-    // Backend error message
-    if (serverMessage) {
-      const customError = new Error(serverMessage) as any;
-      customError.status = status;
-      return Promise.reject(customError);
-    }
+        // Backend error message
+        if (serverMessage) {
+            const customError = new Error(serverMessage) as any;
+            customError.status = status;
+            return Promise.reject(customError);
+        }
 
-    return Promise.reject(error);
-  }
+        return Promise.reject(error);
+    },
 );

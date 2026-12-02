@@ -1,23 +1,9 @@
-
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import {
-    ArrowLeft,
-    Eye,
-    EyeOff,
-    KeyRound,
-    CheckCircle2,
-    Mail,
-} from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, CheckCircle2, Mail } from "lucide-react";
 import { toast } from "sonner";
 
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -104,9 +90,7 @@ const ChangePassword = () => {
             setSuccessOpen(true);
         } catch (error: any) {
             toast.error(
-                error?.response?.data?.message ||
-                error?.message ||
-                "Failed to change password"
+                error?.response?.data?.message || error?.message || "Failed to change password",
             );
         } finally {
             setLoading(false);
@@ -116,18 +100,13 @@ const ChangePassword = () => {
     const handleNewPasswordChange = (value: string) => {
         setNewPassword(value);
 
-        const result =
-            changePasswordSchema.shape.newPassword.safeParse(value);
+        const result = changePasswordSchema.shape.newPassword.safeParse(value);
 
         setErrors((prev) => ({
             ...prev,
-            newPassword: result.success
-                ? undefined
-                : result.error.issues[0].message,
+            newPassword: result.success ? undefined : result.error.issues[0].message,
             confirmPassword:
-                confirmPassword && value !== confirmPassword
-                    ? "Passwords do not match"
-                    : undefined,
+                confirmPassword && value !== confirmPassword ? "Passwords do not match" : undefined,
         }));
     };
 
@@ -136,10 +115,7 @@ const ChangePassword = () => {
 
         setErrors((prev) => ({
             ...prev,
-            confirmPassword:
-                value !== newPassword
-                    ? "Passwords do not match"
-                    : undefined,
+            confirmPassword: value !== newPassword ? "Passwords do not match" : undefined,
         }));
     };
 
@@ -182,7 +158,6 @@ const ChangePassword = () => {
     return (
         <div className="mx-auto w-full max-w-lg px-2 sm:px-4">
             <Card className="overflow-hidden rounded-lg ">
-
                 {/* Header */}
                 <CardHeader className="space-y-3 px-4 py-3 sm:px-5">
                     <Button
@@ -202,9 +177,7 @@ const ChangePassword = () => {
                         </div>
 
                         <div>
-                            <CardTitle className="text-lg font-semibold">
-                                Change Password
-                            </CardTitle>
+                            <CardTitle className="text-lg font-semibold">Change Password</CardTitle>
 
                             <CardDescription className="mt-0.5 text-xs">
                                 Update your account password securely.
@@ -225,10 +198,7 @@ const ChangePassword = () => {
                     >
                         {/* Account */}
                         <div className="space-y-1.5">
-                            <Label
-                                htmlFor="account-email"
-                                className="text-xs font-medium"
-                            >
+                            <Label htmlFor="account-email" className="text-xs font-medium">
                                 Account
                             </Label>
 
@@ -249,14 +219,8 @@ const ChangePassword = () => {
 
                         {/* Password Fields */}
                         {passwordFields.map((field) => (
-                            <div
-                                className="space-y-1.5"
-                                key={field.name}
-                            >
-                                <Label
-                                    htmlFor={field.name}
-                                    className="text-xs font-medium"
-                                >
+                            <div className="space-y-1.5" key={field.name}>
+                                <Label htmlFor={field.name} className="text-xs font-medium">
                                     {field.label}
                                 </Label>
 
@@ -264,16 +228,10 @@ const ChangePassword = () => {
                                     <Input
                                         id={field.name}
                                         name={field.name}
-                                        type={
-                                            field.visible
-                                                ? "text"
-                                                : "password"
-                                        }
+                                        type={field.visible ? "text" : "password"}
                                         autoComplete={field.autoComplete}
                                         value={field.value}
-                                        onChange={(e) =>
-                                            field.setValue(e.target.value)
-                                        }
+                                        onChange={(e) => field.setValue(e.target.value)}
                                         placeholder={field.placeholder}
                                         className="h-9 pr-10 text-sm shadow-none"
                                     />
@@ -281,14 +239,10 @@ const ChangePassword = () => {
                                     <button
                                         type="button"
                                         aria-label={
-                                            field.visible
-                                                ? "Hide password"
-                                                : "Show password"
+                                            field.visible ? "Hide password" : "Show password"
                                         }
                                         className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                                        onClick={() =>
-                                            field.setVisible((prev) => !prev)
-                                        }
+                                        onClick={() => field.setVisible((prev) => !prev)}
                                     >
                                         {field.visible ? (
                                             <EyeOff className="h-4 w-4" />
@@ -299,16 +253,15 @@ const ChangePassword = () => {
                                 </div>
 
                                 {field.error && (
-                                    <p className="text-xs text-destructive">
-                                        {field.error}
-                                    </p>
+                                    <p className="text-xs text-destructive">{field.error}</p>
                                 )}
                             </div>
                         ))}
 
                         {/* Actions */}
                         <div className="flex flex-col-reverse gap-2 pt-3 sm:flex-row sm:justify-end">
-                            <Button className="cursor-pointer"
+                            <Button
+                                className="cursor-pointer"
                                 type="button"
                                 variant="outline"
                                 size="sm"
@@ -318,15 +271,14 @@ const ChangePassword = () => {
                                 Cancel
                             </Button>
 
-                            <Button className="cursor-pointer"
+                            <Button
+                                className="cursor-pointer"
                                 type="submit"
                                 variant="add"
                                 size="sm"
                                 disabled={loading}
                             >
-                                {loading
-                                    ? "Updating..."
-                                    : "Update Password"}
+                                {loading ? "Updating..." : "Update Password"}
                             </Button>
                         </div>
                     </form>
@@ -334,10 +286,7 @@ const ChangePassword = () => {
             </Card>
 
             {/* Success Popup */}
-            <Dialog
-                open={successOpen}
-                onOpenChange={setSuccessOpen}
-            >
+            <Dialog open={successOpen} onOpenChange={setSuccessOpen}>
                 <DialogContent className="border-0 shadow-none sm:max-w-sm">
                     <div className="flex flex-col items-center gap-4 py-3 text-center">
                         <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-green-100">
@@ -345,9 +294,7 @@ const ChangePassword = () => {
                         </div>
 
                         <DialogHeader className="items-center gap-1.5">
-                            <DialogTitle className="text-xl">
-                                Password Changed
-                            </DialogTitle>
+                            <DialogTitle className="text-xl">Password Changed</DialogTitle>
 
                             <DialogDescription className="text-sm">
                                 Your password has been changed successfully.

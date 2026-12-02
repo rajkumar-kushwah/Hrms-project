@@ -1,12 +1,6 @@
-
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useAuthStore } from "@/store/auth.store";
 import { canViewModule } from "@/utilis/roleUtils";
@@ -32,14 +26,13 @@ function Settings() {
         "/settings/onboarding-checklist": canViewOnboarding,
     };
 
-    const firstAllowedRoute =
-        canViewGeneral
-            ? "/settings/general"
-            : canViewAttendance
-              ? "/settings/attendance"
-              : canViewOnboarding
-                ? "/settings/onboarding-checklist"
-                : null;
+    const firstAllowedRoute = canViewGeneral
+        ? "/settings/general"
+        : canViewAttendance
+          ? "/settings/attendance"
+          : canViewOnboarding
+            ? "/settings/onboarding-checklist"
+            : null;
 
     const activeTab =
         currentPath === "/settings/attendance"
@@ -85,22 +78,12 @@ function Settings() {
         <div>
             <Tabs value={activeTab} onValueChange={handleTabChange}>
                 <TabsList>
-                    {canViewGeneral && (
-                        <TabsTrigger value="general">
-                            General
-                        </TabsTrigger>
-                    )}
+                    {canViewGeneral && <TabsTrigger value="general">General</TabsTrigger>}
 
-                    {canViewAttendance && (
-                        <TabsTrigger value="attendance">
-                            Attendance
-                        </TabsTrigger>
-                    )}
+                    {canViewAttendance && <TabsTrigger value="attendance">Attendance</TabsTrigger>}
 
                     {canViewOnboarding && (
-                        <TabsTrigger value="onboardingchecklist">
-                            Onboarding Checklist
-                        </TabsTrigger>
+                        <TabsTrigger value="onboardingchecklist">Onboarding Checklist</TabsTrigger>
                     )}
                 </TabsList>
 

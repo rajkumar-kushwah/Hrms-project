@@ -1,7 +1,5 @@
 import { api } from "@/api/axios";
 
-
-
 export const getprofile = () => api.get("/auth/profile");
 
 export const updateProfile = (data: { name?: string }) => api.put("/auth/profile", data);
@@ -17,5 +15,4 @@ export const uploadProfilePhoto = (file: File) => {
 };
 
 // Remove profile photo
-export const removeProfilePhoto = () =>
-    api.delete("/auth/profile/photo");
+export const removeProfilePhoto = () => api.delete("/auth/profile/photo");

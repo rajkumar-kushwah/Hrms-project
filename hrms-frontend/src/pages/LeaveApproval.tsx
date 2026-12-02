@@ -46,7 +46,6 @@ import {
     canEditInModule,
     canViewModule,
     getUserName,
-
     isEmployeeRole,
     isSuperAdminRole,
 } from "@/utilis/roleUtils";
@@ -68,13 +67,11 @@ const LeaveApproval = () => {
     const [loading, setLoading] = React.useState(false);
 
     const [rejectOpen, setRejectOpen] = React.useState(false);
-    const [selectedLeave, setSelectedLeave] =
-        React.useState<LeaveRequest | null>(null);
+    const [selectedLeave, setSelectedLeave] = React.useState<LeaveRequest | null>(null);
     const [rejectReason, setRejectReason] = React.useState("");
 
     const [revokeOpen, setRevokeOpen] = React.useState(false);
-    const [leaveToRevoke, setLeaveToRevoke] =
-        React.useState<LeaveRequest | null>(null);
+    const [leaveToRevoke, setLeaveToRevoke] = React.useState<LeaveRequest | null>(null);
 
     const loadLeaves = React.useCallback(async () => {
         if (isSuperAdmin && !selectedCompanyId) {
@@ -88,16 +85,12 @@ const LeaveApproval = () => {
 
             const res = await getAllLeaveRequests(
                 statusFilter === "all" ? undefined : statusFilter,
-                isSuperAdmin ? selectedCompanyId : undefined
+                isSuperAdmin ? selectedCompanyId : undefined,
             );
 
             setLeaves(res.data.data ?? []);
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to load leave requests"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to load leave requests");
             setLeaves([]);
         } finally {
             setLoading(false);
@@ -114,17 +107,13 @@ const LeaveApproval = () => {
                 id,
                 "Approved",
                 undefined,
-                isSuperAdmin ? selectedCompanyId : undefined
+                isSuperAdmin ? selectedCompanyId : undefined,
             );
 
             toast.success("Leave approved!");
             await loadLeaves();
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to approve leave"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to approve leave");
         }
     };
 
@@ -136,7 +125,7 @@ const LeaveApproval = () => {
                 selectedLeave.id,
                 "Rejected",
                 rejectReason,
-                isSuperAdmin ? selectedCompanyId : undefined
+                isSuperAdmin ? selectedCompanyId : undefined,
             );
 
             toast.success("Leave rejected");
@@ -145,11 +134,7 @@ const LeaveApproval = () => {
             setRejectReason("");
             await loadLeaves();
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to reject leave"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to reject leave");
         }
     };
 
@@ -162,21 +147,14 @@ const LeaveApproval = () => {
         if (!leaveToRevoke) return;
 
         try {
-            await revokeLeave(
-                leaveToRevoke.id,
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            await revokeLeave(leaveToRevoke.id, isSuperAdmin ? selectedCompanyId : undefined);
 
             toast.success("Leave revoked successfully");
             setRevokeOpen(false);
             setLeaveToRevoke(null);
             await loadLeaves();
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to revoke leave"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to revoke leave");
         }
     };
 
@@ -213,10 +191,7 @@ const LeaveApproval = () => {
 
                 <Label>Filter:</Label>
 
-                <Select
-                    value={statusFilter}
-                    onValueChange={setStatusFilter}
-                >
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
                     <SelectTrigger className="w-40">
                         <SelectValue />
                     </SelectTrigger>
@@ -240,9 +215,7 @@ const LeaveApproval = () => {
             <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>
-                            Reject Leave —  {getUserName(selectedLeave?.user)}
-                        </DialogTitle>
+                        <DialogTitle>Reject Leave — {getUserName(selectedLeave?.user)}</DialogTitle>
                     </DialogHeader>
 
                     <div className="flex flex-col gap-3">
@@ -276,16 +249,13 @@ const LeaveApproval = () => {
                                 new Date(leaveToRevoke.startDate).toLocaleDateString("en-IN")}{" "}
                             to{" "}
                             {leaveToRevoke &&
-                                new Date(leaveToRevoke.endDate).toLocaleDateString("en-IN")}?
-                            This will permanently delete the leave record and cannot be undone.
+                                new Date(leaveToRevoke.endDate).toLocaleDateString("en-IN")}
+                            ? This will permanently delete the leave record and cannot be undone.
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="flex gap-2 justify-end">
-                        <Button
-                            variant="outline"
-                            onClick={() => setRevokeOpen(false)}
-                        >
+                        <Button variant="outline" onClick={() => setRevokeOpen(false)}>
                             Cancel
                         </Button>
                         <Button variant="destructive" onClick={handleRevoke}>
@@ -348,7 +318,6 @@ const LeaveApproval = () => {
                                                     <UserAvatar user={leave.user} size="sm" />
                                                 )}
                                                 <div>
-
                                                     <p className="font-medium">
                                                         {getUserName(leave.user)}
                                                     </p>
@@ -382,49 +351,53 @@ const LeaveApproval = () => {
 
                                         {!isEmployee && (
                                             <TableCell>
-                                                {canEditLeaveApproval && leave.status === "Pending" && (
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild>
-                                                            <Button variant="ghost" size="icon">
-                                                                <MoreVertical className="h-4 w-4" />
-                                                            </Button>
-                                                        </DropdownMenuTrigger>
+                                                {canEditLeaveApproval &&
+                                                    leave.status === "Pending" && (
+                                                        <DropdownMenu>
+                                                            <DropdownMenuTrigger asChild>
+                                                                <Button variant="ghost" size="icon">
+                                                                    <MoreVertical className="h-4 w-4" />
+                                                                </Button>
+                                                            </DropdownMenuTrigger>
 
-                                                        <DropdownMenuContent align="end">
-                                                            <DropdownMenuGroup>
-                                                                <DropdownMenuItem
-                                                                    onClick={() => handleApprove(leave.id)}
-                                                                    className="cursor-pointer"
-                                                                >
-                                                                    <Check className="mr-2 h-4 w-4 text-green-600" />
-                                                                    Approve
-                                                                </DropdownMenuItem>
+                                                            <DropdownMenuContent align="end">
+                                                                <DropdownMenuGroup>
+                                                                    <DropdownMenuItem
+                                                                        onClick={() =>
+                                                                            handleApprove(leave.id)
+                                                                        }
+                                                                        className="cursor-pointer"
+                                                                    >
+                                                                        <Check className="mr-2 h-4 w-4 text-green-600" />
+                                                                        Approve
+                                                                    </DropdownMenuItem>
 
-                                                                <DropdownMenuItem
-                                                                    onClick={() => {
-                                                                        setSelectedLeave(leave);
-                                                                        setRejectOpen(true);
-                                                                    }}
-                                                                    className="cursor-pointer text-red-600"
-                                                                >
-                                                                    <X className="mr-2 h-4 w-4" />
-                                                                    Reject
-                                                                </DropdownMenuItem>
-                                                            </DropdownMenuGroup>
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                )}
+                                                                    <DropdownMenuItem
+                                                                        onClick={() => {
+                                                                            setSelectedLeave(leave);
+                                                                            setRejectOpen(true);
+                                                                        }}
+                                                                        className="cursor-pointer text-red-600"
+                                                                    >
+                                                                        <X className="mr-2 h-4 w-4" />
+                                                                        Reject
+                                                                    </DropdownMenuItem>
+                                                                </DropdownMenuGroup>
+                                                            </DropdownMenuContent>
+                                                        </DropdownMenu>
+                                                    )}
 
-                                                {canDeleteLeaveApproval && leave.status === "Approved" && (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        className="text-red-600"
-                                                        onClick={() => openRevokeDialog(leave)}
-                                                    >
-                                                        Revoke
-                                                    </Button>
-                                                )}
+                                                {canDeleteLeaveApproval &&
+                                                    leave.status === "Approved" && (
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="text-red-600"
+                                                            onClick={() => openRevokeDialog(leave)}
+                                                        >
+                                                            Revoke
+                                                        </Button>
+                                                    )}
                                             </TableCell>
                                         )}
                                     </TableRow>

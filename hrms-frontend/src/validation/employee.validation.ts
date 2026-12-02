@@ -27,38 +27,22 @@ export const employeeSchema = z.object({
         .regex(/[0-9]/, "Password must contain at least 1 numeric character")
         .regex(/[^A-Za-z0-9]/, "Password must contain at least 1 special character"),
 
-    roleId: z
-        .number()
-        .min(1, "Role is required"),
-
+    roleId: z.number().min(1, "Role is required"),
 
     // these are optional for employee but required for admin
     branchId: z.string().optional().or(z.literal("")),
     categoryId: z.string().optional().or(z.literal("")),
 
-    phone: z
-        .string()
-        .refine(
-            (value) => isValidPhoneNumber(value),
-            "Invalid phone number"
-        ),
+    phone: z.string().refine((value) => isValidPhoneNumber(value), "Invalid phone number"),
 
     // TAB 2 - Personal
-    dateOfBirth: z
-        .string()
-        .min(1, "Date of birth is required"),
+    dateOfBirth: z.string().min(1, "Date of birth is required"),
 
-    gender: z
-        .string()
-        .min(1, "Gender is required"),
+    gender: z.string().min(1, "Gender is required"),
 
-    bloodGroup: z
-        .string()
-        .min(1, "Blood group is required"),
+    bloodGroup: z.string().min(1, "Blood group is required"),
 
-    maritalStatus: z
-        .string()
-        .min(1, "Marital status is required"),
+    maritalStatus: z.string().min(1, "Marital status is required"),
 
     currentAddress: z
         .string()
@@ -83,10 +67,7 @@ export const employeeSchema = z.object({
 
     emergencyContactPhone: z
         .string()
-        .refine(
-            (value) => isValidPhoneNumber(value),
-            "Invalid emergency contact phone number"
-        ),
+        .refine((value) => isValidPhoneNumber(value), "Invalid emergency contact phone number"),
 
     // TAB 3 - Employment
     designation: z
@@ -103,28 +84,18 @@ export const employeeSchema = z.object({
         .max(100000000, "Gross salary is too large")
         .optional(),
 
-    joiningDate: z
-        .string()
-        .min(1, "Joining date is required"),
+    joiningDate: z.string().min(1, "Joining date is required"),
 
-    employmentType: z
-        .string()
-        .min(1, "Employment type is required"),
+    employmentType: z.string().min(1, "Employment type is required"),
 
-    workShift: z
-        .string()
-        .min(1, "Work shift is required"),
+    workShift: z.string().min(1, "Work shift is required"),
 
     reportingManagerId: z.string().optional(),
 
     // TAB 4 - Bank & ID
-    panNumber: z
-        .string()
-        .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN number"),
+    panNumber: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN number"),
 
-    aadharNumber: z
-        .string()
-        .regex(/^\d{12}$/, "Aadhar number must be 12 digits"),
+    aadharNumber: z.string().regex(/^\d{12}$/, "Aadhar number must be 12 digits"),
 
     bankName: z
         .string()
@@ -132,27 +103,18 @@ export const employeeSchema = z.object({
         .min(2, "Bank name must be at least 2 characters")
         .max(100, "Bank name must not exceed 100 characters"),
 
-    bankAccountNumber: z
-        .string()
-        .regex(/^\d{9,18}$/, "Invalid bank account number"),
+    bankAccountNumber: z.string().regex(/^\d{9,18}$/, "Invalid bank account number"),
 
-    bankIFSC: z
-        .string()
-        .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Invalid IFSC code"),
+    bankIFSC: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Invalid IFSC code"),
 
-    pfNumber: z
-        .string(),
+    pfNumber: z.string(),
 
-    esiNumber: z
-        .string(),
+    esiNumber: z.string(),
 });
 
-export const updateEmployeeSchema = employeeSchema
-    .omit({ password: true })
-    .partial()
-    .extend({
-        name: employeeSchema.shape.name,
-        email: employeeSchema.shape.email,
-        roleId: employeeSchema.shape.roleId,
-    });
+export const updateEmployeeSchema = employeeSchema.omit({ password: true }).partial().extend({
+    name: employeeSchema.shape.name,
+    email: employeeSchema.shape.email,
+    roleId: employeeSchema.shape.roleId,
+});
 export const passwordSchema = employeeSchema.shape.password;

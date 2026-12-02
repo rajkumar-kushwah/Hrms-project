@@ -1,195 +1,180 @@
-"use client"
+"use client";
 
-import * as React from "react"
+import * as React from "react";
 
-import { NavMain } from "@/components/nav-main"
+import { NavMain } from "@/components/nav-main";
 // import { NavProjects } from "@/components/nav-projects"
-import { NavUser } from "@/components/nav-user"
-import { TeamSwitcher } from "@/components/team-switcher"
+import { NavUser } from "@/components/nav-user";
+import { TeamSwitcher } from "@/components/team-switcher";
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-  SidebarRail,
-} from "@/components/ui/sidebar"
-import { AudioLinesIcon, TerminalIcon, TerminalSquareIcon, BotIcon, BookOpenIcon, Settings2Icon, FrameIcon, PieChartIcon, MapIcon } from "lucide-react"
-import Light_BG from "@/assets/Light_BG.png"
+    Sidebar,
+    SidebarContent,
+    SidebarFooter,
+    SidebarHeader,
+    SidebarRail,
+} from "@/components/ui/sidebar";
+import {
+    AudioLinesIcon,
+    TerminalIcon,
+    TerminalSquareIcon,
+    BotIcon,
+    BookOpenIcon,
+    Settings2Icon,
+    FrameIcon,
+    PieChartIcon,
+    MapIcon,
+} from "lucide-react";
+import Light_BG from "@/assets/Light_BG.png";
 //GalleryVerticalEndIcon
 // This is sample data.
 const data = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
-  },
-  teams: [
-    {
-      // name: "Acme Inc",
-      name: "Nabu Technologies",
-      logo: <img src={Light_BG} alt="Nabu Technologies" className="rounded-lg object-contain" />,
-      plan: "Admin Panel",
+    user: {
+        name: "shadcn",
+        email: "m@example.com",
+        avatar: "/avatars/shadcn.jpg",
     },
-    {
-      name: "Acme Corp.",
-      logo: (
-        <AudioLinesIcon
-        />
-      ),
-      plan: "Startup",
-    },
-    {
-      name: "Evil Corp.",
-      logo: (
-        <TerminalIcon
-        />
-      ),
-      plan: "Free",
-    },
-  ],
-  navMain: [
-    {
-      title: "Admin",
-      url: "",
-      icon: (
-        <TerminalSquareIcon
-        />
-      ),
-      isActive: true,
-      items: [
+    teams: [
         {
-          title: "Dashboard",
-          url: "/dashboard",
+            // name: "Acme Inc",
+            name: "Nabu Technologies",
+            logo: (
+                <img src={Light_BG} alt="Nabu Technologies" className="rounded-lg object-contain" />
+            ),
+            plan: "Admin Panel",
         },
         {
-          title: "Profile",
-          url: "/profile",
+            name: "Acme Corp.",
+            logo: <AudioLinesIcon />,
+            plan: "Startup",
         },
         {
-          title: "Companys",
-          url: "/company",
+            name: "Evil Corp.",
+            logo: <TerminalIcon />,
+            plan: "Free",
         },
-      ],
-    },
-    {
-      title: "Models",
-      url: "#",
-      icon: (
-        <BotIcon
-        />
-      ),
-      items: [
+    ],
+    navMain: [
         {
-          title: "Genesis",
-          url: "#",
+            title: "Admin",
+            url: "",
+            icon: <TerminalSquareIcon />,
+            isActive: true,
+            items: [
+                {
+                    title: "Dashboard",
+                    url: "/dashboard",
+                },
+                {
+                    title: "Profile",
+                    url: "/profile",
+                },
+                {
+                    title: "Companys",
+                    url: "/company",
+                },
+            ],
         },
         {
-          title: "Explorer",
-          url: "#",
+            title: "Models",
+            url: "#",
+            icon: <BotIcon />,
+            items: [
+                {
+                    title: "Genesis",
+                    url: "#",
+                },
+                {
+                    title: "Explorer",
+                    url: "#",
+                },
+                {
+                    title: "Quantum",
+                    url: "#",
+                },
+            ],
         },
         {
-          title: "Quantum",
-          url: "#",
+            title: "Documentation",
+            url: "#",
+            icon: <BookOpenIcon />,
+            // items: [
+            //   {
+            //     title: "Introduction",
+            //     url: "#",
+            //   },
+            //   {
+            //     title: "Get Started",
+            //     url: "#",
+            //   },
+            //   {
+            //     title: "Tutorials",
+            //     url: "#",
+            //   },
+            //   {
+            //     title: "Changelog",
+            //     url: "#",
+            //   },
+            // ],
         },
-      ],
-    },
-    {
-      title: "Documentation",
-      url: "#",
-      icon: (
-        <BookOpenIcon
-        />
-      ),
-      // items: [
-      //   {
-      //     title: "Introduction",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Get Started",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Tutorials",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Changelog",
-      //     url: "#",
-      //   },
-      // ],
-    },
-    {
-      title: "Settings",
-      url: "#",
-      icon: (
-        <Settings2Icon
-        />
-      ),
-      // items: [
-      //   {
-      //     title: "General",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Team",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Billing",
-      //     url: "#",
-      //   },
-      //   {
-      //     title: "Limits",
-      //     url: "#",
-      //   },
-      // ],
-    },
-  ],
-  projects: [
-    {
-      name: "Design Engineering",
-      url: "#",
-      icon: (
-        <FrameIcon
-        />
-      ),
-    },
-    {
-      name: "Sales & Marketing",
-      url: "#",
-      icon: (
-        <PieChartIcon
-        />
-      ),
-    },
-    {
-      name: "Travel",
-      url: "#",
-      icon: (
-        <MapIcon
-        />
-      ),
-    },
-  ],
-}
+        {
+            title: "Settings",
+            url: "#",
+            icon: <Settings2Icon />,
+            // items: [
+            //   {
+            //     title: "General",
+            //     url: "#",
+            //   },
+            //   {
+            //     title: "Team",
+            //     url: "#",
+            //   },
+            //   {
+            //     title: "Billing",
+            //     url: "#",
+            //   },
+            //   {
+            //     title: "Limits",
+            //     url: "#",
+            //   },
+            // ],
+        },
+    ],
+    projects: [
+        {
+            name: "Design Engineering",
+            url: "#",
+            icon: <FrameIcon />,
+        },
+        {
+            name: "Sales & Marketing",
+            url: "#",
+            icon: <PieChartIcon />,
+        },
+        {
+            name: "Travel",
+            url: "#",
+            icon: <MapIcon />,
+        },
+    ],
+};
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
-  return (
-    <Sidebar collapsible="icon" {...props}>
-      <SidebarHeader>
-        <TeamSwitcher teams={data.teams} />
-      </SidebarHeader>
-      <SidebarContent>
-        <NavMain />
-        {/* <NavMain items={data.navMain} /> */}
-        {/* <NavProjects projects={data.projects} /> */}
-      </SidebarContent>
-      <SidebarFooter>
-        <NavUser />
-        {/* <NavUser user={data.user} /> */}
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
-  )
+    return (
+        <Sidebar collapsible="icon" {...props}>
+            <SidebarHeader>
+                <TeamSwitcher teams={data.teams} />
+            </SidebarHeader>
+            <SidebarContent>
+                <NavMain />
+                {/* <NavMain items={data.navMain} /> */}
+                {/* <NavProjects projects={data.projects} /> */}
+            </SidebarContent>
+            <SidebarFooter>
+                <NavUser />
+                {/* <NavUser user={data.user} /> */}
+            </SidebarFooter>
+            <SidebarRail />
+        </Sidebar>
+    );
 }

@@ -1,13 +1,5 @@
 import React from "react";
-import {
-    MapPin,
-    Users,
-    CheckCircle,
-    XCircle,
-    Search,
-    RefreshCw,
-    Loader2,
-} from "lucide-react";
+import { MapPin, Users, CheckCircle, XCircle, Search, RefreshCw, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Card } from "@/components/ui/card";
@@ -24,10 +16,7 @@ import {
 
 import { getGeoFencingOverview } from "@/services/branch.service";
 import { useAuthStore } from "@/store/auth.store";
-import {
-    isSuperAdminRole,
-    canViewModule,
-} from "@/utilis/roleUtils";
+import { isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 import { CompanySelector } from "@/pages/common/CompanySelector";
 import { Button } from "@/components/ui/button";
 import UserAvatar from "../common/UserAvatar";
@@ -85,27 +74,19 @@ const GeoFencing = () => {
         setLoading(true);
 
         try {
-            const res = await getGeoFencingOverview(
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            const res = await getGeoFencingOverview(isSuperAdmin ? selectedCompanyId : undefined);
 
             setBranches(res.data.data);
         } catch (error: unknown) {
             const message =
-                error instanceof Error
-                    ? error.message
-                    : "Failed to load geo fencing data";
+                error instanceof Error ? error.message : "Failed to load geo fencing data";
 
             toast.error(message);
             setBranches([]);
         } finally {
             setLoading(false);
         }
-    }, [
-        canViewGeoFencing,
-        isSuperAdmin,
-        selectedCompanyId,
-    ]);
+    }, [canViewGeoFencing, isSuperAdmin, selectedCompanyId]);
 
     React.useEffect(() => {
         if (!canViewGeoFencing) return;
@@ -119,32 +100,21 @@ const GeoFencing = () => {
         if (!query) return branches;
 
         return branches.filter((branch) =>
-            [
-                branch.name,
-                branch.city,
-                branch.locationName,
-            ].some((value) => value?.toLowerCase().includes(query))
+            [branch.name, branch.city, branch.locationName].some((value) =>
+                value?.toLowerCase().includes(query),
+            ),
         );
     }, [branches, search]);
 
-    const totalEmployees = branches.reduce(
-        (total, branch) => total + branch.totalEmployees,
-        0
-    );
+    const totalEmployees = branches.reduce((total, branch) => total + branch.totalEmployees, 0);
 
-    const totalInside = branches.reduce(
-        (total, branch) => total + branch.insideFence,
-        0
-    );
+    const totalInside = branches.reduce((total, branch) => total + branch.insideFence, 0);
 
-    const totalOutside = branches.reduce(
-        (total, branch) => total + branch.outsideFence,
-        0
-    );
+    const totalOutside = branches.reduce((total, branch) => total + branch.outsideFence, 0);
 
     const totalPunchedIn = branches.reduce(
         (total, branch) => total + branch.totalPunchedInToday,
-        0
+        0,
     );
 
     // Hide page when user does not have View permission
@@ -166,9 +136,7 @@ const GeoFencing = () => {
 
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
-                    <h2 className="text-lg font-semibold">
-                        Geo Fencing Overview
-                    </h2>
+                    <h2 className="text-lg font-semibold">Geo Fencing Overview</h2>
 
                     <p className="text-xs text-muted-foreground">
                         Branch-wise location settings and today's attendance validation
@@ -182,9 +150,7 @@ const GeoFencing = () => {
                     disabled={loading || (isSuperAdmin && !selectedCompanyId)}
                     className="cursor-pointer"
                 >
-                    <RefreshCw
-                        className={`${loading ? "animate-spin" : ""}`}
-                    />
+                    <RefreshCw className={`${loading ? "animate-spin" : ""}`} />
                     Refresh
                 </Button>
             </div>
@@ -198,23 +164,17 @@ const GeoFencing = () => {
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <Card className="p-3">
                             <div className="flex items-center justify-between">
-                                <p className="text-xs text-muted-foreground">
-                                    Total Employees
-                                </p>
+                                <p className="text-xs text-muted-foreground">Total Employees</p>
 
                                 <Users className="h-4 w-4 text-muted-foreground" />
                             </div>
 
-                            <p className="text-xl font-semibold mt-2">
-                                {totalEmployees}
-                            </p>
+                            <p className="text-xl font-semibold mt-2">{totalEmployees}</p>
                         </Card>
 
                         <Card className="p-3">
                             <div className="flex items-center justify-between">
-                                <p className="text-xs text-muted-foreground">
-                                    Inside Fence
-                                </p>
+                                <p className="text-xs text-muted-foreground">Inside Fence</p>
 
                                 <CheckCircle className="h-4 w-4 text-green-600" />
                             </div>
@@ -226,9 +186,7 @@ const GeoFencing = () => {
 
                         <Card className="p-3">
                             <div className="flex items-center justify-between">
-                                <p className="text-xs text-muted-foreground">
-                                    Outside Fence
-                                </p>
+                                <p className="text-xs text-muted-foreground">Outside Fence</p>
 
                                 <XCircle className="h-4 w-4 text-red-600" />
                             </div>
@@ -240,16 +198,12 @@ const GeoFencing = () => {
 
                         <Card className="p-3">
                             <div className="flex items-center justify-between">
-                                <p className="text-xs text-muted-foreground">
-                                    Punched In Today
-                                </p>
+                                <p className="text-xs text-muted-foreground">Punched In Today</p>
 
                                 <MapPin className="h-4 w-4 text-muted-foreground" />
                             </div>
 
-                            <p className="text-xl font-semibold mt-2">
-                                {totalPunchedIn}
-                            </p>
+                            <p className="text-xl font-semibold mt-2">{totalPunchedIn}</p>
                         </Card>
                     </div>
 
@@ -278,28 +232,17 @@ const GeoFencing = () => {
                                     <TableHead>Branch</TableHead>
                                     <TableHead>Location</TableHead>
                                     <TableHead>Radius</TableHead>
-                                    <TableHead className="text-center">
-                                        Employees
-                                    </TableHead>
-                                    <TableHead className="text-center">
-                                        Inside
-                                    </TableHead>
-                                    <TableHead className="text-center">
-                                        Outside
-                                    </TableHead>
-                                    <TableHead className="text-center">
-                                        Punched In
-                                    </TableHead>
+                                    <TableHead className="text-center">Employees</TableHead>
+                                    <TableHead className="text-center">Inside</TableHead>
+                                    <TableHead className="text-center">Outside</TableHead>
+                                    <TableHead className="text-center">Punched In</TableHead>
                                 </TableRow>
                             </TableHeader>
 
                             <TableBody>
                                 {loading ? (
                                     <TableRow>
-                                        <TableCell
-                                            colSpan={7}
-                                            className="h-32 text-center"
-                                        >
+                                        <TableCell colSpan={7} className="h-32 text-center">
                                             <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2 text-muted-foreground" />
 
                                             <span className="text-sm text-muted-foreground">
@@ -321,8 +264,7 @@ const GeoFencing = () => {
                                 ) : (
                                     filteredBranches.map((branch) => {
                                         const hasLocation =
-                                            branch.latitude != null &&
-                                            branch.longitude != null;
+                                            branch.latitude != null && branch.longitude != null;
 
                                         return (
                                             <React.Fragment key={branch.id}>
@@ -345,8 +287,8 @@ const GeoFencing = () => {
 
                                                             <span className="text-xs truncate">
                                                                 {hasLocation
-                                                                    ? branch.locationName ??
-                                                                    `${branch.latitude!.toFixed(4)}, ${branch.longitude!.toFixed(4)}`
+                                                                    ? (branch.locationName ??
+                                                                      `${branch.latitude!.toFixed(4)}, ${branch.longitude!.toFixed(4)}`)
                                                                     : "Not configured"}
                                                             </span>
                                                         </div>
@@ -403,8 +345,10 @@ const GeoFencing = () => {
                                                                                 user={{
                                                                                     id: emp.id,
                                                                                     name: emp.name,
-                                                                                    profilePhoto: emp.profilePhoto,
-                                                                                    profilePhotoId: emp.profilePhotoId,
+                                                                                    profilePhoto:
+                                                                                        emp.profilePhoto,
+                                                                                    profilePhotoId:
+                                                                                        emp.profilePhotoId,
                                                                                 }}
                                                                                 size="sm"
                                                                             />
@@ -414,7 +358,8 @@ const GeoFencing = () => {
                                                                                 </p>
 
                                                                                 <p className="text-[10px] text-muted-foreground">
-                                                                                    {emp.employeeCode ?? "—"}
+                                                                                    {emp.employeeCode ??
+                                                                                        "—"}
                                                                                 </p>
                                                                             </div>
 

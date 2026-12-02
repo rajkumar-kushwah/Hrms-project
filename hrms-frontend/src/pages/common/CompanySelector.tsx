@@ -31,10 +31,7 @@ function getErrorMessage(error: unknown): string {
     return "Failed to load companies.";
 }
 
-export function CompanySelector({
-    selectedCompanyId,
-    onCompanyChange,
-}: CompanySelectorProps) {
+export function CompanySelector({ selectedCompanyId, onCompanyChange }: CompanySelectorProps) {
     const { user } = useAuthStore();
 
     const [companies, setCompanies] = useState<Company[]>([]);
@@ -69,7 +66,7 @@ export function CompanySelector({
                         "id" in company &&
                         typeof company.id === "string" &&
                         "name" in company &&
-                        typeof company.name === "string"
+                        typeof company.name === "string",
                 );
 
                 if (cancelled) return;
@@ -79,9 +76,7 @@ export function CompanySelector({
                 // Clear only if the selected company no longer exists.
                 if (
                     selectedCompanyId &&
-                    !validCompanies.some(
-                        (company) => company.id === selectedCompanyId
-                    )
+                    !validCompanies.some((company) => company.id === selectedCompanyId)
                 ) {
                     onCompanyChange("");
                 }
@@ -126,20 +121,13 @@ export function CompanySelector({
             >
                 <SelectTrigger>
                     <SelectValue
-                        placeholder={
-                            loading
-                                ? "Loading companies..."
-                                : "Select company"
-                        }
+                        placeholder={loading ? "Loading companies..." : "Select company"}
                     />
                 </SelectTrigger>
 
                 <SelectContent position="popper" align="start">
                     {companies.map((company) => (
-                        <SelectItem
-                            key={company.id}
-                            value={company.id}
-                        >
+                        <SelectItem key={company.id} value={company.id}>
                             {company.name}
                         </SelectItem>
                     ))}
@@ -147,9 +135,7 @@ export function CompanySelector({
             </Select>
 
             {!loading && companies.length === 0 && (
-                <p className="text-sm text-muted-foreground">
-                    No companies available.
-                </p>
+                <p className="text-sm text-muted-foreground">No companies available.</p>
             )}
         </div>
     );

@@ -1,4 +1,3 @@
-
 import { create } from "zustand";
 
 interface CompanyState {
@@ -10,9 +9,7 @@ interface CompanyState {
 export const useCompanyStore = create<CompanyState>((set) => ({
     selectedCompanyId: "",
 
-    setSelectedCompanyId: (companyId) =>
-        set({ selectedCompanyId: companyId }),
+    setSelectedCompanyId: (companyId) => set({ selectedCompanyId: companyId }),
 
-    clearSelectedCompany: () =>
-        set({ selectedCompanyId: "" }),
+    clearSelectedCompany: () => set({ selectedCompanyId: "" }),
 }));

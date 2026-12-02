@@ -1,4 +1,3 @@
-
 import React from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { Card } from "@/components/ui/card";
@@ -24,12 +23,8 @@ import {
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { getEmployeeAttendance } from "@/services/attendance.service";
-import type {
-    Attendance,
-    EmployeeBasicInfo,
-} from "@/types/attendance.types";
+import type { Attendance, EmployeeBasicInfo } from "@/types/attendance.types";
 import UserAvatar from "../common/UserAvatar";
-
 
 const months = [
     { value: "1", label: "January" },
@@ -73,22 +68,16 @@ const EmployeeAttendanceDetail = () => {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const routeState =
-        location.state as AttendanceRouteState | null;
+    const routeState = location.state as AttendanceRouteState | null;
 
     const companyId = routeState?.companyId;
 
     const [attendances, setAttendances] = React.useState<Attendance[]>([]);
-    const [employee, setEmployee] =
-        React.useState<EmployeeBasicInfo | null>(null);
+    const [employee, setEmployee] = React.useState<EmployeeBasicInfo | null>(null);
 
-    const [selectedMonth, setSelectedMonth] = React.useState(
-        String(new Date().getMonth() + 1)
-    );
+    const [selectedMonth, setSelectedMonth] = React.useState(String(new Date().getMonth() + 1));
 
-    const [selectedYear, setSelectedYear] = React.useState(
-        String(new Date().getFullYear())
-    );
+    const [selectedYear, setSelectedYear] = React.useState(String(new Date().getFullYear()));
 
     const [statusFilter, setStatusFilter] = React.useState("all");
     const [tableLoading, setTableLoading] = React.useState(true);
@@ -111,7 +100,7 @@ const EmployeeAttendanceDetail = () => {
                     userId,
                     Number(selectedMonth),
                     Number(selectedYear),
-                    companyId
+                    companyId,
                 );
 
                 if (cancelled) return;
@@ -125,8 +114,8 @@ const EmployeeAttendanceDetail = () => {
 
                 toast.error(
                     apiError.response?.data?.message ??
-                    apiError.message ??
-                    "Failed to load attendance"
+                        apiError.message ??
+                        "Failed to load attendance",
                 );
 
                 setAttendances([]);
@@ -146,9 +135,7 @@ const EmployeeAttendanceDetail = () => {
     }, [userId, selectedMonth, selectedYear, companyId]);
 
     const filterAttendances = attendances.filter(
-        (attendance) =>
-            statusFilter === "all" ||
-            attendance.status === statusFilter
+        (attendance) => statusFilter === "all" || attendance.status === statusFilter,
     );
 
     const formatTime = (dateString?: string | null) => {
@@ -170,22 +157,15 @@ const EmployeeAttendanceDetail = () => {
         return `${h}h ${m}m`;
     };
 
-    const totalPresent = attendances.filter(
-        (attendance) => attendance.status === "Present"
-    ).length;
+    const totalPresent = attendances.filter((attendance) => attendance.status === "Present").length;
 
-    const totalLate = attendances.filter(
-        (attendance) => attendance.status === "Late"
-    ).length;
+    const totalLate = attendances.filter((attendance) => attendance.status === "Late").length;
 
-    const totalAbsent = attendances.filter(
-        (attendance) => attendance.status === "Absent"
-    ).length;
+    const totalAbsent = attendances.filter((attendance) => attendance.status === "Absent").length;
 
     const totalHours = attendances.reduce(
-        (total, attendance) =>
-            total + (attendance.workingHours ?? 0),
-        0
+        (total, attendance) => total + (attendance.workingHours ?? 0),
+        0,
     );
 
     // const getInitials = (name?: string | null) =>
@@ -209,10 +189,6 @@ const EmployeeAttendanceDetail = () => {
 
             {employee && (
                 <Card className="flex gap-4 border-border bg-card p-4 text-card-foreground transition-none duration-0 ease-none hover:scale-100 hover:opacity-100 active:scale-100">
-
-
-
-
                     <div className="flex-1">
                         <div className="flex items-center gap-3 min-w-[160px]">
                             <UserAvatar user={employee} size="lg" />
@@ -222,8 +198,7 @@ const EmployeeAttendanceDetail = () => {
                             <div>
                                 <p className="font-semibold">{employee.name}</p>
                                 <p className="text-sm text-muted-foreground">
-                                    {employee.employeeCode} •{" "}
-                                    {employee.designation ?? "—"} •{" "}
+                                    {employee.employeeCode} • {employee.designation ?? "—"} •{" "}
                                     {employee.branch?.name ?? "—"}
                                 </p>
                             </div>
@@ -233,20 +208,14 @@ const EmployeeAttendanceDetail = () => {
             )}
 
             <div className="flex flex-wrap items-center gap-3">
-                <Select
-                    value={selectedMonth}
-                    onValueChange={setSelectedMonth}
-                >
+                <Select value={selectedMonth} onValueChange={setSelectedMonth}>
                     <SelectTrigger className="w-36">
                         <SelectValue />
                     </SelectTrigger>
 
                     <SelectContent position="popper">
                         {months.map((month) => (
-                            <SelectItem
-                                key={month.value}
-                                value={month.value}
-                            >
+                            <SelectItem key={month.value} value={month.value}>
                                 {month.label}
                             </SelectItem>
                         ))}
@@ -256,16 +225,11 @@ const EmployeeAttendanceDetail = () => {
                 <Input
                     type="number"
                     value={selectedYear}
-                    onChange={(event) =>
-                        setSelectedYear(event.target.value)
-                    }
+                    onChange={(event) => setSelectedYear(event.target.value)}
                     className="w-24"
                 />
 
-                <Select
-                    value={statusFilter}
-                    onValueChange={setStatusFilter}
-                >
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
                     <SelectTrigger className="w-32">
                         <SelectValue placeholder="Status" />
                     </SelectTrigger>
@@ -284,39 +248,23 @@ const EmployeeAttendanceDetail = () => {
 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 <Card className="p-3">
-                    <p className="text-xs text-muted-foreground">
-                        Present
-                    </p>
-                    <p className="text-2xl font-bold text-green-600">
-                        {totalPresent}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Present</p>
+                    <p className="text-2xl font-bold text-green-600">{totalPresent}</p>
                 </Card>
 
                 <Card className="p-3">
-                    <p className="text-xs text-muted-foreground">
-                        Late
-                    </p>
-                    <p className="text-2xl font-bold text-yellow-600">
-                        {totalLate}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Late</p>
+                    <p className="text-2xl font-bold text-yellow-600">{totalLate}</p>
                 </Card>
 
                 <Card className="p-3">
-                    <p className="text-xs text-muted-foreground">
-                        Absent
-                    </p>
-                    <p className="text-2xl font-bold text-red-600">
-                        {totalAbsent}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Absent</p>
+                    <p className="text-2xl font-bold text-red-600">{totalAbsent}</p>
                 </Card>
 
                 <Card className="p-3">
-                    <p className="text-xs text-muted-foreground">
-                        Total Hours
-                    </p>
-                    <p className="text-2xl font-bold">
-                        {totalHours.toFixed(1)}h
-                    </p>
+                    <p className="text-xs text-muted-foreground">Total Hours</p>
+                    <p className="text-2xl font-bold">{totalHours.toFixed(1)}h</p>
                 </Card>
             </div>
 
@@ -343,10 +291,7 @@ const EmployeeAttendanceDetail = () => {
                     <TableBody>
                         {tableLoading ? (
                             <TableRow>
-                                <TableCell
-                                    colSpan={7}
-                                    className="h-32 text-center"
-                                >
+                                <TableCell colSpan={7} className="h-32 text-center">
                                     <div className="flex items-center justify-center gap-2 text-muted-foreground">
                                         <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
                                         Loading attendance...
@@ -368,27 +313,19 @@ const EmployeeAttendanceDetail = () => {
                                     <TableCell>{index + 1}</TableCell>
 
                                     <TableCell>
-                                        {new Date(
-                                            attendance.date
-                                        ).toLocaleDateString("en-IN", {
+                                        {new Date(attendance.date).toLocaleDateString("en-IN", {
                                             day: "numeric",
                                             month: "short",
                                             weekday: "short",
                                         })}
                                     </TableCell>
 
-                                    <TableCell>
-                                        {formatTime(attendance.punchInTime)}
-                                    </TableCell>
+                                    <TableCell>{formatTime(attendance.punchInTime)}</TableCell>
+
+                                    <TableCell>{formatTime(attendance.punchOutTime)}</TableCell>
 
                                     <TableCell>
-                                        {formatTime(attendance.punchOutTime)}
-                                    </TableCell>
-
-                                    <TableCell>
-                                        {formatWorkingHours(
-                                            attendance.workingHours
-                                        )}
+                                        {formatWorkingHours(attendance.workingHours)}
                                     </TableCell>
 
                                     <TableCell>
@@ -411,9 +348,7 @@ const EmployeeAttendanceDetail = () => {
                                                         : "bg-red-100 text-red-700"
                                                 }
                                             >
-                                                {attendance.isWithinGeoFence
-                                                    ? "Inside"
-                                                    : "Outside"}
+                                                {attendance.isWithinGeoFence ? "Inside" : "Outside"}
                                             </Badge>
                                         ) : (
                                             "—"

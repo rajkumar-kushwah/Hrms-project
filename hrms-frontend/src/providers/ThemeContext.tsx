@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
 
 type ThemeContextType = {
     dark: boolean;
@@ -66,10 +66,8 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
         <ThemeContext.Provider value={{ dark, setDark, toggleTheme }}>
             {children}
         </ThemeContext.Provider>
-    )
-
-
-}
+    );
+};
 
 export const useTheme = () => {
     const context = useContext(ThemeContext);
@@ -77,6 +75,4 @@ export const useTheme = () => {
         throw new Error("useTheme must be used within a ThemeProvider.");
     }
     return context;
-}
-
-
+};

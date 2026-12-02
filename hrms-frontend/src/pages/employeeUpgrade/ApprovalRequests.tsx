@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ClipboardCheck,
@@ -14,27 +13,15 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import {
-    getUpgradeRequests,
-    actOnUpgradeRequest,
-} from "@/services/employeeUpgrade.service";
+import { getUpgradeRequests, actOnUpgradeRequest } from "@/services/employeeUpgrade.service";
 
 import { useAuthStore } from "@/store/auth.store";
 
-import {
-    isSuperAdminRole,
-    canViewModule,
-    canEditInModule,
-} from "@/utilis/roleUtils";
+import { isSuperAdminRole, canViewModule, canEditInModule } from "@/utilis/roleUtils";
 
 import type { EmployeeUpgradeStatus } from "@/types/employeeUpgrade.types";
 
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -175,39 +162,50 @@ const formatDateTime = (date?: string | null) => {
     });
 };
 
-const getUpgradeTypeLabel = (type: string) =>
-    type.replace(/_/g, " ");
+const getUpgradeTypeLabel = (type: string) => type.replace(/_/g, " ");
 
 const getApprovalDecision = (status: string) => {
     switch (status) {
         case "APPROVED":
             return {
-                label: "Approved", variant: "default" as const, className: "bg-green-600 hover:bg-green-700",
+                label: "Approved",
+                variant: "default" as const,
+                className: "bg-green-600 hover:bg-green-700",
             };
 
         case "REJECTED":
             return {
-                label: "Rejected", variant: "destructive" as const, className: "",
+                label: "Rejected",
+                variant: "destructive" as const,
+                className: "",
             };
 
         case "SENT_BACK":
             return {
-                label: "Sent Back", variant: "secondary" as const, className: "",
+                label: "Sent Back",
+                variant: "secondary" as const,
+                className: "",
             };
 
         case "PENDING":
             return {
-                label: "Pending", variant: "outline" as const, className: "",
+                label: "Pending",
+                variant: "outline" as const,
+                className: "",
             };
 
         case "SKIPPED":
             return {
-                label: "Skipped", variant: "outline" as const, className: "",
+                label: "Skipped",
+                variant: "outline" as const,
+                className: "",
             };
 
         default:
             return {
-                label: status, variant: "outline" as const, className: "",
+                label: status,
+                variant: "outline" as const,
+                className: "",
             };
     }
 };
@@ -233,19 +231,16 @@ const ApprovalRequests = () => {
 
     const [requests, setRequests] = useState<UpgradeRequest[]>([]);
 
-    const [selectedRequest, setSelectedRequest] =
-        useState<UpgradeRequest | null>(null);
+    const [selectedRequest, setSelectedRequest] = useState<UpgradeRequest | null>(null);
 
-    const [activeView, setActiveView] =
-        useState<ApprovalView>("PENDING");
+    const [activeView, setActiveView] = useState<ApprovalView>("PENDING");
 
     const [search, setSearch] = useState("");
     const [comments, setComments] = useState("");
 
     const [loading, setLoading] = useState(false);
 
-    const [actionLoading, setActionLoading] =
-        useState<ActionType | null>(null);
+    const [actionLoading, setActionLoading] = useState<ActionType | null>(null);
 
     // --------------------------------------------------
     // Fetch Approval Requests
@@ -292,11 +287,7 @@ const ApprovalRequests = () => {
     };
 
     const fetchRequests = useCallback(async () => {
-        if (
-            isSuperAdmin ||
-            !canViewApproval ||
-            !companyId
-        ) {
+        if (isSuperAdmin || !canViewApproval || !companyId) {
             setRequests([]);
             setSelectedRequest(null);
             return;
@@ -305,10 +296,7 @@ const ApprovalRequests = () => {
         try {
             setLoading(true);
 
-            const response = await getUpgradeRequests(
-                undefined,
-                activeView
-            );
+            const response = await getUpgradeRequests(undefined, activeView);
 
             const list = getRequestArray(response);
 
@@ -317,29 +305,17 @@ const ApprovalRequests = () => {
             setSelectedRequest((previous) => {
                 if (!previous) return null;
 
-                return (
-                    list.find(
-                        (request) => request.id === previous.id
-                    ) ?? null
-                );
+                return list.find((request) => request.id === previous.id) ?? null;
             });
         } catch (error: any) {
             setRequests([]);
             setSelectedRequest(null);
 
-            toast.error(
-                getErrorMessage(error) ??
-                "Unable to load approval requests"
-            );
+            toast.error(getErrorMessage(error) ?? "Unable to load approval requests");
         } finally {
             setLoading(false);
         }
-    }, [
-        isSuperAdmin,
-        canViewApproval,
-        companyId,
-        activeView,
-    ]);
+    }, [isSuperAdmin, canViewApproval, companyId, activeView]);
 
     useEffect(() => {
         void fetchRequests();
@@ -370,9 +346,7 @@ const ApprovalRequests = () => {
     // --------------------------------------------------
 
     const getMyApprovals = (request: UpgradeRequest) => {
-        return [...(request.myApprovals ?? [])].sort(
-            (a, b) => b.sequence - a.sequence
-        );
+        return [...(request.myApprovals ?? [])].sort((a, b) => b.sequence - a.sequence);
     };
 
     const getMyLatestApproval = (request: UpgradeRequest) => {
@@ -389,11 +363,7 @@ const ApprovalRequests = () => {
                 return <Badge variant="secondary">Pending</Badge>;
 
             case "APPROVED":
-                return (
-                    <Badge className="bg-green-600 hover:bg-green-700">
-                        Approved
-                    </Badge>
-                );
+                return <Badge className="bg-green-600 hover:bg-green-700">Approved</Badge>;
 
             case "REJECTED":
                 return <Badge variant="destructive">Rejected</Badge>;
@@ -402,18 +372,10 @@ const ApprovalRequests = () => {
                 return <Badge variant="outline">Sent Back</Badge>;
 
             case "APPLIED":
-                return (
-                    <Badge className="bg-blue-600 hover:bg-blue-700">
-                        Applied
-                    </Badge>
-                );
+                return <Badge className="bg-blue-600 hover:bg-blue-700">Applied</Badge>;
 
             case "REVOKED":
-                return (
-                    <Badge className="bg-red-600 text-white hover:bg-red-700">
-                        Revoked
-                    </Badge>
-                );
+                return <Badge className="bg-red-600 text-white hover:bg-red-700">Revoked</Badge>;
 
             case "DRAFT":
                 return <Badge variant="outline">Draft</Badge>;
@@ -430,10 +392,7 @@ const ApprovalRequests = () => {
         const decision = getApprovalDecision(status);
 
         return (
-            <Badge
-                variant={decision.variant}
-                className={decision.className}
-            >
+            <Badge variant={decision.variant} className={decision.className}>
                 {decision.label}
             </Badge>
         );
@@ -445,7 +404,7 @@ const ApprovalRequests = () => {
 
     const renderComparison = (
         currentData: Record<string, unknown> = {},
-        proposedData: Record<string, unknown> = {}
+        proposedData: Record<string, unknown> = {},
     ) => {
         const fields = Object.keys(proposedData);
 
@@ -463,9 +422,7 @@ const ApprovalRequests = () => {
                     <TableBody>
                         {fields.map((field) => (
                             <TableRow key={field}>
-                                <TableCell className="font-medium">
-                                    {formatLabel(field)}
-                                </TableCell>
+                                <TableCell className="font-medium">{formatLabel(field)}</TableCell>
 
                                 <TableCell className="text-muted-foreground">
                                     {formatValue(currentData[field])}
@@ -506,17 +463,12 @@ const ApprovalRequests = () => {
             <div className="space-y-3">
                 <div className="flex items-center gap-2">
                     <History className="h-4 w-4 text-muted-foreground" />
-                    <h3 className="font-semibold">
-                        My Approval History
-                    </h3>
+                    <h3 className="font-semibold">My Approval History</h3>
                 </div>
 
                 <div className="space-y-2">
                     {approvals.map((approval) => (
-                        <div
-                            key={approval.id}
-                            className="rounded-lg border p-3"
-                        >
+                        <div key={approval.id} className="rounded-lg border p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <p className="text-sm font-medium">
@@ -538,9 +490,7 @@ const ApprovalRequests = () => {
                             )}
 
                             <p className="mt-2 text-xs text-muted-foreground">
-                                {formatDateTime(
-                                    approval.approvedAt ?? approval.createdAt
-                                )}
+                                {formatDateTime(approval.approvedAt ?? approval.createdAt)}
                             </p>
                         </div>
                     ))}
@@ -555,9 +505,7 @@ const ApprovalRequests = () => {
 
     const handleApprovalAction = async (action: ActionType) => {
         if (!canEditApproval) {
-            toast.error(
-                "You do not have permission to manage approval requests"
-            );
+            toast.error("You do not have permission to manage approval requests");
             return;
         }
 
@@ -568,10 +516,7 @@ const ApprovalRequests = () => {
             return;
         }
 
-        if (
-            (action === "REJECT" || action === "SEND_BACK") &&
-            !comments.trim()
-        ) {
+        if ((action === "REJECT" || action === "SEND_BACK") && !comments.trim()) {
             toast.error("Comments are required for this action");
             return;
         }
@@ -579,13 +524,10 @@ const ApprovalRequests = () => {
         try {
             setActionLoading(action);
 
-            await actOnUpgradeRequest(
-                selectedRequest.id,
-                {
-                    action,
-                    comments: comments.trim() || undefined,
-                }
-            );
+            await actOnUpgradeRequest(selectedRequest.id, {
+                action,
+                comments: comments.trim() || undefined,
+            });
 
             if (action === "APPROVE") {
                 toast.success("Upgrade request approved successfully");
@@ -602,7 +544,7 @@ const ApprovalRequests = () => {
         } catch (error: any) {
             toast.error(
                 getErrorMessage(error) ??
-                `Unable to ${action.toLowerCase().replace("_", " ")} request`
+                    `Unable to ${action.toLowerCase().replace("_", " ")} request`,
             );
         } finally {
             setActionLoading(null);
@@ -639,7 +581,6 @@ const ApprovalRequests = () => {
 
     return (
         <div className="space-y-5 p-4 md:p-6">
-
             {/* Header */}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -647,9 +588,7 @@ const ApprovalRequests = () => {
                     <ClipboardCheck className="h-6 w-6" />
 
                     <div>
-                        <p className="font-semibold">
-                            Approval Requests
-                        </p>
+                        <p className="font-semibold">Approval Requests</p>
 
                         <p className="text-sm text-muted-foreground">
                             Review and track employee upgrade approvals
@@ -657,16 +596,14 @@ const ApprovalRequests = () => {
                     </div>
                 </div>
 
-                <Button className="cursor-pointer"
+                <Button
+                    className="cursor-pointer"
                     variant="add"
                     size="sm"
                     onClick={() => void fetchRequests()}
                     disabled={loading || !companyId}
                 >
-                    <RefreshCw
-                        className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""
-                            }`}
-                    />
+                    <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
                     Refresh
                 </Button>
             </div>
@@ -683,9 +620,7 @@ const ApprovalRequests = () => {
                                     : "My Completed Approvals"}
                             </p>
 
-                            <p className="mt-1 text-2xl font-semibold">
-                                {requests.length}
-                            </p>
+                            <p className="mt-1 text-2xl font-semibold">{requests.length}</p>
                         </div>
 
                         <div className="rounded-lg bg-orange-100 p-3 text-orange-600 dark:bg-orange-950">
@@ -702,14 +637,10 @@ const ApprovalRequests = () => {
                     <CardContent className="flex items-center justify-between">
                         <div>
                             <p className="text-sm text-muted-foreground">
-                                {activeView === "PENDING"
-                                    ? "Pending Requests"
-                                    : "Decision Records"}
+                                {activeView === "PENDING" ? "Pending Requests" : "Decision Records"}
                             </p>
 
-                            <p className="mt-1 text-2xl font-semibold">
-                                {filteredRequests.length}
-                            </p>
+                            <p className="mt-1 text-2xl font-semibold">{filteredRequests.length}</p>
                         </div>
 
                         <div className="rounded-lg bg-blue-100 p-3 text-blue-600 dark:bg-blue-950">
@@ -727,11 +658,7 @@ const ApprovalRequests = () => {
                         <Button
                             className="cursor-pointer"
                             size="sm"
-                            variant={
-                                activeView === "PENDING"
-                                    ? "add"
-                                    : "outline"
-                            }
+                            variant={activeView === "PENDING" ? "add" : "outline"}
                             onClick={() => {
                                 setActiveView("PENDING");
                                 setSelectedRequest(null);
@@ -745,11 +672,7 @@ const ApprovalRequests = () => {
                         <Button
                             className="cursor-pointer"
                             size="sm"
-                            variant={
-                                activeView === "COMPLETED"
-                                    ? "add"
-                                    : "outline"
-                            }
+                            variant={activeView === "COMPLETED" ? "add" : "outline"}
                             onClick={() => {
                                 setActiveView("COMPLETED");
                                 setSelectedRequest(null);
@@ -766,9 +689,7 @@ const ApprovalRequests = () => {
 
                         <Input
                             value={search}
-                            onChange={(event) =>
-                                setSearch(event.target.value)
-                            }
+                            onChange={(event) => setSearch(event.target.value)}
                             placeholder="Search employee..."
                             className="pl-9"
                         />
@@ -803,17 +724,14 @@ const ApprovalRequests = () => {
                                         )}
 
                                         {activeView === "PENDING" && canEditApproval && (
-                                            <TableHead className="text-right">
-                                                Action
-                                            </TableHead>
+                                            <TableHead className="text-right">Action</TableHead>
                                         )}
                                     </TableRow>
                                 </TableHeader>
 
                                 <TableBody>
                                     {filteredRequests.map((request) => {
-                                        const latestApproval =
-                                            getMyLatestApproval(request);
+                                        const latestApproval = getMyLatestApproval(request);
 
                                         return (
                                             <TableRow key={request.id}>
@@ -829,9 +747,7 @@ const ApprovalRequests = () => {
 
                                                 <TableCell>
                                                     <Badge variant="outline">
-                                                        {getUpgradeTypeLabel(
-                                                            request.upgradeType
-                                                        )}
+                                                        {getUpgradeTypeLabel(request.upgradeType)}
                                                     </Badge>
                                                 </TableCell>
 
@@ -850,15 +766,15 @@ const ApprovalRequests = () => {
                                                 {activeView === "COMPLETED" && (
                                                     <>
                                                         <TableCell>
-                                                            {latestApproval
-                                                                ? getDecisionBadge(
-                                                                    latestApproval.status
+                                                            {latestApproval ? (
+                                                                getDecisionBadge(
+                                                                    latestApproval.status,
                                                                 )
-                                                                : (
-                                                                    <Badge variant="outline">
-                                                                        No Decision
-                                                                    </Badge>
-                                                                )}
+                                                            ) : (
+                                                                <Badge variant="outline">
+                                                                    No Decision
+                                                                </Badge>
+                                                            )}
                                                         </TableCell>
 
                                                         <TableCell className="max-w-[220px]">
@@ -876,7 +792,8 @@ const ApprovalRequests = () => {
 
                                                 {activeView === "PENDING" && canEditApproval && (
                                                     <TableCell className="text-right">
-                                                        <Button className="cursor-pointer"
+                                                        <Button
+                                                            className="cursor-pointer"
                                                             size="sm"
                                                             variant="add"
                                                             onClick={() => {
@@ -899,12 +816,9 @@ const ApprovalRequests = () => {
                                                 colSpan={
                                                     5 +
                                                     (activeView === "COMPLETED" ? 2 : 0) +
-                                                    (
-                                                        activeView === "PENDING" &&
-                                                            canEditApproval
-                                                            ? 1
-                                                            : 0
-                                                    )
+                                                    (activeView === "PENDING" && canEditApproval
+                                                        ? 1
+                                                        : 0)
                                                 }
                                                 className="h-28 text-center"
                                             >
@@ -933,16 +847,15 @@ const ApprovalRequests = () => {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between gap-2">
                         <div>
-                            <CardTitle className="text-lg">
-                                Upgrade Request Details
-                            </CardTitle>
+                            <CardTitle className="text-lg">Upgrade Request Details</CardTitle>
 
                             <p className="mt-1 text-xs text-muted-foreground">
                                 Request ID: {selectedRequest.id}
                             </p>
                         </div>
 
-                        <Button className="cursor-pointer"
+                        <Button
+                            className="cursor-pointer"
                             variant="ghost"
                             size="sm"
                             onClick={() => {
@@ -955,14 +868,11 @@ const ApprovalRequests = () => {
                     </CardHeader>
 
                     <CardContent className="space-y-5">
-
                         {/* Employee Information */}
 
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                             <div className="space-y-1">
-                                <p className="text-xs text-muted-foreground">
-                                    Employee
-                                </p>
+                                <p className="text-xs text-muted-foreground">Employee</p>
 
                                 <p className="flex items-center gap-2 font-medium">
                                     <User className="h-4 w-4" />
@@ -975,21 +885,15 @@ const ApprovalRequests = () => {
                             </div>
 
                             <div className="space-y-1">
-                                <p className="text-xs text-muted-foreground">
-                                    Upgrade Type
-                                </p>
+                                <p className="text-xs text-muted-foreground">Upgrade Type</p>
 
                                 <p className="font-medium">
-                                    {getUpgradeTypeLabel(
-                                        selectedRequest.upgradeType
-                                    )}
+                                    {getUpgradeTypeLabel(selectedRequest.upgradeType)}
                                 </p>
                             </div>
 
                             <div className="space-y-1">
-                                <p className="text-xs text-muted-foreground">
-                                    Effective Date
-                                </p>
+                                <p className="text-xs text-muted-foreground">Effective Date</p>
 
                                 <p className="flex items-center gap-2 font-medium">
                                     <CalendarDays className="h-4 w-4" />
@@ -998,9 +902,7 @@ const ApprovalRequests = () => {
                             </div>
 
                             <div className="space-y-1">
-                                <p className="text-xs text-muted-foreground">
-                                    Requested By
-                                </p>
+                                <p className="text-xs text-muted-foreground">Requested By</p>
 
                                 <p className="font-medium">
                                     {selectedRequest.requestedBy?.name ?? "—"}
@@ -1011,9 +913,7 @@ const ApprovalRequests = () => {
                         {/* Request Status */}
 
                         <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm text-muted-foreground">
-                                Request Status:
-                            </span>
+                            <span className="text-sm text-muted-foreground">Request Status:</span>
 
                             {getStatusBadge(selectedRequest.status)}
                         </div>
@@ -1044,9 +944,7 @@ const ApprovalRequests = () => {
 
                         <div className="space-y-3">
                             <div>
-                                <h3 className="font-semibold">
-                                    Current vs Proposed Details
-                                </h3>
+                                <h3 className="font-semibold">Current vs Proposed Details</h3>
 
                                 <p className="text-xs text-muted-foreground">
                                     Review the employee details and proposed changes.
@@ -1055,14 +953,13 @@ const ApprovalRequests = () => {
 
                             {renderComparison(
                                 selectedRequest.currentData,
-                                selectedRequest.proposedData
+                                selectedRequest.proposedData,
                             )}
                         </div>
 
                         {/* Completed Approval History */}
 
-                        {activeView === "COMPLETED" &&
-                            renderApprovalHistory(selectedRequest)}
+                        {activeView === "COMPLETED" && renderApprovalHistory(selectedRequest)}
 
                         {/* Pending Approval Actions */}
 
@@ -1072,13 +969,10 @@ const ApprovalRequests = () => {
                                     <AlertCircle className="mt-0.5 h-5 w-5 text-muted-foreground" />
 
                                     <div>
-                                        <p className="text-sm font-medium">
-                                            Approval Decision
-                                        </p>
+                                        <p className="text-sm font-medium">Approval Decision</p>
 
                                         <p className="mt-1 text-xs text-muted-foreground">
-                                            Approve, reject or send this request back
-                                            with comments.
+                                            Approve, reject or send this request back with comments.
                                         </p>
                                     </div>
                                 </div>
@@ -1086,7 +980,6 @@ const ApprovalRequests = () => {
                                 <div className="space-y-2">
                                     <label className="text-sm font-medium">
                                         Comments
-
                                         <span className="ml-1 text-muted-foreground">
                                             (Required for Reject / Send Back)
                                         </span>
@@ -1094,9 +987,7 @@ const ApprovalRequests = () => {
 
                                     <Textarea
                                         value={comments}
-                                        onChange={(event) =>
-                                            setComments(event.target.value)
-                                        }
+                                        onChange={(event) => setComments(event.target.value)}
                                         placeholder="Enter your comments..."
                                         rows={3}
                                         disabled={isProcessing}
@@ -1104,43 +995,34 @@ const ApprovalRequests = () => {
                                 </div>
 
                                 <div className="flex flex-wrap gap-2">
-                                    <Button className="cursor-pointer"
+                                    <Button
+                                        className="cursor-pointer"
                                         size="sm"
                                         variant="add"
-                                        onClick={() =>
-                                            void handleApprovalAction("APPROVE")
-                                        }
+                                        onClick={() => void handleApprovalAction("APPROVE")}
                                         disabled={isProcessing}
                                     >
-                                        {actionLoading === "APPROVE"
-                                            ? "Approving..."
-                                            : "Approve"}
+                                        {actionLoading === "APPROVE" ? "Approving..." : "Approve"}
                                     </Button>
 
-                                    <Button className="cursor-pointer"
+                                    <Button
+                                        className="cursor-pointer"
                                         size="sm"
                                         variant="destructive"
-                                        onClick={() =>
-                                            void handleApprovalAction("REJECT")
-                                        }
+                                        onClick={() => void handleApprovalAction("REJECT")}
                                         disabled={isProcessing}
                                     >
-                                        {actionLoading === "REJECT"
-                                            ? "Rejecting..."
-                                            : "Reject"}
+                                        {actionLoading === "REJECT" ? "Rejecting..." : "Reject"}
                                     </Button>
 
-                                    <Button className="cursor-pointer"
+                                    <Button
+                                        className="cursor-pointer"
                                         size="sm"
                                         variant="outline"
-                                        onClick={() =>
-                                            void handleApprovalAction("SEND_BACK")
-                                        }
+                                        onClick={() => void handleApprovalAction("SEND_BACK")}
                                         disabled={isProcessing}
                                     >
-                                        {actionLoading === "SEND_BACK"
-                                            ? "Sending..."
-                                            : "Send Back"}
+                                        {actionLoading === "SEND_BACK" ? "Sending..." : "Send Back"}
                                     </Button>
                                 </div>
                             </div>

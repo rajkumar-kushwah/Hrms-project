@@ -17,12 +17,7 @@ export interface Employee {
     grossSalary: number | null;
     onboarding: {
         status: "IN_PROGRESS" | "ON_HOLD" | "COMPLETED";
-        currentStage:
-        | "OFFER"
-        | "JOINING"
-        | "DOCUMENTS"
-        | "TRAINING"
-        | "ACTIVE";
+        currentStage: "OFFER" | "JOINING" | "DOCUMENTS" | "TRAINING" | "ACTIVE";
         progressPercent: number;
         targetDate: string | null;
     } | null;
@@ -80,7 +75,6 @@ export interface CreateEmployeePayload {
     grossSalary?: number;
 }
 
-export interface UpdateEmployeePayload
-    extends Partial<CreateEmployeePayload> {
+export interface UpdateEmployeePayload extends Partial<CreateEmployeePayload> {
     isActive?: boolean;
 }

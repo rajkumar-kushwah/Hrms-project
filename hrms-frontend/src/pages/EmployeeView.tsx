@@ -1,14 +1,6 @@
-
 import React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import {
-    ArrowLeft,
-    Mail,
-    Phone,
-    Briefcase,
-    MapPin,
-    Calendar,
-} from "lucide-react";
+import { ArrowLeft, Mail, Phone, Briefcase, MapPin, Calendar } from "lucide-react";
 import { toast } from "sonner";
 
 import { getEmployeeById } from "@/services/employee.service";
@@ -18,12 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { formatRole, getRoleName } from "@/utilis/roleUtils";
 import UserAvatar from "./common/UserAvatar";
@@ -83,21 +70,14 @@ interface InfoItemProps {
 // Info Item Component
 // --------------------------------------------------
 
-const InfoItem = ({
-    icon,
-    label,
-    value,
-    className,
-}: InfoItemProps) => (
+const InfoItem = ({ icon, label, value, className }: InfoItemProps) => (
     <div className={className}>
         <p className="flex items-center gap-1 text-sm text-muted-foreground">
             {icon}
             {label}
         </p>
 
-        <p className="mt-0.5 font-medium">
-            {value ?? "—"}
-        </p>
+        <p className="mt-0.5 font-medium">{value ?? "—"}</p>
     </div>
 );
 
@@ -113,8 +93,7 @@ const EmployeeView = () => {
 
     const companyId = searchParams.get("companyId") ?? undefined;
 
-    const [employee, setEmployee] =
-        React.useState<EmployeeDetail | null>(null);
+    const [employee, setEmployee] = React.useState<EmployeeDetail | null>(null);
 
     const [loading, setLoading] = React.useState(true);
 
@@ -153,9 +132,9 @@ const EmployeeView = () => {
 
                 toast.error(
                     responseMessage ||
-                    (error instanceof Error
-                        ? error.message
-                        : "Failed to load employee details")
+                        (error instanceof Error
+                            ? error.message
+                            : "Failed to load employee details"),
                 );
             } finally {
                 if (isMounted) {
@@ -178,9 +157,7 @@ const EmployeeView = () => {
     if (loading) {
         return (
             <div className="flex items-center justify-center py-10">
-                <p className="text-sm text-muted-foreground">
-                    Loading employee details...
-                </p>
+                <p className="text-sm text-muted-foreground">Loading employee details...</p>
             </div>
         );
     }
@@ -192,14 +169,9 @@ const EmployeeView = () => {
     if (!employee) {
         return (
             <div className="flex flex-col items-center justify-center gap-4 py-10">
-                <p className="text-muted-foreground">
-                    Employee details not found.
-                </p>
+                <p className="text-muted-foreground">Employee details not found.</p>
 
-                <Button
-                    variant="add"
-                    onClick={() => navigate("/employee")}
-                >
+                <Button variant="add" onClick={() => navigate("/employee")}>
                     <ArrowLeft className="mr-2 h-4 w-4" />
                     Back to Employee List
                 </Button>
@@ -347,9 +319,7 @@ const EmployeeView = () => {
                         <UserAvatar user={employee} size="xl" />
 
                         <div className="flex-1">
-                            <h2 className="text-xl font-semibold">
-                                {employee.name}
-                            </h2>
+                            <h2 className="text-xl font-semibold">{employee.name}</h2>
 
                             <p className="text-sm text-muted-foreground">
                                 {employee.designation || formatRole(employee.role)}
@@ -389,20 +359,14 @@ const EmployeeView = () => {
             <Tabs defaultValue="overview">
                 <TabsList>
                     {EMPLOYEE_TABS.map((tab) => (
-                        <TabsTrigger
-                            key={tab.value}
-                            value={tab.value}
-                        >
+                        <TabsTrigger key={tab.value} value={tab.value}>
                             {tab.label}
                         </TabsTrigger>
                     ))}
                 </TabsList>
 
                 {/* Overview */}
-                <TabsContent
-                    value="overview"
-                    className={TAB_CONTENT_CLASS}
-                >
+                <TabsContent value="overview" className={TAB_CONTENT_CLASS}>
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                         {overviewDetails.map((item) => (
                             <InfoItem
@@ -416,10 +380,7 @@ const EmployeeView = () => {
                 </TabsContent>
 
                 {/* Personal */}
-                <TabsContent
-                    value="personal"
-                    className={TAB_CONTENT_CLASS}
-                >
+                <TabsContent value="personal" className={TAB_CONTENT_CLASS}>
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                         {personalDetails.map((item) => (
                             <InfoItem
@@ -434,33 +395,19 @@ const EmployeeView = () => {
                 </TabsContent>
 
                 {/* Employment */}
-                <TabsContent
-                    value="employment"
-                    className={TAB_CONTENT_CLASS}
-                >
+                <TabsContent value="employment" className={TAB_CONTENT_CLASS}>
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                         {employmentDetails.map((item) => (
-                            <InfoItem
-                                key={item.label}
-                                label={item.label}
-                                value={item.value}
-                            />
+                            <InfoItem key={item.label} label={item.label} value={item.value} />
                         ))}
                     </div>
                 </TabsContent>
 
                 {/* Bank & ID */}
-                <TabsContent
-                    value="bank"
-                    className={TAB_CONTENT_CLASS}
-                >
+                <TabsContent value="bank" className={TAB_CONTENT_CLASS}>
                     <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                         {bankDetails.map((item) => (
-                            <InfoItem
-                                key={item.label}
-                                label={item.label}
-                                value={item.value}
-                            />
+                            <InfoItem key={item.label} label={item.label} value={item.value} />
                         ))}
                     </div>
                 </TabsContent>

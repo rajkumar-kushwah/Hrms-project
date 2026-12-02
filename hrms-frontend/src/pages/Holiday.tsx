@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
@@ -90,18 +89,10 @@ const EMPTY_FORM: HolidayForm = {
 };
 
 const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error
-    ) {
+    if (typeof error === "object" && error !== null && "response" in error) {
         const response = error.response;
 
-        if (
-            typeof response === "object" &&
-            response !== null &&
-            "data" in response
-        ) {
+        if (typeof response === "object" && response !== null && "data" in response) {
             const data = response.data;
 
             if (
@@ -115,9 +106,7 @@ const getErrorMessage = (error: unknown): string => {
         }
     }
 
-    return error instanceof Error
-        ? error.message
-        : "Something went wrong. Please try again.";
+    return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 };
 
 const formatDate = (value: string): string => {
@@ -134,8 +123,7 @@ const formatDate = (value: string): string => {
     });
 };
 
-const toDateInputValue = (value: string): string =>
-    value ? value.slice(0, 10) : "";
+const toDateInputValue = (value: string): string => (value ? value.slice(0, 10) : "");
 
 const validateField = (
     field: HolidayField,
@@ -145,9 +133,7 @@ const validateField = (
     if (field === "name") {
         const result = holidayNameSchema.safeParse(value);
 
-        return result.success
-            ? undefined
-            : result.error.issues[0]?.message;
+        return result.success ? undefined : result.error.issues[0]?.message;
     }
 
     const result = holidayDateSchema.safeParse(value);
@@ -156,11 +142,7 @@ const validateField = (
         return result.error.issues[0]?.message;
     }
 
-    if (
-        values.startDate &&
-        values.endDate &&
-        values.startDate > values.endDate
-    ) {
+    if (values.startDate && values.endDate && values.startDate > values.endDate) {
         return field === "startDate"
             ? "Start date cannot be after end date"
             : "End date must be on or after start date";
@@ -192,14 +174,12 @@ export default function HolidayPage() {
     const [actionId, setActionId] = useState<string | null>(null);
 
     const [open, setOpen] = useState(false);
-    const [editHoliday, setEditHoliday] =
-        useState<HolidayType | null>(null);
+    const [editHoliday, setEditHoliday] = useState<HolidayType | null>(null);
 
     const [form, setForm] = useState<HolidayForm>(EMPTY_FORM);
     const [errors, setErrors] = useState<HolidayErrors>({});
 
-    const [deleteHolidayItem, setDeleteHolidayItem] =
-        useState<HolidayType | null>(null);
+    const [deleteHolidayItem, setDeleteHolidayItem] = useState<HolidayType | null>(null);
 
     const [deleting, setDeleting] = useState(false);
 
@@ -237,8 +217,8 @@ export default function HolidayPage() {
                             typeof company.name === "string"
                                 ? company.name
                                 : typeof company.companyName === "string"
-                                    ? company.companyName
-                                    : "Unnamed Company",
+                                  ? company.companyName
+                                  : "Unnamed Company",
                     }));
 
                 setCompanies(options);
@@ -276,46 +256,41 @@ export default function HolidayPage() {
         return {};
     }, [isSuperAdmin, selectedCompanyId]);
 
-    const loadHolidays = useCallback(async (isRefresh = false) => {
-        if (!canViewHoliday) {
-            setHolidays([]);
-            setLoading(false);
-            setRefreshing(false);
-            return;
-        }
-
-        try {
-            if (isRefresh) {
-                setRefreshing(true);
-            } else {
-                setLoading(true);
-            }
-
-            if (isSuperAdmin && !selectedCompanyId) {
+    const loadHolidays = useCallback(
+        async (isRefresh = false) => {
+            if (!canViewHoliday) {
                 setHolidays([]);
+                setLoading(false);
+                setRefreshing(false);
                 return;
             }
 
-            const response = await api.get(
-                "/holidays",
-                requestConfig(),
-            );
+            try {
+                if (isRefresh) {
+                    setRefreshing(true);
+                } else {
+                    setLoading(true);
+                }
 
-            const result = response?.data?.data;
-            setHolidays(Array.isArray(result) ? result : []);
-        } catch (error: unknown) {
-            setHolidays([]);
-            toast.error(getErrorMessage(error));
-        } finally {
-            setLoading(false);
-            setRefreshing(false);
-        }
-    }, [
-        canViewHoliday,
-        isSuperAdmin,
-        selectedCompanyId,
-        requestConfig,
-    ]);
+                if (isSuperAdmin && !selectedCompanyId) {
+                    setHolidays([]);
+                    return;
+                }
+
+                const response = await api.get("/holidays", requestConfig());
+
+                const result = response?.data?.data;
+                setHolidays(Array.isArray(result) ? result : []);
+            } catch (error: unknown) {
+                setHolidays([]);
+                toast.error(getErrorMessage(error));
+            } finally {
+                setLoading(false);
+                setRefreshing(false);
+            }
+        },
+        [canViewHoliday, isSuperAdmin, selectedCompanyId, requestConfig],
+    );
 
     useEffect(() => {
         void loadHolidays();
@@ -345,10 +320,7 @@ export default function HolidayPage() {
 
             const config = requestConfig();
 
-            await api.delete(
-                `/holidays/${deleteHolidayItem.id}`,
-                config,
-            );
+            await api.delete(`/holidays/${deleteHolidayItem.id}`, config);
 
             toast.success("Holiday deleted successfully");
 
@@ -403,10 +375,7 @@ export default function HolidayPage() {
         }
     };
 
-    const handleFieldChange = (
-        field: HolidayField,
-        value: string,
-    ) => {
+    const handleFieldChange = (field: HolidayField, value: string) => {
         const nextForm: HolidayForm = {
             ...form,
             [field]: value,
@@ -421,26 +390,16 @@ export default function HolidayPage() {
             };
 
             if (field === "startDate" || field === "endDate") {
-                nextErrors.startDate = validateField(
-                    "startDate",
-                    nextForm.startDate,
-                    nextForm,
-                );
+                nextErrors.startDate = validateField("startDate", nextForm.startDate, nextForm);
 
-                nextErrors.endDate = validateField(
-                    "endDate",
-                    nextForm.endDate,
-                    nextForm,
-                );
+                nextErrors.endDate = validateField("endDate", nextForm.endDate, nextForm);
             }
 
             return nextErrors;
         });
     };
 
-    const handleSubmit = async (
-        event: FormEvent<HTMLFormElement>,
-    ) => {
+    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
 
         if (editHoliday ? !canEditHoliday : !canCreateHoliday) {
@@ -462,9 +421,7 @@ export default function HolidayPage() {
                 const field = issue.path[0];
 
                 if (
-                    (field === "name" ||
-                        field === "startDate" ||
-                        field === "endDate") &&
+                    (field === "name" || field === "startDate" || field === "endDate") &&
                     !nextErrors[field]
                 ) {
                     nextErrors[field] = issue.message;
@@ -490,11 +447,7 @@ export default function HolidayPage() {
             if (editHoliday) {
                 const updatePayload: UpdateHolidayPayload = payload;
 
-                await api.put(
-                    `/holidays/${editHoliday.id}`,
-                    updatePayload,
-                    config,
-                );
+                await api.put(`/holidays/${editHoliday.id}`, updatePayload, config);
 
                 toast.success("Holiday updated successfully");
             } else {
@@ -525,19 +478,11 @@ export default function HolidayPage() {
             const config = requestConfig();
 
             if (holiday.isActive) {
-                await api.patch(
-                    `/holidays/${holiday.id}/deactivate`,
-                    {},
-                    config,
-                );
+                await api.patch(`/holidays/${holiday.id}/deactivate`, {}, config);
 
                 toast.success("Holiday deactivated successfully");
             } else {
-                await api.patch(
-                    `/holidays/${holiday.id}/activate`,
-                    {},
-                    config,
-                );
+                await api.patch(`/holidays/${holiday.id}/activate`, {}, config);
 
                 toast.success("Holiday activated successfully");
             }
@@ -563,27 +508,16 @@ export default function HolidayPage() {
 
                     {isSuperAdmin && (
                         <div className="w-full max-w-sm space-y-1">
-                            <Label htmlFor="holiday-company">
-                                Select Company
-                            </Label>
+                            <Label htmlFor="holiday-company">Select Company</Label>
 
-                            <Select
-                                value={selectedCompanyId}
-                                onValueChange={setSelectedCompanyId}
-                            >
+                            <Select value={selectedCompanyId} onValueChange={setSelectedCompanyId}>
                                 <SelectTrigger id="holiday-company">
                                     <SelectValue placeholder="Choose a company" />
                                 </SelectTrigger>
 
-                                <SelectContent
-                                    position="popper"
-                                    avoidCollisions={true}
-                                >
+                                <SelectContent position="popper" avoidCollisions={true}>
                                     {companies.map((company) => (
-                                        <SelectItem
-                                            key={company.id}
-                                            value={company.id}
-                                        >
+                                        <SelectItem key={company.id} value={company.id}>
                                             {company.name}
                                         </SelectItem>
                                     ))}
@@ -599,17 +533,9 @@ export default function HolidayPage() {
                         variant="add"
                         size="sm"
                         onClick={() => void loadHolidays(true)}
-                        disabled={
-                            refreshing ||
-                            loading ||
-                            (isSuperAdmin && !selectedCompanyId)
-                        }
+                        disabled={refreshing || loading || (isSuperAdmin && !selectedCompanyId)}
                     >
-                        <RefreshCw
-                            className={
-                                refreshing ? "animate-spin" : ""
-                            }
-                        />
+                        <RefreshCw className={refreshing ? "animate-spin" : ""} />
                         Refresh
                     </Button>
 
@@ -682,11 +608,7 @@ export default function HolidayPage() {
                             <TableHead>End Date</TableHead>
                             <TableHead>Status</TableHead>
 
-                            {hasActions && (
-                                <TableHead className="text-right">
-                                    Actions
-                                </TableHead>
-                            )}
+                            {hasActions && <TableHead className="text-right">Actions</TableHead>}
                         </TableRow>
                     </TableHeader>
 
@@ -722,29 +644,15 @@ export default function HolidayPage() {
                         ) : (
                             holidays.map((holiday) => (
                                 <TableRow key={holiday.id}>
-                                    <TableCell className="font-medium">
-                                        {holiday.name}
-                                    </TableCell>
+                                    <TableCell className="font-medium">{holiday.name}</TableCell>
+
+                                    <TableCell>{formatDate(holiday.startDate)}</TableCell>
+
+                                    <TableCell>{formatDate(holiday.endDate)}</TableCell>
 
                                     <TableCell>
-                                        {formatDate(holiday.startDate)}
-                                    </TableCell>
-
-                                    <TableCell>
-                                        {formatDate(holiday.endDate)}
-                                    </TableCell>
-
-                                    <TableCell>
-                                        <Badge
-                                            variant={
-                                                holiday.isActive
-                                                    ? "default"
-                                                    : "secondary"
-                                            }
-                                        >
-                                            {holiday.isActive
-                                                ? "Active"
-                                                : "Inactive"}
+                                        <Badge variant={holiday.isActive ? "default" : "secondary"}>
+                                            {holiday.isActive ? "Active" : "Inactive"}
                                         </Badge>
                                     </TableCell>
 
@@ -756,9 +664,7 @@ export default function HolidayPage() {
                                                         variant="ghost"
                                                         size="icon"
                                                         aria-label={`Actions for ${holiday.name}`}
-                                                        disabled={
-                                                            actionId === holiday.id
-                                                        }
+                                                        disabled={actionId === holiday.id}
                                                     >
                                                         <MoreHorizontal className="h-4 w-4" />
                                                     </Button>
@@ -778,9 +684,7 @@ export default function HolidayPage() {
 
                                                             <DropdownMenuItem
                                                                 onClick={() =>
-                                                                    void handleToggleStatus(
-                                                                        holiday,
-                                                                    )
+                                                                    void handleToggleStatus(holiday)
                                                                 }
                                                             >
                                                                 {holiday.isActive ? (
@@ -820,16 +724,11 @@ export default function HolidayPage() {
 
             {/* Add / Edit Holiday Dialog */}
             {(canCreateHoliday || canEditHoliday) && (
-                <Dialog
-                    open={open}
-                    onOpenChange={handleOpenChange}
-                >
+                <Dialog open={open} onOpenChange={handleOpenChange}>
                     <DialogContent className="sm:max-w-md">
                         <DialogHeader>
                             <DialogTitle>
-                                {editHoliday
-                                    ? "Edit Holiday"
-                                    : "Add Holiday"}
+                                {editHoliday ? "Edit Holiday" : "Add Holiday"}
                             </DialogTitle>
 
                             <DialogDescription>
@@ -840,34 +739,25 @@ export default function HolidayPage() {
                         <form onSubmit={handleSubmit} noValidate>
                             <div className="space-y-4 py-3">
                                 <div className="space-y-2">
-                                    <Label htmlFor="holiday-name">
-                                        Holiday Name
-                                    </Label>
+                                    <Label htmlFor="holiday-name">Holiday Name</Label>
 
                                     <Input
                                         id="holiday-name"
                                         value={form.name}
                                         onChange={(event) =>
-                                            handleFieldChange(
-                                                "name",
-                                                event.target.value,
-                                            )
+                                            handleFieldChange("name", event.target.value)
                                         }
                                         placeholder="Enter holiday name"
                                         aria-invalid={Boolean(errors.name)}
                                     />
 
                                     {errors.name && (
-                                        <p className="text-sm text-destructive">
-                                            {errors.name}
-                                        </p>
+                                        <p className="text-sm text-destructive">{errors.name}</p>
                                     )}
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label htmlFor="holiday-start-date">
-                                        Start Date
-                                    </Label>
+                                    <Label htmlFor="holiday-start-date">Start Date</Label>
 
                                     <Input
                                         id="holiday-start-date"
@@ -875,14 +765,9 @@ export default function HolidayPage() {
                                         value={form.startDate}
                                         max={form.endDate || undefined}
                                         onChange={(event) =>
-                                            handleFieldChange(
-                                                "startDate",
-                                                event.target.value,
-                                            )
+                                            handleFieldChange("startDate", event.target.value)
                                         }
-                                        aria-invalid={Boolean(
-                                            errors.startDate,
-                                        )}
+                                        aria-invalid={Boolean(errors.startDate)}
                                     />
 
                                     {errors.startDate && (
@@ -893,9 +778,7 @@ export default function HolidayPage() {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label htmlFor="holiday-end-date">
-                                        End Date
-                                    </Label>
+                                    <Label htmlFor="holiday-end-date">End Date</Label>
 
                                     <Input
                                         id="holiday-end-date"
@@ -903,20 +786,13 @@ export default function HolidayPage() {
                                         value={form.endDate}
                                         min={form.startDate || undefined}
                                         onChange={(event) =>
-                                            handleFieldChange(
-                                                "endDate",
-                                                event.target.value,
-                                            )
+                                            handleFieldChange("endDate", event.target.value)
                                         }
-                                        aria-invalid={Boolean(
-                                            errors.endDate,
-                                        )}
+                                        aria-invalid={Boolean(errors.endDate)}
                                     />
 
                                     {errors.endDate && (
-                                        <p className="text-sm text-destructive">
-                                            {errors.endDate}
-                                        </p>
+                                        <p className="text-sm text-destructive">{errors.endDate}</p>
                                     )}
                                 </div>
                             </div>
@@ -941,8 +817,8 @@ export default function HolidayPage() {
                                     {saving
                                         ? "Saving..."
                                         : editHoliday
-                                            ? "Update Holiday"
-                                            : "Create Holiday"}
+                                          ? "Update Holiday"
+                                          : "Create Holiday"}
                                 </Button>
                             </DialogFooter>
                         </form>

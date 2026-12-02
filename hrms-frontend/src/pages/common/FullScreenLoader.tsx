@@ -1,4 +1,3 @@
-
 export default function FullScreenLoader() {
     return (
         <div className="app-fullscreen-loader">

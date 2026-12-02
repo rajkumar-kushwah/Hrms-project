@@ -1,4 +1,3 @@
-
 import React from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -28,11 +27,7 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { useAuthStore } from "@/store/auth.store";
-import {
-    getUserName,
-    isSuperAdminRole,
-    canViewModule,
-} from "@/utilis/roleUtils";
+import { getUserName, isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 import { CompanySelector } from "@/pages/common/CompanySelector";
 import { socket } from "@/lib/socket";
 import UserAvatar from "../common/UserAvatar";
@@ -82,28 +77,20 @@ const AttendanceLive = () => {
         setLoading(true);
 
         try {
-            const res = await getLiveAttendance(
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            const res = await getLiveAttendance(isSuperAdmin ? selectedCompanyId : undefined);
 
             setAttendances(res.data.data);
             setLastUpdated(new Date());
         } catch (error: unknown) {
             const message =
-                error instanceof Error
-                    ? error.message
-                    : "Failed to load live attendance";
+                error instanceof Error ? error.message : "Failed to load live attendance";
 
             toast.error(message);
             setAttendances([]);
         } finally {
             setLoading(false);
         }
-    }, [
-        canViewAttendance,
-        isSuperAdmin,
-        selectedCompanyId,
-    ]);
+    }, [canViewAttendance, isSuperAdmin, selectedCompanyId]);
 
     // ----------------------------------------------
     // Initial Load + Auto Refresh
@@ -131,12 +118,7 @@ const AttendanceLive = () => {
         }, 60000);
 
         return () => window.clearInterval(interval);
-    }, [
-        canViewAttendance,
-        loadLiveAttendance,
-        isSuperAdmin,
-        selectedCompanyId,
-    ]);
+    }, [canViewAttendance, loadLiveAttendance, isSuperAdmin, selectedCompanyId]);
 
     // ----------------------------------------------
     // Real-time Attendance Updates
@@ -149,10 +131,7 @@ const AttendanceLive = () => {
 
         const subscribeToAttendance = () => {
             if (isSuperAdmin && selectedCompanyId) {
-                socket.emit(
-                    "attendance:subscribe",
-                    selectedCompanyId
-                );
+                socket.emit("attendance:subscribe", selectedCompanyId);
             }
         };
 
@@ -161,10 +140,7 @@ const AttendanceLive = () => {
             companyId: string;
             userId: string;
         }) => {
-            if (
-                isSuperAdmin &&
-                payload.companyId !== selectedCompanyId
-            ) {
+            if (isSuperAdmin && payload.companyId !== selectedCompanyId) {
                 return;
             }
 
@@ -173,10 +149,7 @@ const AttendanceLive = () => {
 
         socket.on("connect", subscribeToAttendance);
 
-        socket.on(
-            "attendance:updated",
-            handleAttendanceUpdated
-        );
+        socket.on("attendance:updated", handleAttendanceUpdated);
 
         if (socket.connected) {
             subscribeToAttendance();
@@ -185,17 +158,9 @@ const AttendanceLive = () => {
         return () => {
             socket.off("connect", subscribeToAttendance);
 
-            socket.off(
-                "attendance:updated",
-                handleAttendanceUpdated
-            );
+            socket.off("attendance:updated", handleAttendanceUpdated);
         };
-    }, [
-        canViewAttendance,
-        isSuperAdmin,
-        selectedCompanyId,
-        loadLiveAttendance,
-    ]);
+    }, [canViewAttendance, isSuperAdmin, selectedCompanyId, loadLiveAttendance]);
 
     // ----------------------------------------------
     // Helpers
@@ -244,21 +209,13 @@ const AttendanceLive = () => {
 
     const totalPunchedIn = attendances.length;
 
-    const presentCount = attendances.filter(
-        (a) => a.status === "Present"
-    ).length;
+    const presentCount = attendances.filter((a) => a.status === "Present").length;
 
-    const lateCount = attendances.filter(
-        (a) => a.status === "Late"
-    ).length;
+    const lateCount = attendances.filter((a) => a.status === "Late").length;
 
-    const stillInCount = attendances.filter(
-        (a) => a.punchInTime && !a.punchOutTime
-    ).length;
+    const stillInCount = attendances.filter((a) => a.punchInTime && !a.punchOutTime).length;
 
-    const punchedOutCount = attendances.filter(
-        (a) => a.punchOutTime
-    ).length;
+    const punchedOutCount = attendances.filter((a) => a.punchOutTime).length;
 
     const noCompanySelected = isSuperAdmin && !selectedCompanyId;
 
@@ -294,7 +251,6 @@ const AttendanceLive = () => {
 
     return (
         <div className="flex flex-col gap-4">
-
             {/* Company Selector */}
             {isSuperAdmin && (
                 <CompanySelector
@@ -314,7 +270,6 @@ const AttendanceLive = () => {
                     <h2 className="text-lg font-semibold flex items-center gap-2">
                         <Radio className="h-4 w-4 text-green-600" />
                         Live Attendance Tracking
-
                         <Badge className="bg-green-100 text-green-700 border-green-200">
                             <span className="h-1.5 w-1.5 rounded-full bg-green-600 animate-pulse mr-1.5" />
                             LIVE
@@ -324,11 +279,11 @@ const AttendanceLive = () => {
                     <p className="text-xs text-muted-foreground mt-1">
                         {lastUpdated
                             ? `Last updated: ${lastUpdated.toLocaleTimeString("en-IN", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                                second: "2-digit",
-                                hour12: true,
-                            })} · Auto refreshes every 60 seconds`
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  second: "2-digit",
+                                  hour12: true,
+                              })} · Auto refreshes every 60 seconds`
                             : "Attendance updates automatically every 60 seconds"}
                     </p>
                 </div>
@@ -339,9 +294,7 @@ const AttendanceLive = () => {
                     onClick={() => void loadLiveAttendance()}
                     disabled={loading || noCompanySelected}
                 >
-                    <RefreshCw
-                        className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`}
-                    />
+                    <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
                     Refresh
                 </Button>
             </div>
@@ -353,9 +306,7 @@ const AttendanceLive = () => {
                         <Users className="h-3.5 w-3.5" />
                         Total Punched In
                     </p>
-                    <p className="text-2xl font-semibold mt-1 tabular-nums">
-                        {totalPunchedIn}
-                    </p>
+                    <p className="text-2xl font-semibold mt-1 tabular-nums">{totalPunchedIn}</p>
                 </Card>
 
                 <Card className="p-3">
@@ -387,21 +338,16 @@ const AttendanceLive = () => {
                         <LogOut className="h-3.5 w-3.5" />
                         Punched Out
                     </p>
-                    <p className="text-2xl font-semibold mt-1 tabular-nums">
-                        {punchedOutCount}
-                    </p>
+                    <p className="text-2xl font-semibold mt-1 tabular-nums">{punchedOutCount}</p>
                 </Card>
             </div>
 
             {/* Attendance Table */}
             <Card className="overflow-hidden">
-
                 {/* Table Toolbar */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-b">
                     <div>
-                        <h3 className="text-sm font-semibold">
-                            Employee Attendance
-                        </h3>
+                        <h3 className="text-sm font-semibold">Employee Attendance</h3>
                         <p className="text-xs text-muted-foreground mt-0.5">
                             Real-time employee punch activity
                         </p>
@@ -424,27 +370,13 @@ const AttendanceLive = () => {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead className="min-w-[190px]">
-                                    Employee
-                                </TableHead>
-                                <TableHead className="min-w-[130px]">
-                                    Branch
-                                </TableHead>
-                                <TableHead className="min-w-[110px]">
-                                    Punch In
-                                </TableHead>
-                                <TableHead className="min-w-[110px]">
-                                    Punch Out
-                                </TableHead>
-                                <TableHead className="min-w-[120px]">
-                                    Working Hours
-                                </TableHead>
-                                <TableHead className="min-w-[110px]">
-                                    Status
-                                </TableHead>
-                                <TableHead className="min-w-[140px]">
-                                    Geo Fence
-                                </TableHead>
+                                <TableHead className="min-w-[190px]">Employee</TableHead>
+                                <TableHead className="min-w-[130px]">Branch</TableHead>
+                                <TableHead className="min-w-[110px]">Punch In</TableHead>
+                                <TableHead className="min-w-[110px]">Punch Out</TableHead>
+                                <TableHead className="min-w-[120px]">Working Hours</TableHead>
+                                <TableHead className="min-w-[110px]">Status</TableHead>
+                                <TableHead className="min-w-[140px]">Geo Fence</TableHead>
                             </TableRow>
                         </TableHeader>
 
@@ -462,10 +394,7 @@ const AttendanceLive = () => {
                                 </TableRow>
                             ) : loading && attendances.length === 0 ? (
                                 <TableRow>
-                                    <TableCell
-                                        colSpan={7}
-                                        className="text-center py-10"
-                                    >
+                                    <TableCell colSpan={7} className="text-center py-10">
                                         <div className="flex items-center justify-center gap-2 text-muted-foreground">
                                             <Loader2 className="h-4 w-4 animate-spin" />
                                             <span className="text-sm">
@@ -490,7 +419,6 @@ const AttendanceLive = () => {
                             ) : (
                                 filteredAttendances.map((att) => (
                                     <TableRow key={att.id}>
-
                                         {/* Employee */}
                                         <TableCell>
                                             <div className="flex items-center gap-2">
@@ -510,7 +438,6 @@ const AttendanceLive = () => {
                                                     </div>
                                                 </div>
                                             </div>
-
                                         </TableCell>
 
                                         {/* Branch */}
@@ -562,12 +489,9 @@ const AttendanceLive = () => {
                                                 }
                                             >
                                                 <MapPin className="h-3 w-3 mr-1" />
-                                                {att.isWithinGeoFence
-                                                    ? "Inside"
-                                                    : "Outside"}
+                                                {att.isWithinGeoFence ? "Inside" : "Outside"}
                                             </Badge>
                                         </TableCell>
-
                                     </TableRow>
                                 ))
                             )}
@@ -579,8 +503,8 @@ const AttendanceLive = () => {
                 {!noCompanySelected && !loading && attendances.length > 0 && (
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-t">
                         <p className="text-xs text-muted-foreground">
-                            Showing {filteredAttendances.length} of{" "}
-                            {attendances.length} attendance records
+                            Showing {filteredAttendances.length} of {attendances.length} attendance
+                            records
                         </p>
 
                         <p className="text-xs text-muted-foreground flex items-center gap-1">

@@ -1,8 +1,5 @@
 import { api } from "@/api/axios";
-import type {
-    LeaveReportResponse,
-    LeaveReportFilters,
-} from "@/types/leaveReport.types";
+import type { LeaveReportResponse, LeaveReportFilters } from "@/types/leaveReport.types";
 
 type ApiResponse<T> = {
     success: boolean;
@@ -12,17 +9,14 @@ type ApiResponse<T> = {
 
 export const getLeaveReport = async (
     filters: LeaveReportFilters,
-    companyId?: string | null
+    companyId?: string | null,
 ): Promise<LeaveReportResponse> => {
-    const response = await api.get<ApiResponse<LeaveReportResponse>>(
-        "/leave-report",
-        {
-            params: {
-                ...filters,
-                ...(companyId ? { companyId } : {}),
-            },
-        }
-    );
+    const response = await api.get<ApiResponse<LeaveReportResponse>>("/leave-report", {
+        params: {
+            ...filters,
+            ...(companyId ? { companyId } : {}),
+        },
+    });
 
     return response.data.data;
 };

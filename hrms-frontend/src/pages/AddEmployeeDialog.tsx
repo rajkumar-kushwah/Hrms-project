@@ -1,4 +1,3 @@
-
 import React from "react";
 import {
     Dialog,
@@ -20,11 +19,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 
-import type {
-    CreateEmployeePayload,
-    Employee,
-    EmployeeDetail,
-} from "@/types/employee.types";
+import type { CreateEmployeePayload, Employee, EmployeeDetail } from "@/types/employee.types";
 import type { Branch } from "@/types/branch.types";
 import type { Category } from "@/types/category.types";
 import type { Role } from "@/types/role.types";
@@ -37,10 +32,7 @@ import { startOnboarding } from "@/services/onboarding.service";
 
 import { useAuthStore } from "@/store/auth.store";
 
-import {
-    employeeSchema,
-    updateEmployeeSchema,
-} from "@/validation/employee.validation";
+import { employeeSchema, updateEmployeeSchema } from "@/validation/employee.validation";
 
 import {
     isSuperAdminRole,
@@ -67,19 +59,11 @@ const EMPLOYEE_TABS = [
 
 const GENDER_OPTIONS = ["Male", "Female", "Other"];
 
-const BLOOD_GROUP_OPTIONS = [
-    "A+", "A-", "B+", "B-",
-    "AB+", "AB-", "O+", "O-",
-];
+const BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
 const MARITAL_STATUS_OPTIONS = ["Single", "Married"];
 
-const EMPLOYMENT_TYPE_OPTIONS = [
-    "Full Time",
-    "Part Time",
-    "Contract",
-    "Intern",
-];
+const EMPLOYMENT_TYPE_OPTIONS = ["Full Time", "Part Time", "Contract", "Intern"];
 
 const WORK_SHIFT_OPTIONS = ["Morning", "Evening", "Night"];
 
@@ -187,20 +171,16 @@ const AddEmployeeDialog = ({
     const isEditMode = Boolean(editEmployee);
 
     const canAccessEmployeeDialog =
-        canViewEmployee &&
-        (isEditMode ? canEditEmployee : canCreateEmployee);
+        canViewEmployee && (isEditMode ? canEditEmployee : canCreateEmployee);
 
     // Company selection
-    const companyId = (
-        editEmployee?.company?.id || selectedCompanyId || ""
-    ).trim();
+    const companyId = (editEmployee?.company?.id || selectedCompanyId || "").trim();
 
     // --------------------------------------------------
     // States
     // --------------------------------------------------
 
-    const [form, setForm] =
-        React.useState<CreateEmployeePayload>(INITIAL_FORM);
+    const [form, setForm] = React.useState<CreateEmployeePayload>(INITIAL_FORM);
 
     const [branches, setBranches] = React.useState<Branch[]>([]);
     const [categories, setCategories] = React.useState<Category[]>([]);
@@ -214,17 +194,13 @@ const AddEmployeeDialog = ({
 
     const [isPhoneValid, setIsPhoneValid] = React.useState(false);
 
-    const [isEmergencyPhoneValid, setIsEmergencyPhoneValid] =
-        React.useState(false);
+    const [isEmergencyPhoneValid, setIsEmergencyPhoneValid] = React.useState(false);
 
-    const [onboardingConfirmOpen, setOnboardingConfirmOpen] =
-        React.useState(false);
+    const [onboardingConfirmOpen, setOnboardingConfirmOpen] = React.useState(false);
 
-    const [startOnboardingOpen, setStartOnboardingOpen] =
-        React.useState(false);
+    const [startOnboardingOpen, setStartOnboardingOpen] = React.useState(false);
 
-    const [createdEmployee, setCreatedEmployee] =
-        React.useState<Employee | null>(null);
+    const [createdEmployee, setCreatedEmployee] = React.useState<Employee | null>(null);
 
     const [targetDate, setTargetDate] = React.useState("");
     const [onboardingNotes, setOnboardingNotes] = React.useState("");
@@ -235,11 +211,8 @@ const AddEmployeeDialog = ({
 
     // System roles are only assignable by Super Admin
     const filteredRoles = React.useMemo(
-        () =>
-            isSuperAdmin
-                ? roles
-                : roles.filter((role) => !role.isSystemRole),
-        [roles, isSuperAdmin]
+        () => (isSuperAdmin ? roles : roles.filter((role) => !role.isSystemRole)),
+        [roles, isSuperAdmin],
     );
 
     // --------------------------------------------------
@@ -273,29 +246,20 @@ const AddEmployeeDialog = ({
             const currentCategoryId = editEmployee?.category?.id;
 
             setBranches(
-                branchData.filter(
-                    (branch) =>
-                        branch.isActive || branch.id === currentBranchId
-                )
+                branchData.filter((branch) => branch.isActive || branch.id === currentBranchId),
             );
 
             setCategories(
                 categoryData.filter(
-                    (category) =>
-                        category.isActive ||
-                        category.id === currentCategoryId
-                )
+                    (category) => category.isActive || category.id === currentCategoryId,
+                ),
             );
 
             setRoles(roleData);
         } catch (error: unknown) {
             console.error("Failed to load employee dropdowns:", error);
 
-            toast.error(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to load dropdown data"
-            );
+            toast.error(error instanceof Error ? error.message : "Failed to load dropdown data");
         }
     }, [
         canAccessEmployeeDialog,
@@ -343,24 +307,17 @@ const AddEmployeeDialog = ({
                 bankName: editEmployee.bankName ?? "",
                 pfNumber: editEmployee.pfNumber ?? "",
                 esiNumber: editEmployee.esiNumber ?? "",
-                emergencyContactName:
-                    editEmployee.emergencyContactName ?? "",
-                emergencyContactPhone:
-                    editEmployee.emergencyContactPhone ?? "",
+                emergencyContactName: editEmployee.emergencyContactName ?? "",
+                emergencyContactPhone: editEmployee.emergencyContactPhone ?? "",
             });
 
-            setIsPhoneValid(
-                Boolean(
-                    editEmployee.phone &&
-                    isValidPhoneNumber(editEmployee.phone)
-                )
-            );
+            setIsPhoneValid(Boolean(editEmployee.phone && isValidPhoneNumber(editEmployee.phone)));
 
             setIsEmergencyPhoneValid(
                 Boolean(
                     editEmployee.emergencyContactPhone &&
-                    isValidPhoneNumber(editEmployee.emergencyContactPhone)
-                )
+                    isValidPhoneNumber(editEmployee.emergencyContactPhone),
+                ),
             );
         } else {
             setForm(INITIAL_FORM);
@@ -369,25 +326,14 @@ const AddEmployeeDialog = ({
         }
 
         void loadDropdownData();
-    }, [
-        open,
-        canAccessEmployeeDialog,
-        editEmployee,
-        loadDropdownData,
-    ]);
+    }, [open, canAccessEmployeeDialog, editEmployee, loadDropdownData]);
 
     // --------------------------------------------------
     // Form Handlers
     // --------------------------------------------------
 
-    const validateField = (
-        name: keyof CreateEmployeePayload,
-        value: unknown
-    ) => {
-        const schema =
-            employeeSchema.shape[
-                name as keyof typeof employeeSchema.shape
-            ];
+    const validateField = (name: keyof CreateEmployeePayload, value: unknown) => {
+        const schema = employeeSchema.shape[name as keyof typeof employeeSchema.shape];
 
         if (!schema) return;
 
@@ -395,9 +341,7 @@ const AddEmployeeDialog = ({
 
         setErrors((previous) => ({
             ...previous,
-            [name]: result.success
-                ? undefined
-                : result.error.issues[0]?.message,
+            [name]: result.success ? undefined : result.error.issues[0]?.message,
         }));
     };
 
@@ -405,27 +349,17 @@ const AddEmployeeDialog = ({
         const { name, value } = event.target;
 
         const parsedValue =
-            name === "grossSalary"
-                ? value === ""
-                    ? undefined
-                    : Number(value)
-                : value;
+            name === "grossSalary" ? (value === "" ? undefined : Number(value)) : value;
 
         setForm((previous) => ({
             ...previous,
             [name]: parsedValue,
         }));
 
-        validateField(
-            name as keyof CreateEmployeePayload,
-            parsedValue
-        );
+        validateField(name as keyof CreateEmployeePayload, parsedValue);
     };
 
-    const handleSelectChange = (
-        name: keyof CreateEmployeePayload,
-        value: string | number
-    ) => {
+    const handleSelectChange = (name: keyof CreateEmployeePayload, value: string | number) => {
         setForm((previous) => ({
             ...previous,
             [name]: value,
@@ -456,20 +390,15 @@ const AddEmployeeDialog = ({
             return;
         }
 
-        const schema = isEditMode
-            ? updateEmployeeSchema
-            : employeeSchema;
+        const schema = isEditMode ? updateEmployeeSchema : employeeSchema;
 
         const result = schema.safeParse(form);
 
         if (!result.success) {
-            const newErrors: Partial<
-                Record<keyof CreateEmployeePayload, string>
-            > = {};
+            const newErrors: Partial<Record<keyof CreateEmployeePayload, string>> = {};
 
             result.error.issues.forEach((issue) => {
-                const field =
-                    issue.path[0] as keyof CreateEmployeePayload;
+                const field = issue.path[0] as keyof CreateEmployeePayload;
 
                 if (!newErrors[field]) {
                     newErrors[field] = issue.message;
@@ -519,8 +448,7 @@ const AddEmployeeDialog = ({
                     joiningDate: form.joiningDate,
                     employmentType: form.employmentType,
                     workShift: form.workShift,
-                    reportingManagerId:
-                        form.reportingManagerId || undefined,
+                    reportingManagerId: form.reportingManagerId || undefined,
                     panNumber: form.panNumber,
                     aadharNumber: form.aadharNumber,
                     bankAccountNumber: form.bankAccountNumber,
@@ -535,7 +463,7 @@ const AddEmployeeDialog = ({
                 const response = await updateEmployee(
                     editEmployee.id,
                     updateData,
-                    isSuperAdmin ? companyId : undefined
+                    isSuperAdmin ? companyId : undefined,
                 );
 
                 toast.success("Employee updated successfully!");
@@ -547,10 +475,7 @@ const AddEmployeeDialog = ({
                 setErrors({});
                 setActiveTab("basic");
             } else {
-                const response = await createEmployee(
-                    form,
-                    isSuperAdmin ? companyId : undefined
-                );
+                const response = await createEmployee(form, isSuperAdmin ? companyId : undefined);
 
                 const newEmployee = response.data.data as Employee;
 
@@ -577,9 +502,7 @@ const AddEmployeeDialog = ({
 
             toast.error(
                 responseMessage ||
-                (error instanceof Error
-                    ? error.message
-                    : "Failed to process employee")
+                    (error instanceof Error ? error.message : "Failed to process employee"),
             );
         }
     };
@@ -605,14 +528,10 @@ const AddEmployeeDialog = ({
         }
 
         try {
-            await startOnboarding(
-                createdEmployee.id,
-                isSuperAdmin ? companyId : undefined,
-                {
-                    targetDate: targetDate || undefined,
-                    notes: onboardingNotes.trim() || undefined,
-                }
-            );
+            await startOnboarding(createdEmployee.id, isSuperAdmin ? companyId : undefined, {
+                targetDate: targetDate || undefined,
+                notes: onboardingNotes.trim() || undefined,
+            });
 
             toast.success("Onboarding started successfully!");
 
@@ -629,9 +548,7 @@ const AddEmployeeDialog = ({
 
             toast.error(
                 responseMessage ||
-                (error instanceof Error
-                    ? error.message
-                    : "Failed to start onboarding")
+                    (error instanceof Error ? error.message : "Failed to start onboarding"),
             );
         }
     };
@@ -654,32 +571,22 @@ const AddEmployeeDialog = ({
             <Dialog open={open} onOpenChange={onOpenChange}>
                 <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>
-                            {isEditMode ? "Edit Employee" : "Add Employee"}
-                        </DialogTitle>
+                        <DialogTitle>{isEditMode ? "Edit Employee" : "Add Employee"}</DialogTitle>
 
-                        <DialogDescription>
-                            Fill employee details across all tabs
-                        </DialogDescription>
+                        <DialogDescription>Fill employee details across all tabs</DialogDescription>
                     </DialogHeader>
 
                     <Tabs value={activeTab} onValueChange={setActiveTab}>
                         <TabsList className="grid grid-cols-4 w-full">
                             {EMPLOYEE_TABS.map((tab) => (
-                                <TabsTrigger
-                                    key={tab.value}
-                                    value={tab.value}
-                                >
+                                <TabsTrigger key={tab.value} value={tab.value}>
                                     {tab.label}
                                 </TabsTrigger>
                             ))}
                         </TabsList>
 
                         {/* BASIC TAB */}
-                        <TabsContent
-                            value="basic"
-                            className="flex flex-col gap-3 mt-4"
-                        >
+                        <TabsContent value="basic" className="flex flex-col gap-3 mt-4">
                             <div>
                                 <Label>Name *</Label>
                                 <Input
@@ -689,9 +596,7 @@ const AddEmployeeDialog = ({
                                     onChange={handleChange}
                                 />
                                 {errors.name && (
-                                    <p className="mt-1 text-sm text-red-500">
-                                        {errors.name}
-                                    </p>
+                                    <p className="mt-1 text-sm text-red-500">{errors.name}</p>
                                 )}
                             </div>
 
@@ -706,9 +611,7 @@ const AddEmployeeDialog = ({
                                         onChange={handleChange}
                                     />
                                     {errors.email && (
-                                        <p className="mt-1 text-sm text-red-500">
-                                            {errors.email}
-                                        </p>
+                                        <p className="mt-1 text-sm text-red-500">{errors.email}</p>
                                     )}
                                 </div>
 
@@ -739,10 +642,7 @@ const AddEmployeeDialog = ({
                                 <Select
                                     value={form.roleId ? String(form.roleId) : ""}
                                     onValueChange={(value) =>
-                                        handleSelectChange(
-                                            "roleId",
-                                            Number(value)
-                                        )
+                                        handleSelectChange("roleId", Number(value))
                                     }
                                 >
                                     <SelectTrigger>
@@ -751,10 +651,7 @@ const AddEmployeeDialog = ({
 
                                     <SelectContent position="popper" align="start">
                                         {filteredRoles.map((role) => (
-                                            <SelectItem
-                                                key={role.id}
-                                                value={String(role.id)}
-                                            >
+                                            <SelectItem key={role.id} value={String(role.id)}>
                                                 {role.name}
                                             </SelectItem>
                                         ))}
@@ -762,9 +659,7 @@ const AddEmployeeDialog = ({
                                 </Select>
 
                                 {errors.roleId && (
-                                    <p className="mt-1 text-sm text-red-500">
-                                        {errors.roleId}
-                                    </p>
+                                    <p className="mt-1 text-sm text-red-500">{errors.roleId}</p>
                                 )}
                             </div>
 
@@ -783,10 +678,7 @@ const AddEmployeeDialog = ({
 
                                         <SelectContent position="popper" align="start">
                                             {branches.map((branch) => (
-                                                <SelectItem
-                                                    key={branch.id}
-                                                    value={branch.id}
-                                                >
+                                                <SelectItem key={branch.id} value={branch.id}>
                                                     {branch.name}
                                                 </SelectItem>
                                             ))}
@@ -814,10 +706,7 @@ const AddEmployeeDialog = ({
 
                                         <SelectContent position="popper" align="start">
                                             {categories.map((category) => (
-                                                <SelectItem
-                                                    key={category.id}
-                                                    value={category.id}
-                                                >
+                                                <SelectItem key={category.id} value={category.id}>
                                                     {category.name}
                                                 </SelectItem>
                                             ))}
@@ -842,10 +731,7 @@ const AddEmployeeDialog = ({
                                         handleSelectChange("phone", phone);
 
                                         setIsPhoneValid(
-                                            Boolean(
-                                                phone &&
-                                                isValidPhoneNumber(phone)
-                                            )
+                                            Boolean(phone && isValidPhoneNumber(phone)),
                                         );
                                     }}
                                     placeholder="Enter phone number"
@@ -879,10 +765,7 @@ const AddEmployeeDialog = ({
                         </TabsContent>
 
                         {/* PERSONAL TAB */}
-                        <TabsContent
-                            value="personal"
-                            className="flex flex-col gap-3 mt-4"
-                        >
+                        <TabsContent value="personal" className="flex flex-col gap-3 mt-4">
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Date of Birth</Label>
@@ -913,10 +796,7 @@ const AddEmployeeDialog = ({
 
                                         <SelectContent position="popper" align="start">
                                             {GENDER_OPTIONS.map((gender) => (
-                                                <SelectItem
-                                                    key={gender}
-                                                    value={gender}
-                                                >
+                                                <SelectItem key={gender} value={gender}>
                                                     {gender}
                                                 </SelectItem>
                                             ))}
@@ -940,10 +820,7 @@ const AddEmployeeDialog = ({
 
                                         <SelectContent position="popper" align="start">
                                             {BLOOD_GROUP_OPTIONS.map((group) => (
-                                                <SelectItem
-                                                    key={group}
-                                                    value={group}
-                                                >
+                                                <SelectItem key={group} value={group}>
                                                     {group}
                                                 </SelectItem>
                                             ))}
@@ -971,10 +848,7 @@ const AddEmployeeDialog = ({
 
                                         <SelectContent position="popper" align="start">
                                             {MARITAL_STATUS_OPTIONS.map((status) => (
-                                                <SelectItem
-                                                    key={status}
-                                                    value={status}
-                                                >
+                                                <SelectItem key={status} value={status}>
                                                     {status}
                                                 </SelectItem>
                                             ))}
@@ -1033,16 +907,10 @@ const AddEmployeeDialog = ({
                                         onChange={(value) => {
                                             const phone = value || "";
 
-                                            handleSelectChange(
-                                                "emergencyContactPhone",
-                                                phone
-                                            );
+                                            handleSelectChange("emergencyContactPhone", phone);
 
                                             setIsEmergencyPhoneValid(
-                                                Boolean(
-                                                    phone &&
-                                                    isValidPhoneNumber(phone)
-                                                )
+                                                Boolean(phone && isValidPhoneNumber(phone)),
                                             );
                                         }}
                                         placeholder="Enter emergency phone number"
@@ -1062,22 +930,18 @@ const AddEmployeeDialog = ({
                                         </p>
                                     )}
 
-                                    {isEmergencyPhoneValid &&
-                                        !errors.emergencyContactPhone && (
-                                            <p className="mt-1 flex items-center gap-2 text-sm text-green-600">
-                                                <CheckCircle2 className="h-4 w-4" />
-                                                Valid phone number
-                                            </p>
-                                        )}
+                                    {isEmergencyPhoneValid && !errors.emergencyContactPhone && (
+                                        <p className="mt-1 flex items-center gap-2 text-sm text-green-600">
+                                            <CheckCircle2 className="h-4 w-4" />
+                                            Valid phone number
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         </TabsContent>
 
                         {/* EMPLOYMENT TAB */}
-                        <TabsContent
-                            value="employment"
-                            className="flex flex-col gap-3 mt-4"
-                        >
+                        <TabsContent value="employment" className="flex flex-col gap-3 mt-4">
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Designation</Label>
@@ -1140,10 +1004,7 @@ const AddEmployeeDialog = ({
 
                                         <SelectContent position="popper" align="start">
                                             {EMPLOYMENT_TYPE_OPTIONS.map((type) => (
-                                                <SelectItem
-                                                    key={type}
-                                                    value={type}
-                                                >
+                                                <SelectItem key={type} value={type}>
                                                     {type}
                                                 </SelectItem>
                                             ))}
@@ -1165,10 +1026,7 @@ const AddEmployeeDialog = ({
 
                                         <SelectContent position="popper" align="start">
                                             {WORK_SHIFT_OPTIONS.map((shift) => (
-                                                <SelectItem
-                                                    key={shift}
-                                                    value={shift}
-                                                >
+                                                <SelectItem key={shift} value={shift}>
                                                     {shift}
                                                 </SelectItem>
                                             ))}
@@ -1179,10 +1037,7 @@ const AddEmployeeDialog = ({
                         </TabsContent>
 
                         {/* BANK & ID TAB */}
-                        <TabsContent
-                            value="bank"
-                            className="flex flex-col gap-3 mt-4"
-                        >
+                        <TabsContent value="bank" className="flex flex-col gap-3 mt-4">
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>PAN Number</Label>
@@ -1221,9 +1076,7 @@ const AddEmployeeDialog = ({
                                     onChange={handleChange}
                                 />
                                 {errors.bankName && (
-                                    <p className="mt-1 text-sm text-red-500">
-                                        {errors.bankName}
-                                    </p>
+                                    <p className="mt-1 text-sm text-red-500">{errors.bankName}</p>
                                 )}
                             </div>
 
@@ -1289,11 +1142,7 @@ const AddEmployeeDialog = ({
                         </TabsContent>
                     </Tabs>
 
-                    <Button
-                        variant="add"
-                        onClick={handleSubmit}
-                        className="mt-4"
-                    >
+                    <Button variant="add" onClick={handleSubmit} className="mt-4">
                         {isEditMode ? "Update Employee" : "Add Employee"}
                     </Button>
                 </DialogContent>
@@ -1301,19 +1150,14 @@ const AddEmployeeDialog = ({
 
             {/* Onboarding Confirmation */}
             {canCreateOnboarding && (
-                <Dialog
-                    open={onboardingConfirmOpen}
-                    onOpenChange={setOnboardingConfirmOpen}
-                >
+                <Dialog open={onboardingConfirmOpen} onOpenChange={setOnboardingConfirmOpen}>
                     <DialogContent className="max-w-md">
                         <DialogHeader>
-                            <DialogTitle>
-                                Start Employee Onboarding
-                            </DialogTitle>
+                            <DialogTitle>Start Employee Onboarding</DialogTitle>
 
                             <DialogDescription>
-                                Employee has been created successfully.
-                                Do you want to start onboarding now?
+                                Employee has been created successfully. Do you want to start
+                                onboarding now?
                             </DialogDescription>
                         </DialogHeader>
 
@@ -1344,10 +1188,7 @@ const AddEmployeeDialog = ({
 
             {/* Start Onboarding */}
             {canCreateOnboarding && (
-                <Dialog
-                    open={startOnboardingOpen}
-                    onOpenChange={setStartOnboardingOpen}
-                >
+                <Dialog open={startOnboardingOpen} onOpenChange={setStartOnboardingOpen}>
                     <DialogContent className="max-w-md">
                         <DialogHeader>
                             <DialogTitle>Start Onboarding</DialogTitle>
@@ -1360,10 +1201,7 @@ const AddEmployeeDialog = ({
                         <div className="space-y-4">
                             <div className="space-y-2">
                                 <Label>Employee</Label>
-                                <Input
-                                    value={createdEmployee?.name ?? ""}
-                                    disabled
-                                />
+                                <Input value={createdEmployee?.name ?? ""} disabled />
                             </div>
 
                             <div className="space-y-2">
@@ -1371,9 +1209,7 @@ const AddEmployeeDialog = ({
                                 <Input
                                     type="date"
                                     value={targetDate}
-                                    onChange={(event) =>
-                                        setTargetDate(event.target.value)
-                                    }
+                                    onChange={(event) => setTargetDate(event.target.value)}
                                 />
                             </div>
 
@@ -1383,9 +1219,7 @@ const AddEmployeeDialog = ({
                                     className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                                     placeholder="Enter onboarding notes..."
                                     value={onboardingNotes}
-                                    onChange={(event) =>
-                                        setOnboardingNotes(event.target.value)
-                                    }
+                                    onChange={(event) => setOnboardingNotes(event.target.value)}
                                 />
                             </div>
                         </div>
@@ -1403,10 +1237,7 @@ const AddEmployeeDialog = ({
                                 Cancel
                             </Button>
 
-                            <Button
-                                variant="add"
-                                onClick={handleStartOnboarding}
-                            >
+                            <Button variant="add" onClick={handleStartOnboarding}>
                                 Start Onboarding
                             </Button>
                         </div>

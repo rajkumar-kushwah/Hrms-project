@@ -51,9 +51,40 @@ const getHolidayDateKeys = (
     return keys;
 };
 
+const getEmployeeSalaryHistory = async (
+    userId: string,
+    companyId: string
+) => {
+    return prisma.employeeCareerHistory.findMany({
+        where: {
+            employeeId: userId,
+            companyId,
+            upgrade: {
+                is: {
+                    status: "APPLIED",
+                    changedFields: {
+                        has: "grossSalary",
+                    },
+                },
+            },
+        },
+        select: {
+            effectiveDate: true,
+            previousData: true,
+            newData: true,
+            createdAt: true,
+        },
+        orderBy: [
+            { effectiveDate: "asc" },
+            { createdAt: "asc" },
+        ],
+    });
+};
+
 // ─────────────────────────────────────────────────────────────
 // Calculate Employee Payroll
 // ─────────────────────────────────────────────────────────────
+
 
 const calculateEmployeePayroll = async (
     userId: string,
@@ -88,7 +119,6 @@ const calculateEmployeePayroll = async (
         throw new Error("Employee not found");
     }
 
-    // Only Employee role can have payroll
     if (!isEmployeeRole(user.role)) {
         throw new Error("Payroll is only available for employees");
     }
@@ -159,9 +189,6 @@ const calculateEmployeePayroll = async (
         fullMonthLoop.setDate(fullMonthLoop.getDate() + 1);
     }
 
-    // Salary days = Total calendar days - Full month week-offs
-    // Holidays remain paid and are included in salary days.
-
     const monthSalaryDays = Math.max(
         totalDaysInMonth - monthWeekOffCount,
         0
@@ -182,8 +209,6 @@ const calculateEmployeePayroll = async (
             if (weekOffDays.includes(currentDate.getDay())) {
                 weekOffCount++;
             } else {
-                // Week-offs excluded.
-                // Holidays included because they are paid.
                 elapsedPayableDays++;
             }
 
@@ -294,9 +319,8 @@ const calculateEmployeePayroll = async (
         const dateKey = getDateKey(loopDate);
 
         if (weekOffDays.includes(dayOfWeek)) {
-            // Week-off: excluded from working days
+            // Week-off excluded
         } else if (holidayDates.has(dateKey)) {
-            // Company holiday: paid, not an actual working day
             holidayDays++;
         } else {
             totalWorkingDays++;
@@ -339,9 +363,11 @@ const calculateEmployeePayroll = async (
     let presentDays = 0;
     let halfDays = 0;
 
-    for (const attendance of attendanceRecords) {
+    const presentDateKeys = new Set<string>();
+    const halfDayDateKeys = new Set<string>();
+
+    for (const [key, attendance] of attendanceMap) {
         const attendanceDate = new Date(attendance.date);
-        const key = getDateKey(attendanceDate);
 
         if (
             attendanceDate < startDate ||
@@ -363,8 +389,10 @@ const calculateEmployeePayroll = async (
             attendance.status === "Late"
         ) {
             presentDays++;
+            presentDateKeys.add(key);
         } else if (attendance.status === "Half-day") {
             halfDays++;
+            halfDayDateKeys.add(key);
         }
     }
 
@@ -392,12 +420,20 @@ const calculateEmployeePayroll = async (
         },
     });
 
-    // 13. Paid / Unpaid Leave
+    // 13. Employee Salary History
+
+    const salaryHistory = await getEmployeeSalaryHistory(
+        userId,
+        companyId
+    );
+
+    // 14. Paid / Unpaid Leave
 
     let paidLeaveDays = 0;
     let unpaidLeaveDays = 0;
 
     const countedLeaveDates = new Set<string>();
+    const unpaidLeaveDateKeys = new Set<string>();
 
     for (const leave of approvedLeaves) {
         const leaveStart = new Date(
@@ -429,17 +465,14 @@ const calculateEmployeePayroll = async (
                 continue;
             }
 
-            // Week-offs are not leave days
             if (weekOffDays.includes(dayOfWeek)) {
                 continue;
             }
 
-            // Holidays are paid separately
             if (holidayDates.has(dateKey)) {
                 continue;
             }
 
-            // Attendance already counted
             if (attendanceMap.has(dateKey)) {
                 continue;
             }
@@ -450,11 +483,12 @@ const calculateEmployeePayroll = async (
                 paidLeaveDays++;
             } else {
                 unpaidLeaveDays++;
+                unpaidLeaveDateKeys.add(dateKey);
             }
         }
     }
 
-    // 14. Prevent Duplicate Leave Days
+    // 15. Prevent Duplicate Leave Days
 
     const availableLeaveDays = Math.max(
         totalWorkingDays - presentDays - halfDays,
@@ -479,7 +513,7 @@ const calculateEmployeePayroll = async (
         remainingDays
     );
 
-    // 15. Absent Days
+    // 16. Absent Days
 
     const accountedDays =
         presentDays +
@@ -492,61 +526,181 @@ const calculateEmployeePayroll = async (
         0
     );
 
-    // 16. Salary Calculation
+    // 17. Reconstruct Salary Before Month Start
 
-    const grossSalary = user.grossSalary;
+    let salaryAtMonthStart = Number(user.grossSalary);
 
-    // Dynamic divisor:
-    // November 2026 with Sunday week-off:
-    // 30 total days - 5 Sundays = 25 salary days.
+    const monthStartKey = getDateKey(startDate);
 
+    const reverseHistory = [...salaryHistory]
+        .filter(
+            (history) =>
+                getDateKey(history.effectiveDate) >= monthStartKey
+        )
+        .sort((a, b) => {
+            const dateDifference =
+                b.effectiveDate.getTime() -
+                a.effectiveDate.getTime();
+
+            return dateDifference !== 0
+                ? dateDifference
+                : b.createdAt.getTime() -
+                    a.createdAt.getTime();
+        });
+
+    for (const history of reverseHistory) {
+        const previousData = history.previousData as {
+            grossSalary?: number | null;
+        };
+
+        if (typeof previousData?.grossSalary === "number") {
+            salaryAtMonthStart = previousData.grossSalary;
+        }
+    }
+
+    // 18. Sort Salary Changes Chronologically
+
+    const chronologicalHistory = [...salaryHistory]
+        .filter(
+            (history) =>
+                getDateKey(history.effectiveDate) >= monthStartKey
+        )
+        .sort((a, b) => {
+            const dateDifference =
+                a.effectiveDate.getTime() -
+                b.effectiveDate.getTime();
+
+            return dateDifference !== 0
+                ? dateDifference
+                : a.createdAt.getTime() -
+                    b.createdAt.getTime();
+        });
+
+    // 19. Calculate Date-wise Salary
+
+    let currentSalary = salaryAtMonthStart;
+    let historyIndex = 0;
+
+    const dailySalaryMap = new Map<string, number>();
+
+    let earnedSalary = 0;
+
+    const salaryLoopDate = new Date(startDate);
+
+    while (salaryLoopDate <= endDate) {
+        const dateKey = getDateKey(salaryLoopDate);
+
+        while (historyIndex < chronologicalHistory.length) {
+            const history = chronologicalHistory[historyIndex];
+
+            if (!history) {
+                break;
+            }
+
+            if (getDateKey(history.effectiveDate) > dateKey) {
+                break;
+            }
+
+            const newData = history.newData as {
+                grossSalary?: number | null;
+            };
+
+            if (typeof newData?.grossSalary === "number") {
+                currentSalary = newData.grossSalary;
+            }
+
+            historyIndex++;
+        }
+
+        if (!weekOffDays.includes(salaryLoopDate.getDay())) {
+            const dailyRate =
+                monthSalaryDays > 0
+                    ? currentSalary / monthSalaryDays
+                    : 0;
+
+            dailySalaryMap.set(dateKey, dailyRate);
+
+            if (salaryLoopDate <= calculationEndDate) {
+                earnedSalary += dailyRate;
+            }
+        }
+
+        salaryLoopDate.setDate(salaryLoopDate.getDate() + 1);
+    }
+
+    // Gross Salary = Latest applied employee monthly salary.
+    const grossSalary = Number(user.grossSalary);
+
+    // Per Day Salary = Latest monthly salary / monthly salary days.
     const perDaySalary =
         monthSalaryDays > 0
             ? grossSalary / monthSalaryDays
             : 0;
 
-    // 17. Earned Salary
-
-    // All elapsed non-week-off days are included.
-    // This includes paid company holidays.
-
-    const earnedSalary =
-        elapsedPayableDays * perDaySalary;
-
-    // 18. Half-Day Deduction
+    // 20. Total Unpaid Days
 
     const halfDayDeduction = halfDays * 0.5;
-
-    // 19. Total Unpaid Days
-
-    // No week-off deduction.
-    // Week-offs are already excluded from salary days.
 
     const totalUnpaidDays =
         unpaidLeaveDays +
         absentDays +
         halfDayDeduction;
 
-    // 20. Deduction Amount
+    // 21. Date-wise Deduction
 
-    const deductionAmount =
-        totalUnpaidDays * perDaySalary;
+    let deductionAmount = 0;
 
-    // 21. Net Salary
+    if (calculationEndDate >= startDate) {
+        const deductionLoopDate = new Date(startDate);
+
+        while (deductionLoopDate <= calculationEndDate) {
+            const dateKey = getDateKey(deductionLoopDate);
+
+            if (
+                weekOffDays.includes(deductionLoopDate.getDay()) ||
+                holidayDates.has(dateKey)
+            ) {
+                deductionLoopDate.setDate(
+                    deductionLoopDate.getDate() + 1
+                );
+                continue;
+            }
+
+            const dailyRate = dailySalaryMap.get(dateKey) ?? 0;
+
+            if (halfDayDateKeys.has(dateKey)) {
+                deductionAmount += dailyRate * 0.5;
+            } else if (
+                unpaidLeaveDateKeys.has(dateKey) ||
+                (
+                    !presentDateKeys.has(dateKey) &&
+                    !countedLeaveDates.has(dateKey)
+                )
+            ) {
+                deductionAmount += dailyRate;
+            }
+
+            deductionLoopDate.setDate(
+                deductionLoopDate.getDate() + 1
+            );
+        }
+    }
+
+    // 22. Net Salary
 
     const netSalary = Math.max(
         earnedSalary - deductionAmount,
         0
     );
 
-    // 22. Payable Days
+    // 23. Payable Days
 
     const payableDays = Math.max(
         elapsedPayableDays - totalUnpaidDays,
         0
     );
 
-    // 23. Save Payroll
+    // 24. Save Payroll
 
     await prisma.payroll.upsert({
         where: {
@@ -567,12 +721,18 @@ const calculateEmployeePayroll = async (
             unpaidDeduction: Number(
                 deductionAmount.toFixed(2)
             ),
-            netSalary: Number(netSalary.toFixed(2)),
+            netSalary: Number(
+                netSalary.toFixed(2)
+            ),
             totalDaysInMonth,
             elapsedCalendarDays,
             payableDays,
-            earnedSalary: Number(earnedSalary.toFixed(2)),
-            perDaySalary: Number(perDaySalary.toFixed(2)),
+            earnedSalary: Number(
+                earnedSalary.toFixed(2)
+            ),
+            perDaySalary: Number(
+                perDaySalary.toFixed(2)
+            ),
         },
         create: {
             userId,
@@ -588,17 +748,23 @@ const calculateEmployeePayroll = async (
             unpaidDeduction: Number(
                 deductionAmount.toFixed(2)
             ),
-            netSalary: Number(netSalary.toFixed(2)),
+            netSalary: Number(
+                netSalary.toFixed(2)
+            ),
             totalDaysInMonth,
             elapsedCalendarDays,
             payableDays,
-            earnedSalary: Number(earnedSalary.toFixed(2)),
-            perDaySalary: Number(perDaySalary.toFixed(2)),
+            earnedSalary: Number(
+                earnedSalary.toFixed(2)
+            ),
+            perDaySalary: Number(
+                perDaySalary.toFixed(2)
+            ),
             status: "DRAFT",
         },
     });
 
-    // 24. Response
+    // 25. Response
 
     return {
         userId,
@@ -610,6 +776,7 @@ const calculateEmployeePayroll = async (
             employeeCode: user.employeeCode,
             designation: user.designation,
         },
+
         month,
         year,
 
@@ -628,7 +795,6 @@ const calculateEmployeePayroll = async (
 
         holidayDays,
         totalWorkingDays,
-
         elapsedPayableDays,
 
         presentDays,
@@ -639,7 +805,7 @@ const calculateEmployeePayroll = async (
 
         payableDays,
 
-        grossSalary,
+        grossSalary: Number(grossSalary.toFixed(2)),
         earnedSalary: Number(earnedSalary.toFixed(2)),
         perDaySalary: Number(perDaySalary.toFixed(2)),
 

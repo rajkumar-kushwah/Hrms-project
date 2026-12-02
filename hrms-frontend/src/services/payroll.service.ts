@@ -1,4 +1,3 @@
-
 // payroll.service.ts
 import { api } from "../api/axios";
 
@@ -6,11 +5,7 @@ import { api } from "../api/axios";
 //     params: companyId ? { companyId } : undefined,
 // });
 
-export const getPayrollSummary = (
-    month: number,
-    year: number,
-    companyId?: string
-) =>
+export const getPayrollSummary = (month: number, year: number, companyId?: string) =>
     api.get("/payroll/summary", {
         params: {
             month,
@@ -23,7 +18,7 @@ export const getEmployeePayrollDetail = (
     userId: string,
     month: number,
     year: number,
-    companyId?: string
+    companyId?: string,
 ) =>
     api.get(`/payroll/employee/${userId}`, {
         params: {
@@ -33,24 +28,17 @@ export const getEmployeePayrollDetail = (
         },
     });
 
-export const updateEmployeeSalary = (
-    userId: string,
-    grossSalary: number,
-    companyId?: string
-) =>
-    api.patch(
-        `/payroll/employee/${userId}/salary`,
-        {
-            grossSalary,
-            ...(companyId ? { companyId } : {}),
-        }
-    );
+export const updateEmployeeSalary = (userId: string, grossSalary: number, companyId?: string) =>
+    api.patch(`/payroll/employee/${userId}/salary`, {
+        grossSalary,
+        ...(companyId ? { companyId } : {}),
+    });
 
 export const downloadBulkSalarySlips = (
     userIds: string[],
     month: number,
     year: number,
-    companyId?: string
+    companyId?: string,
 ) =>
     api.post(
         "/payroll/salary-slips/bulk",
@@ -60,18 +48,16 @@ export const downloadBulkSalarySlips = (
             year,
         },
         {
-            headers: companyId
-                ? { "x-company-id": companyId }
-                : {},
+            headers: companyId ? { "x-company-id": companyId } : {},
             responseType: "blob",
-        }
+        },
     );
 
 export const confirmPayroll = (
     userIds: string[],
     month: number,
     year: number,
-    companyId?: string
+    companyId?: string,
 ) =>
     api.post("/payroll/confirm", {
         userIds,
@@ -85,7 +71,7 @@ export const markPayrollAsPaid = (
     month: number,
     year: number,
     paymentRef?: string,
-    companyId?: string
+    companyId?: string,
 ) =>
     api.post("/payroll/mark-paid", {
         userIds,
@@ -99,22 +85,19 @@ export const revertPayrollToDraft = (
     userId: string,
     month: number,
     year: number,
-    companyId?: string
+    companyId?: string,
 ) =>
-    api.post(
-        `/payroll/employee/${userId}/revert-to-draft`,
-        {
-            month,
-            year,
-            ...(companyId ? { companyId } : {}),
-        }
-    );
+    api.post(`/payroll/employee/${userId}/revert-to-draft`, {
+        month,
+        year,
+        ...(companyId ? { companyId } : {}),
+    });
 
 export const downloadSalarySlip = (
     userId: string,
     month: number,
     year: number,
-    companyId?: string
+    companyId?: string,
 ) =>
     api.get(`/payroll/employee/${userId}/salary-slip`, {
         params: {

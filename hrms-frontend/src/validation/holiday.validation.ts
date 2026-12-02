@@ -38,7 +38,7 @@ export const createHolidaySchema = holidayFieldsSchema.refine(
     {
         message: "End date must be on or after start date",
         path: ["endDate"],
-    }
+    },
 );
 
 export const updateHolidaySchema = z
@@ -55,7 +55,7 @@ export const updateHolidaySchema = z
         {
             message: "End date must be on or after start date",
             path: ["endDate"],
-        }
+        },
     );
 
 export type CreateHolidayData = z.infer<typeof createHolidaySchema>;

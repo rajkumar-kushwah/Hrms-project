@@ -10,9 +10,7 @@ export const updateProfileSchema = z.object({
 
 export const changePasswordSchema = z
     .object({
-        oldPassword: z
-            .string()
-            .min(1, "Current password is required"),
+        oldPassword: z.string().min(1, "Current password is required"),
 
         newPassword: z
             .string()
@@ -23,15 +21,12 @@ export const changePasswordSchema = z
             .regex(/[0-9]/, "Password must contain a number")
             .regex(
                 /[!@#$%^&*(),.?":{}|<>_\-+=/\\[\];'`~]/,
-                "Password must contain a special character"
+                "Password must contain a special character",
             ),
 
         confirmPassword: z.string().min(1, "Confirm password is required"),
     })
-    .refine(
-        (data) => data.newPassword === data.confirmPassword,
-        {
-            message: "Passwords do not match",
-            path: ["confirmPassword"],
-        }
-    );
+    .refine((data) => data.newPassword === data.confirmPassword, {
+        message: "Passwords do not match",
+        path: ["confirmPassword"],
+    });

@@ -1,4 +1,3 @@
-
 import React from "react";
 import {
     Table,
@@ -10,12 +9,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -42,10 +36,7 @@ import {
     isSuperAdminRole,
 } from "@/utilis/roleUtils";
 import { CompanySelector } from "@/pages/common/CompanySelector";
-import {
-    createLeaveTypeSchema,
-    updateLeaveTypeSchema,
-} from "@/validation/leavepolicy.validation";
+import { createLeaveTypeSchema, updateLeaveTypeSchema } from "@/validation/leavepolicy.validation";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -80,8 +71,7 @@ const LeavePolicy = () => {
     const hasActions = canEditLeavePolicy || canDeleteLeavePolicy;
 
     const [leaveTypes, setLeaveTypes] = React.useState<LeaveType[]>([]);
-    const [selectedCompanyId, setSelectedCompanyId] =
-        React.useState<string | null>(null);
+    const [selectedCompanyId, setSelectedCompanyId] = React.useState<string | null>(null);
 
     const [loading, setLoading] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
@@ -92,11 +82,9 @@ const LeavePolicy = () => {
     const [form, setForm] = React.useState(initialForm);
     const [errors, setErrors] = React.useState<Record<string, string>>({});
 
-    const [deactivateDialogOpen, setDeactivateDialogOpen] =
-        React.useState(false);
+    const [deactivateDialogOpen, setDeactivateDialogOpen] = React.useState(false);
 
-    const [selectedLeaveType, setSelectedLeaveType] =
-        React.useState<LeaveType | null>(null);
+    const [selectedLeaveType, setSelectedLeaveType] = React.useState<LeaveType | null>(null);
 
     const [deactivating, setDeactivating] = React.useState(false);
 
@@ -117,27 +105,18 @@ const LeavePolicy = () => {
         setLeaveTypes([]);
 
         try {
-            const res = await getLeaveTypes(
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            const res = await getLeaveTypes(isSuperAdmin ? selectedCompanyId : undefined);
 
             setLeaveTypes(res.data.data ?? []);
         } catch (err: unknown) {
-            const message =
-                err instanceof Error
-                    ? err.message
-                    : "Failed to load leave types";
+            const message = err instanceof Error ? err.message : "Failed to load leave types";
 
             toast.error(message);
             setLeaveTypes([]);
         } finally {
             setLoading(false);
         }
-    }, [
-        canViewLeavePolicy,
-        isSuperAdmin,
-        selectedCompanyId,
-    ]);
+    }, [canViewLeavePolicy, isSuperAdmin, selectedCompanyId]);
 
     React.useEffect(() => {
         void loadLeaveTypes();
@@ -156,16 +135,11 @@ const LeavePolicy = () => {
         handleClose();
     };
 
-    const handleChange = (
-        field: keyof typeof form,
-        value: string | number | boolean
-    ) => {
+    const handleChange = (field: keyof typeof form, value: string | number | boolean) => {
         const updatedForm = { ...form, [field]: value };
         setForm(updatedForm);
 
-        const schema = editType
-            ? updateLeaveTypeSchema
-            : createLeaveTypeSchema;
+        const schema = editType ? updateLeaveTypeSchema : createLeaveTypeSchema;
 
         const result = schema.safeParse(updatedForm);
 
@@ -174,9 +148,7 @@ const LeavePolicy = () => {
             return;
         }
 
-        const fieldError = result.error.issues.find(
-            (issue) => issue.path[0] === field
-        );
+        const fieldError = result.error.issues.find((issue) => issue.path[0] === field);
 
         setErrors((previous) => ({
             ...previous,
@@ -200,9 +172,7 @@ const LeavePolicy = () => {
             return;
         }
 
-        const schema = editType
-            ? updateLeaveTypeSchema
-            : createLeaveTypeSchema;
+        const schema = editType ? updateLeaveTypeSchema : createLeaveTypeSchema;
 
         const result = schema.safeParse(form);
 
@@ -229,15 +199,12 @@ const LeavePolicy = () => {
                 await updateLeaveType(
                     editType.id,
                     form,
-                    isSuperAdmin ? selectedCompanyId : undefined
+                    isSuperAdmin ? selectedCompanyId : undefined,
                 );
 
                 toast.success("Leave type updated successfully");
             } else {
-                await createLeaveType(
-                    form,
-                    isSuperAdmin ? selectedCompanyId : undefined
-                );
+                await createLeaveType(form, isSuperAdmin ? selectedCompanyId : undefined);
 
                 toast.success("Leave type created successfully");
             }
@@ -245,11 +212,7 @@ const LeavePolicy = () => {
             handleClose();
             await loadLeaveTypes();
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to save leave type"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to save leave type");
         } finally {
             setSaving(false);
         }
@@ -268,7 +231,7 @@ const LeavePolicy = () => {
         try {
             await deleteLeaveType(
                 selectedLeaveType.id,
-                isSuperAdmin ? selectedCompanyId : undefined
+                isSuperAdmin ? selectedCompanyId : undefined,
             );
 
             toast.success("Leave type deactivated successfully");
@@ -277,11 +240,7 @@ const LeavePolicy = () => {
 
             await loadLeaveTypes();
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to deactivate leave type"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to deactivate leave type");
         } finally {
             setDeactivating(false);
         }
@@ -297,17 +256,13 @@ const LeavePolicy = () => {
             await updateLeaveType(
                 id,
                 { isActive: true },
-                isSuperAdmin ? selectedCompanyId : undefined
+                isSuperAdmin ? selectedCompanyId : undefined,
             );
 
             toast.success("Leave type activated successfully");
             await loadLeaveTypes();
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to activate leave type"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to activate leave type");
         }
     };
 
@@ -375,9 +330,7 @@ const LeavePolicy = () => {
             >
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>
-                            {editType ? "Edit Leave Type" : "Add Leave Type"}
-                        </DialogTitle>
+                        <DialogTitle>{editType ? "Edit Leave Type" : "Add Leave Type"}</DialogTitle>
                     </DialogHeader>
 
                     <div className="flex flex-col gap-3">
@@ -392,14 +345,10 @@ const LeavePolicy = () => {
                             <Input
                                 placeholder="e.g. Sick Leave"
                                 value={form.name}
-                                onChange={(e) =>
-                                    handleChange("name", e.target.value)
-                                }
+                                onChange={(e) => handleChange("name", e.target.value)}
                             />
                             {errors.name && (
-                                <p className="mt-1 text-sm text-red-500">
-                                    {errors.name}
-                                </p>
+                                <p className="mt-1 text-sm text-red-500">{errors.name}</p>
                             )}
                         </div>
 
@@ -407,14 +356,10 @@ const LeavePolicy = () => {
                             <Label>Description</Label>
                             <Input
                                 value={form.description}
-                                onChange={(e) =>
-                                    handleChange("description", e.target.value)
-                                }
+                                onChange={(e) => handleChange("description", e.target.value)}
                             />
                             {errors.description && (
-                                <p className="mt-1 text-sm text-red-500">
-                                    {errors.description}
-                                </p>
+                                <p className="mt-1 text-sm text-red-500">{errors.description}</p>
                             )}
                         </div>
 
@@ -425,16 +370,11 @@ const LeavePolicy = () => {
                                 min={0}
                                 value={form.daysPerYear}
                                 onChange={(e) =>
-                                    handleChange(
-                                        "daysPerYear",
-                                        Number(e.target.value)
-                                    )
+                                    handleChange("daysPerYear", Number(e.target.value))
                                 }
                             />
                             {errors.daysPerYear && (
-                                <p className="mt-1 text-sm text-red-500">
-                                    {errors.daysPerYear}
-                                </p>
+                                <p className="mt-1 text-sm text-red-500">{errors.daysPerYear}</p>
                             )}
                         </div>
 
@@ -443,9 +383,7 @@ const LeavePolicy = () => {
                                 id="isPaid"
                                 type="checkbox"
                                 checked={form.isPaid}
-                                onChange={(e) =>
-                                    handleChange("isPaid", e.target.checked)
-                                }
+                                onChange={(e) => handleChange("isPaid", e.target.checked)}
                                 className="h-4 w-4 cursor-pointer"
                             />
                             <Label htmlFor="isPaid">Paid Leave</Label>
@@ -457,9 +395,7 @@ const LeavePolicy = () => {
                             disabled={saving}
                             onClick={handleSubmit}
                         >
-                            {saving && (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            )}
+                            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                             {editType ? "Update" : "Create"}
                         </Button>
                     </div>
@@ -480,9 +416,7 @@ const LeavePolicy = () => {
             >
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            Deactivate Leave Type?
-                        </AlertDialogTitle>
+                        <AlertDialogTitle>Deactivate Leave Type?</AlertDialogTitle>
 
                         <AlertDialogDescription>
                             Are you sure you want to deactivate{" "}
@@ -494,9 +428,7 @@ const LeavePolicy = () => {
                     </AlertDialogHeader>
 
                     <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deactivating}>
-                            Cancel
-                        </AlertDialogCancel>
+                        <AlertDialogCancel disabled={deactivating}>Cancel</AlertDialogCancel>
 
                         <AlertDialogAction
                             disabled={deactivating}
@@ -506,9 +438,7 @@ const LeavePolicy = () => {
                             }}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
-                            {deactivating && (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            )}
+                            {deactivating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                             Deactivate
                         </AlertDialogAction>
                     </AlertDialogFooter>
@@ -565,13 +495,9 @@ const LeavePolicy = () => {
 
                                         <TableCell>{leaveType.name}</TableCell>
 
-                                        <TableCell>
-                                            {leaveType.description ?? "—"}
-                                        </TableCell>
+                                        <TableCell>{leaveType.description ?? "—"}</TableCell>
 
-                                        <TableCell>
-                                            {leaveType.daysPerYear}
-                                        </TableCell>
+                                        <TableCell>{leaveType.daysPerYear}</TableCell>
 
                                         <TableCell>
                                             <Badge
@@ -581,9 +507,7 @@ const LeavePolicy = () => {
                                                         : "bg-red-100 text-red-700"
                                                 }
                                             >
-                                                {leaveType.isActive
-                                                    ? "Active"
-                                                    : "Inactive"}
+                                                {leaveType.isActive ? "Active" : "Inactive"}
                                             </Badge>
                                         </TableCell>
 
@@ -591,10 +515,7 @@ const LeavePolicy = () => {
                                             <TableCell className="sticky right-0 bg-card">
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                        >
+                                                        <Button variant="ghost" size="icon">
                                                             <MoreVertical className="h-4 w-4" />
                                                         </Button>
                                                     </DropdownMenuTrigger>
@@ -610,30 +531,34 @@ const LeavePolicy = () => {
                                                             </DropdownMenuItem>
                                                         )}
 
-                                                        {leaveType.isActive ? (
-                                                            canDeleteLeavePolicy && (
-                                                                <DropdownMenuItem
-                                                                    variant="destructive"
-                                                                    onClick={() => {
-                                                                        setSelectedLeaveType(leaveType);
-                                                                        setDeactivateDialogOpen(true);
-                                                                    }}
-                                                                >
-                                                                    Deactivate
-                                                                </DropdownMenuItem>
-                                                            )
-                                                        ) : (
-                                                            canEditLeavePolicy && (
-                                                                <DropdownMenuItem
-                                                                    className="text-[var(--theme-primary)]"
-                                                                    onClick={() =>
-                                                                        handleActivate(leaveType.id)
-                                                                    }
-                                                                >
-                                                                    Activate
-                                                                </DropdownMenuItem>
-                                                            )
-                                                        )}
+                                                        {leaveType.isActive
+                                                            ? canDeleteLeavePolicy && (
+                                                                  <DropdownMenuItem
+                                                                      variant="destructive"
+                                                                      onClick={() => {
+                                                                          setSelectedLeaveType(
+                                                                              leaveType,
+                                                                          );
+                                                                          setDeactivateDialogOpen(
+                                                                              true,
+                                                                          );
+                                                                      }}
+                                                                  >
+                                                                      Deactivate
+                                                                  </DropdownMenuItem>
+                                                              )
+                                                            : canEditLeavePolicy && (
+                                                                  <DropdownMenuItem
+                                                                      className="text-[var(--theme-primary)]"
+                                                                      onClick={() =>
+                                                                          handleActivate(
+                                                                              leaveType.id,
+                                                                          )
+                                                                      }
+                                                                  >
+                                                                      Activate
+                                                                  </DropdownMenuItem>
+                                                              )}
                                                     </DropdownMenuContent>
                                                 </DropdownMenu>
                                             </TableCell>

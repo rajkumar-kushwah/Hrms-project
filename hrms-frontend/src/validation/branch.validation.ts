@@ -1,15 +1,11 @@
-
 import { z } from "zod";
 import { isValidPhoneNumber } from "react-phone-number-input";
 
 // Optional string: blank and whitespace-only values are allowed
 const optionalText = (schema: z.ZodString) =>
     z.preprocess(
-        (value) =>
-            typeof value === "string" && value.trim() === ""
-                ? undefined
-                : value,
-        schema.optional()
+        (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+        schema.optional(),
     );
 
 const nameRegex = /^[A-Za-z]+(?: [A-Za-z]+)*$/;
@@ -23,9 +19,7 @@ export const branchSchema = z
             .min(3, "Branch name must be at least 3 characters")
             .max(64, "Branch name must not exceed 64 characters")
             .superRefine((value, ctx) => {
-                const invalidChars = [
-                    ...new Set(value.match(/[^A-Za-z ]/g) || []),
-                ];
+                const invalidChars = [...new Set(value.match(/[^A-Za-z ]/g) || [])];
 
                 if (invalidChars.length > 0) {
                     const names = invalidChars.map((char) => {
@@ -59,7 +53,7 @@ export const branchSchema = z
             z
                 .string()
                 .email("Enter a valid email address")
-                .max(64, "Email must not exceed 64 characters")
+                .max(64, "Email must not exceed 64 characters"),
         ),
 
         // Optional: Indian Mobile Number
@@ -69,11 +63,10 @@ export const branchSchema = z
             .refine(
                 (value) =>
                     value === "" ||
-                    (isValidPhoneNumber(value, "IN") &&
-                        /^\+91[6-9]\d{9}$/.test(value)),
+                    (isValidPhoneNumber(value, "IN") && /^\+91[6-9]\d{9}$/.test(value)),
                 {
                     message: "Enter a valid 10-digit Indian mobile number",
-                }
+                },
             )
             .optional(),
 
@@ -82,28 +75,28 @@ export const branchSchema = z
             z
                 .string()
                 .min(3, "Address must be at least 3 characters")
-                .max(255, "Address must not exceed 255 characters")
+                .max(255, "Address must not exceed 255 characters"),
         ),
 
         // Optional: City
         city: optionalText(
             z.string().regex(nameRegex, {
                 message: "City can contain only letters and spaces",
-            })
+            }),
         ),
 
         // Optional: State
         state: optionalText(
             z.string().regex(nameRegex, {
                 message: "State can contain only letters and spaces",
-            })
+            }),
         ),
 
         // Optional: Indian Pincode
         pincode: optionalText(
             z.string().regex(/^[1-9]\d{5}$/, {
                 message: "Enter a valid 6-digit Indian pincode",
-            })
+            }),
         ),
 
         // Optional: Manager Name
@@ -114,7 +107,7 @@ export const branchSchema = z
                 .max(64, "Manager name must not exceed 64 characters")
                 .regex(nameRegex, {
                     message: "Manager name can contain only letters and spaces",
-                })
+                }),
         ),
 
         // Optional: Branch Coordinates
@@ -130,13 +123,10 @@ export const branchSchema = z
             .max(180, "Longitude must be between -180 and 180")
             .optional(),
 
-        geoRadius: z
-            .number()
-            .positive("Geo radius must be greater than 0")
-            .optional(),
+        geoRadius: z.number().positive("Geo radius must be greater than 0").optional(),
 
         locationName: optionalText(
-            z.string().max(255, "Location name must not exceed 255 characters")
+            z.string().max(255, "Location name must not exceed 255 characters"),
         ),
 
         isActive: z.boolean().optional(),

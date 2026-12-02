@@ -1,23 +1,18 @@
-
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardDescription, CardTitle } from '@/components/ui/card'
-import type { Attendance } from '@/types/attendance.types';
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardTitle } from "@/components/ui/card";
+import type { Attendance } from "@/types/attendance.types";
 import { punchIn, punchOut, getTodayAttendance } from "@/services/attendance.service";
 import { Clock, MapPin, LogIn, LogOut, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import React from 'react'
-import { Button } from '@/components/ui/button';
-import { attendanceLocationSchema } from '@/validation/attendance.validation';
-
-
-
+import React from "react";
+import { Button } from "@/components/ui/button";
+import { attendanceLocationSchema } from "@/validation/attendance.validation";
 
 function PunchCard() {
     const [attendance, setAttendance] = React.useState<Attendance | null>(null);
     const [loading, setLoading] = React.useState(false);
     const [fetching, setFetching] = React.useState(true);
     const [currentTime, setCurrentTime] = React.useState(new Date());
-
 
     React.useEffect(() => {
         const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -28,19 +23,17 @@ function PunchCard() {
         loadTodayAttendance();
     }, []);
 
-
     const loadTodayAttendance = async () => {
         try {
             const res = await getTodayAttendance();
             setAttendance(res.data.data);
         } catch (err: any) {
-            const message =
-                err?.message || "Failed to load today's attendance";
+            const message = err?.message || "Failed to load today's attendance";
             toast.error(message);
         } finally {
             setFetching(false);
         }
-    }
+    };
 
     // GPS Location get kro
     const getCurrentLocation = (): Promise<{ latitude: number; longitude: number }> => {
@@ -50,12 +43,14 @@ function PunchCard() {
                 return;
             }
             navigator.geolocation.getCurrentPosition(
-                (position) => resolve({
-                    latitude: position.coords.latitude,
-                    longitude: position.coords.longitude,
-                }),
-                (_error) => reject(new Error("Failed to get location — please allow location access")),
-                { enableHighAccuracy: true, timeout: 10000 }
+                (position) =>
+                    resolve({
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude,
+                    }),
+                (_error) =>
+                    reject(new Error("Failed to get location — please allow location access")),
+                { enableHighAccuracy: true, timeout: 10000 },
             );
         });
     };
@@ -79,7 +74,7 @@ function PunchCard() {
         } finally {
             setLoading(false);
         }
-    }
+    };
 
     // punch-out
     const handlePunchOut = async () => {
@@ -105,7 +100,9 @@ function PunchCard() {
     const formatTime = (dateString?: string) => {
         if (!dateString) return "—";
         return new Date(dateString).toLocaleTimeString("en-IN", {
-            hour: "2-digit", minute: "2-digit", hour12: true
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
         });
     };
 
@@ -118,40 +115,51 @@ function PunchCard() {
 
     const getStatusColor = (status?: string) => {
         switch (status) {
-            case "Present": return "bg-green-100 text-green-700";
-            case "Late": return "bg-yellow-100 text-yellow-700";
-            case "Half-day": return "bg-orange-100 text-orange-700";
-            default: return "bg-gray-100 text-gray-700";
+            case "Present":
+                return "bg-green-100 text-green-700";
+            case "Late":
+                return "bg-yellow-100 text-yellow-700";
+            case "Half-day":
+                return "bg-orange-100 text-orange-700";
+            default:
+                return "bg-gray-100 text-gray-700";
         }
     };
 
-
-    if (fetching) return (
-        <Card className="p-4">
-            <div className="flex items-center justify-center h-24">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-        </Card>
-    );
+    if (fetching)
+        return (
+            <Card className="p-4">
+                <div className="flex items-center justify-center h-24">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+            </Card>
+        );
 
     return (
-
         <div>
-            <Card className='p-4 border rounded-xl transition-none duration-0 ease-none hover:opacity-100 hover:scale-100 active:scale-100'>
-                <CardContent className="p-0 flex flex-col gap-4" >
+            <Card className="p-4 border rounded-xl transition-none duration-0 ease-none hover:opacity-100 hover:scale-100 active:scale-100">
+                <CardContent className="p-0 flex flex-col gap-4">
                     {/* Live clock */}
-                    <div className='flex items-center justify-between' >
+                    <div className="flex items-center justify-between">
                         <div>
-                            <CardTitle className='bg-card text-sm text-muted-foreground' >Today's Attendance</CardTitle>
+                            <CardTitle className="bg-card text-sm text-muted-foreground">
+                                Today's Attendance
+                            </CardTitle>
                             <CardDescription>Live clock</CardDescription>
-                            <p className='text-2xl font-bold mt-1'>
+                            <p className="text-2xl font-bold mt-1">
                                 {currentTime.toLocaleTimeString("en-IN", {
-                                    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                    second: "2-digit",
+                                    hour12: true,
                                 })}
                             </p>
-                            <p className='bg-card text-xs text-muted-foreground'>
+                            <p className="bg-card text-xs text-muted-foreground">
                                 {currentTime.toLocaleDateString("en-IN", {
-                                    weekday: "long", day: "numeric", month: "long", year: "numeric"
+                                    weekday: "long",
+                                    day: "numeric",
+                                    month: "long",
+                                    year: "numeric",
                                 })}
                             </p>
                         </div>
@@ -169,13 +177,17 @@ function PunchCard() {
                             <p className="text-xs text-muted-foreground flex items-center gap-1">
                                 <LogIn className="h-3 w-3" /> Punch In
                             </p>
-                            <p className="font-semibold mt-1">{formatTime(attendance?.punchInTime)}</p>
+                            <p className="font-semibold mt-1">
+                                {formatTime(attendance?.punchInTime)}
+                            </p>
                         </div>
                         <div className="bg-muted rounded-lg p-3">
                             <p className="text-xs text-muted-foreground flex items-center gap-1 ">
                                 <LogOut className="h-3 w-3" /> Punch Out
                             </p>
-                            <p className="font-semibold mt-1">{formatTime(attendance?.punchOutTime)}</p>
+                            <p className="font-semibold mt-1">
+                                {formatTime(attendance?.punchOutTime)}
+                            </p>
                         </div>
                     </div>
 
@@ -185,7 +197,9 @@ function PunchCard() {
                             <p className="text-xs text-muted-foreground flex items-center gap-1">
                                 <Clock className="h-3 w-3" /> Working Hours
                             </p>
-                            <p className="font-semibold mt-1">{formatWorkingHours(attendance.workingHours)}</p>
+                            <p className="font-semibold mt-1">
+                                {formatWorkingHours(attendance.workingHours)}
+                            </p>
                         </div>
                     )}
                     {/* Geo Fence Warning */}
@@ -199,7 +213,7 @@ function PunchCard() {
                     )}
 
                     {/* Punch In/Out Button */}
-                    <div className='flex gap-2'>
+                    <div className="flex gap-2">
                         {!attendance?.punchInTime && (
                             <Button
                                 className="flex-1 bg-green-600 hover:bg-green-700 cursor-pointer"
@@ -220,7 +234,11 @@ function PunchCard() {
                                 onClick={handlePunchOut}
                                 disabled={loading}
                             >
-                                {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <LogOut className="h-4 w-4 mr-2" />}
+                                {loading ? (
+                                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                ) : (
+                                    <LogOut className="h-4 w-4 mr-2" />
+                                )}
                                 Punch Out
                             </Button>
                         )}
@@ -230,15 +248,11 @@ function PunchCard() {
                                 Attendance complete for today
                             </div>
                         )}
-
                     </div>
-
                 </CardContent>
             </Card>
-
         </div>
-
-    )
+    );
 }
 
-export default PunchCard
+export default PunchCard;

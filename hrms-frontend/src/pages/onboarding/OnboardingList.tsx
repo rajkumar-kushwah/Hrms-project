@@ -1,4 +1,3 @@
-
 // src/pages/onboarding/OnboardingList.tsx
 import React from "react";
 import {
@@ -27,16 +26,9 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import {
-    getOnboardingList,
-    startOnboarding,
-    resetOnboarding,
-} from "@/services/onboarding.service";
+import { getOnboardingList, startOnboarding, resetOnboarding } from "@/services/onboarding.service";
 import { useNavigate } from "react-router-dom";
-import type {
-    OnboardingEmployee,
-    OnboardingStatus,
-} from "@/types/onboardingList.types";
+import type { OnboardingEmployee, OnboardingStatus } from "@/types/onboardingList.types";
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -73,22 +65,19 @@ const OnboardingList = () => {
     // const canEditOnboarding = canEditInModule(user, MODULE_NAME);
     const canDeleteOnboarding = canDeleteInModule(user, MODULE_NAME);
 
-    const [selectedCompanyId, setSelectedCompanyId] =
-        React.useState("");
+    const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
 
-    const [onboardings, setOnboardings] = React.useState<
-        OnboardingEmployee[]
-    >([]);
+    const [onboardings, setOnboardings] = React.useState<OnboardingEmployee[]>([]);
 
     const [searchQuery, setSearchQuery] = React.useState("");
     const [statusFilter, setStatusFilter] = React.useState("all");
     const [loading, setLoading] = React.useState(false);
 
-    const [resetDialogOpen, setResetDialogOpen] =
-        React.useState(false);
+    const [resetDialogOpen, setResetDialogOpen] = React.useState(false);
 
-    const [selectedOnboarding, setSelectedOnboarding] =
-        React.useState<OnboardingEmployee | null>(null);
+    const [selectedOnboarding, setSelectedOnboarding] = React.useState<OnboardingEmployee | null>(
+        null,
+    );
 
     // Load onboarding records
     const loadOnboardings = React.useCallback(async () => {
@@ -105,27 +94,20 @@ const OnboardingList = () => {
 
             const res = await getOnboardingList(
                 isSuperAdmin ? selectedCompanyId : undefined,
-                statusFilter === "all" ? undefined : statusFilter
+                statusFilter === "all" ? undefined : statusFilter,
             );
 
             setOnboardings(res.data ?? []);
         } catch (err: unknown) {
             const message =
-                err instanceof Error
-                    ? err.message
-                    : "Failed to load onboarding records";
+                err instanceof Error ? err.message : "Failed to load onboarding records";
 
             toast.error(message);
             setOnboardings([]);
         } finally {
             setLoading(false);
         }
-    }, [
-        canViewOnboarding,
-        isSuperAdmin,
-        selectedCompanyId,
-        statusFilter,
-    ]);
+    }, [canViewOnboarding, isSuperAdmin, selectedCompanyId, statusFilter]);
 
     React.useEffect(() => {
         void loadOnboardings();
@@ -143,18 +125,13 @@ const OnboardingList = () => {
         }
 
         try {
-            await startOnboarding(
-                userId,
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            await startOnboarding(userId, isSuperAdmin ? selectedCompanyId : undefined);
 
             toast.success("Onboarding started successfully");
 
             await loadOnboardings();
         } catch (err: any) {
-            toast.error(
-                err?.message || "Failed to start onboarding"
-            );
+            toast.error(err?.message || "Failed to start onboarding");
         }
     };
 
@@ -170,7 +147,7 @@ const OnboardingList = () => {
         try {
             await resetOnboarding(
                 selectedOnboarding.userId,
-                isSuperAdmin ? selectedCompanyId : undefined
+                isSuperAdmin ? selectedCompanyId : undefined,
             );
 
             toast.success("Onboarding reset successfully");
@@ -180,9 +157,7 @@ const OnboardingList = () => {
 
             await loadOnboardings();
         } catch (err: any) {
-            toast.error(
-                err?.message || "Failed to reset onboarding"
-            );
+            toast.error(err?.message || "Failed to reset onboarding");
         }
     };
 
@@ -191,45 +166,25 @@ const OnboardingList = () => {
 
         return (
             getUserName(item.user).toLowerCase().includes(search) ||
-            (item.user.employeeCode ?? "")
-                .toLowerCase()
-                .includes(search) ||
-            (item.user.designation ?? "")
-                .toLowerCase()
-                .includes(search)
+            (item.user.employeeCode ?? "").toLowerCase().includes(search) ||
+            (item.user.designation ?? "").toLowerCase().includes(search)
         );
     });
 
     const getStatusBadge = (status: OnboardingStatus) => {
         if (status === "COMPLETED") {
-            return (
-                <Badge className="bg-green-100 text-green-700">
-                    Completed
-                </Badge>
-            );
+            return <Badge className="bg-green-100 text-green-700">Completed</Badge>;
         }
 
         if (status === "ON_HOLD") {
-            return (
-                <Badge className="bg-yellow-100 text-yellow-700">
-                    On Hold
-                </Badge>
-            );
+            return <Badge className="bg-yellow-100 text-yellow-700">On Hold</Badge>;
         }
 
-        return (
-            <Badge className="bg-blue-100 text-blue-700">
-                In Progress
-            </Badge>
-        );
+        return <Badge className="bg-blue-100 text-blue-700">In Progress</Badge>;
     };
 
     const getStageBadge = (stage: string) => {
-        return (
-            <Badge variant="outline">
-                {stage.replace("_", " ")}
-            </Badge>
-        );
+        return <Badge variant="outline">{stage.replace("_", " ")}</Badge>;
     };
 
     const formatDate = (date?: string | null) => {
@@ -241,16 +196,13 @@ const OnboardingList = () => {
     // Hide page if user cannot view onboarding
     if (!canViewOnboarding) return null;
 
-    const hasActions =
-        canCreateOnboarding || canViewOnboarding || canDeleteOnboarding;
+    const hasActions = canCreateOnboarding || canViewOnboarding || canDeleteOnboarding;
 
     return (
         <div className="flex flex-col gap-4">
-
             {/* Filters */}
             <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-3 flex-wrap">
-
                     {isSuperAdmin && (
                         <div className="w-full max-w-60">
                             <CompanySelector
@@ -267,34 +219,21 @@ const OnboardingList = () => {
                         type="search"
                         placeholder="Search name, code or designation..."
                         value={searchQuery}
-                        onChange={(e) =>
-                            setSearchQuery(e.target.value)
-                        }
+                        onChange={(e) => setSearchQuery(e.target.value)}
                         autoComplete="off"
                         className="h-9 w-full sm:w-72"
                     />
 
-                    <Select
-                        value={statusFilter}
-                        onValueChange={handleStatusFilter}
-                    >
+                    <Select value={statusFilter} onValueChange={handleStatusFilter}>
                         <SelectTrigger className="h-9 w-40">
                             <SelectValue placeholder="Status" />
                         </SelectTrigger>
 
                         <SelectContent position="popper">
-                            <SelectItem value="all">
-                                All Status
-                            </SelectItem>
-                            <SelectItem value="IN_PROGRESS">
-                                In Progress
-                            </SelectItem>
-                            <SelectItem value="ON_HOLD">
-                                On Hold
-                            </SelectItem>
-                            <SelectItem value="COMPLETED">
-                                Completed
-                            </SelectItem>
+                            <SelectItem value="all">All Status</SelectItem>
+                            <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                            <SelectItem value="ON_HOLD">On Hold</SelectItem>
+                            <SelectItem value="COMPLETED">Completed</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
@@ -321,8 +260,7 @@ const OnboardingList = () => {
                     <AlertDialogContent>
                         <AlertDialogHeader>
                             <AlertDialogTitle>
-                                Reset Onboarding?{" "}
-                                {getUserName(selectedOnboarding?.user)}
+                                Reset Onboarding? {getUserName(selectedOnboarding?.user)}
                             </AlertDialogTitle>
 
                             <AlertDialogDescription>
@@ -330,17 +268,14 @@ const OnboardingList = () => {
                                 <span className="font-bold">
                                     {getUserName(selectedOnboarding?.user)}
                                 </span>
-                                's current onboarding checklist and reset
-                                the onboarding process. The employee can
-                                then be started again using the latest
-                                configured checklist templates.
+                                's current onboarding checklist and reset the onboarding process.
+                                The employee can then be started again using the latest configured
+                                checklist templates.
                             </AlertDialogDescription>
                         </AlertDialogHeader>
 
                         <AlertDialogFooter>
-                            <AlertDialogCancel className="cursor-pointer">
-                                Cancel
-                            </AlertDialogCancel>
+                            <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
 
                             <Button
                                 onClick={handleResetOnboarding}
@@ -361,38 +296,21 @@ const OnboardingList = () => {
                             <TableRow>
                                 <TableHead>#</TableHead>
 
+                                <TableHead className="min-w-37.5">Employee</TableHead>
 
-                                <TableHead className="min-w-37.5">
-                                    Employee
-                                </TableHead>
+                                <TableHead className="min-w-25">Code</TableHead>
 
-                                <TableHead className="min-w-25">
-                                    Code
-                                </TableHead>
+                                <TableHead className="min-w-35">Designation</TableHead>
 
-                                <TableHead className="min-w-35">
-                                    Designation
-                                </TableHead>
+                                <TableHead className="min-w-30">Current Stage</TableHead>
 
-                                <TableHead className="min-w-30">
-                                    Current Stage
-                                </TableHead>
+                                <TableHead className="min-w-25">Progress</TableHead>
 
-                                <TableHead className="min-w-25">
-                                    Progress
-                                </TableHead>
+                                <TableHead className="min-w-30">Status</TableHead>
 
-                                <TableHead className="min-w-30">
-                                    Status
-                                </TableHead>
+                                <TableHead className="min-w-30">Start Date</TableHead>
 
-                                <TableHead className="min-w-30">
-                                    Start Date
-                                </TableHead>
-
-                                <TableHead className="min-w-30">
-                                    Target Date
-                                </TableHead>
+                                <TableHead className="min-w-30">Target Date</TableHead>
 
                                 {hasActions && (
                                     <TableHead className="sticky right-0 bg-muted">
@@ -405,9 +323,7 @@ const OnboardingList = () => {
                         <TableBody>
                             {filteredOnboardings.map((item, index) => (
                                 <TableRow key={item.id}>
-                                    <TableCell>
-                                        {index + 1}
-                                    </TableCell>
+                                    <TableCell>{index + 1}</TableCell>
 
                                     <TableCell>
                                         <div className="flex items-center gap-3 min-w-[160px]">
@@ -418,17 +334,11 @@ const OnboardingList = () => {
                                         </div>
                                     </TableCell>
 
-                                    <TableCell>
-                                        {item.user.employeeCode ?? "—"}
-                                    </TableCell>
+                                    <TableCell>{item.user.employeeCode ?? "—"}</TableCell>
 
-                                    <TableCell>
-                                        {item.user.designation ?? "—"}
-                                    </TableCell>
+                                    <TableCell>{item.user.designation ?? "—"}</TableCell>
 
-                                    <TableCell>
-                                        {getStageBadge(item.currentStage)}
-                                    </TableCell>
+                                    <TableCell>{getStageBadge(item.currentStage)}</TableCell>
 
                                     <TableCell>
                                         <div className="flex items-center gap-2">
@@ -438,32 +348,22 @@ const OnboardingList = () => {
                                         </div>
                                     </TableCell>
 
-                                    <TableCell>
-                                        {getStatusBadge(item.status)}
-                                    </TableCell>
+                                    <TableCell>{getStatusBadge(item.status)}</TableCell>
 
-                                    <TableCell>
-                                        {formatDate(item.startDate)}
-                                    </TableCell>
+                                    <TableCell>{formatDate(item.startDate)}</TableCell>
 
-                                    <TableCell>
-                                        {formatDate(item.targetDate)}
-                                    </TableCell>
+                                    <TableCell>{formatDate(item.targetDate)}</TableCell>
 
                                     {hasActions && (
                                         <TableCell className="sticky right-0 bg-card">
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                    >
+                                                    <Button variant="ghost" size="icon">
                                                         <MoreVertical className="h-4 w-4" />
                                                     </Button>
                                                 </DropdownMenuTrigger>
 
                                                 <DropdownMenuContent align="end">
-
                                                     {/* Continue Onboarding */}
                                                     {canViewOnboarding && (
                                                         <DropdownMenuItem
@@ -485,7 +385,7 @@ const OnboardingList = () => {
                                                             <DropdownMenuItem
                                                                 onClick={() =>
                                                                     handleStartOnboarding(
-                                                                        item.userId
+                                                                        item.userId,
                                                                     )
                                                                 }
                                                             >
@@ -505,7 +405,6 @@ const OnboardingList = () => {
                                                             Reset Onboarding
                                                         </DropdownMenuItem>
                                                     )}
-
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
                                         </TableCell>
@@ -513,29 +412,28 @@ const OnboardingList = () => {
                                 </TableRow>
                             ))}
 
-                            {!loading &&
-                                filteredOnboardings.length === 0 && (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={hasActions ? 10 : 9}
-                                            className="py-10 text-center"
-                                        >
-                                            <div className="flex flex-col items-center gap-1">
-                                                <p className="font-medium">
-                                                    {isSuperAdmin && !selectedCompanyId
-                                                        ? "Select a company first"
-                                                        : "No onboarding records found"}
-                                                </p>
+                            {!loading && filteredOnboardings.length === 0 && (
+                                <TableRow>
+                                    <TableCell
+                                        colSpan={hasActions ? 10 : 9}
+                                        className="py-10 text-center"
+                                    >
+                                        <div className="flex flex-col items-center gap-1">
+                                            <p className="font-medium">
+                                                {isSuperAdmin && !selectedCompanyId
+                                                    ? "Select a company first"
+                                                    : "No onboarding records found"}
+                                            </p>
 
-                                                <p className="text-sm text-muted-foreground">
-                                                    {isSuperAdmin && !selectedCompanyId
-                                                        ? "Choose a company to view its onboarding records."
-                                                        : "Configure onboarding checklist templates and start onboarding for an employee."}
-                                                </p>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                )}
+                                            <p className="text-sm text-muted-foreground">
+                                                {isSuperAdmin && !selectedCompanyId
+                                                    ? "Choose a company to view its onboarding records."
+                                                    : "Configure onboarding checklist templates and start onboarding for an employee."}
+                                            </p>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            )}
 
                             {loading && (
                                 <TableRow>

@@ -1,4 +1,3 @@
-
 import { z } from "zod";
 
 // ======================================================
@@ -27,10 +26,7 @@ export const roleSchema = z.object({
         .min(1, "Role name is required")
         .max(50, "Role name cannot exceed 50 characters"),
 
-    description: z
-        .string()
-        .trim()
-        .max(200, "Description cannot exceed 200 characters"),
+    description: z.string().trim().max(200, "Description cannot exceed 200 characters"),
 
     permissions: z
         .array(permissionSchema)
@@ -42,10 +38,10 @@ export const roleSchema = z.object({
                         permission.canView ||
                         permission.canCreate ||
                         permission.canEdit ||
-                        permission.canDelete
+                        permission.canDelete,
                 ),
             {
                 message: "At least one permission must be selected",
-            }
+            },
         ),
 });

@@ -17,17 +17,9 @@ export const companySchema = z.object({
         .email("Invalid email address")
         .max(64, "Email must not exceed 64 characters"),
 
-    phone: z
-        .string()
-        .refine(
-            (value) => isValidPhoneNumber(value),
-            "Invalid phone number"
-        ),
+    phone: z.string().refine((value) => isValidPhoneNumber(value), "Invalid phone number"),
 
-    website: z
-        .string()
-        .trim()
-        .url("Invalid website URL"),
+    website: z.string().trim().url("Invalid website URL"),
 
     address: z
         .string()
@@ -40,9 +32,9 @@ export const companySchema = z.object({
         .trim()
         .regex(
             /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/,
-            "Invalid GST Number format"
+            "Invalid GST Number format",
         ),
-})
+});
 
 export const assignAdminSchema = z.object({
     name: z

@@ -8,19 +8,13 @@ export const onboardingChecklistSchema = z
             .min(1, "Checklist title is required")
             .max(150, "Title cannot exceed 150 characters"),
 
-        description: z
-            .string()
-            .max(1000, "Description cannot exceed 1000 characters"),
+        description: z.string().max(1000, "Description cannot exceed 1000 characters"),
 
         isRequired: z.boolean(),
 
         requiresDocument: z.boolean(),
 
-        documentInputType: z.enum([
-            "FILE_UPLOAD",
-            "DOCUMENT_NUMBER",
-            "EITHER",
-        ]),
+        documentInputType: z.enum(["FILE_UPLOAD", "DOCUMENT_NUMBER", "EITHER"]),
     })
     .superRefine((data, ctx) => {
         if (data.requiresDocument && !data.documentInputType) {
@@ -32,6 +26,4 @@ export const onboardingChecklistSchema = z
         }
     });
 
-export type OnboardingChecklistFormValues = z.infer<
-    typeof onboardingChecklistSchema
->;
+export type OnboardingChecklistFormValues = z.infer<typeof onboardingChecklistSchema>;

@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Search, History } from "lucide-react";
 import { toast } from "sonner";
@@ -14,17 +13,9 @@ import type {
 
 import { useAuthStore } from "@/store/auth.store";
 
-import {
-    isSuperAdminRole,
-    canViewModule,
-} from "@/utilis/roleUtils";
+import { isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,12 +36,7 @@ import {
 
 const MODULE_NAME = "upgrade_dashboard";
 
-const changeTypes: EmployeeUpgradeType[] = [
-    "PROMOTION",
-    "INCREMENT",
-    "TRANSFER",
-    "ROLE_CHANGE",
-];
+const changeTypes: EmployeeUpgradeType[] = ["PROMOTION", "INCREMENT", "TRANSFER", "ROLE_CHANGE"];
 
 // --------------------------------------------------
 // Helpers
@@ -163,10 +149,7 @@ const UpgradeHistory = () => {
 
     const isSuperAdmin = isSuperAdminRole(user);
 
-    const canViewHistory = canViewModule(
-        user,
-        MODULE_NAME
-    );
+    const canViewHistory = canViewModule(user, MODULE_NAME);
 
     // Company is taken only from authenticated session.
     const companyId = String(user?.companyId ?? "");
@@ -191,11 +174,7 @@ const UpgradeHistory = () => {
     // --------------------------------------------------
 
     const fetchHistory = useCallback(async () => {
-        if (
-            isSuperAdmin ||
-            !canViewHistory ||
-            !companyId
-        ) {
+        if (isSuperAdmin || !canViewHistory || !companyId) {
             setHistory([]);
             setTotal(0);
             setTotalPages(1);
@@ -207,18 +186,13 @@ const UpgradeHistory = () => {
             setLoading(true);
 
             const response = await getEmployeeUpgradeHistory({
-                ...(search.trim()
-                    ? { search: search.trim() }
-                    : {}),
-                ...(changeType
-                    ? { changeType }
-                    : {}),
+                ...(search.trim() ? { search: search.trim() } : {}),
+                ...(changeType ? { changeType } : {}),
                 page,
                 limit: 10,
             });
 
-            const result =
-                response.data as EmployeeUpgradeHistoryResponse;
+            const result = response.data as EmployeeUpgradeHistoryResponse;
 
             setHistory(result.data ?? []);
             setTotal(result.pagination?.total ?? 0);
@@ -234,9 +208,7 @@ const UpgradeHistory = () => {
                 }
             )?.response?.data?.message;
 
-            toast.error(
-                message || "Failed to load upgrade history"
-            );
+            toast.error(message || "Failed to load upgrade history");
 
             setHistory([]);
             setTotal(0);
@@ -244,14 +216,7 @@ const UpgradeHistory = () => {
         } finally {
             setLoading(false);
         }
-    }, [
-        isSuperAdmin,
-        canViewHistory,
-        companyId,
-        search,
-        changeType,
-        page,
-    ]);
+    }, [isSuperAdmin, canViewHistory, companyId, search, changeType, page]);
 
     useEffect(() => {
         void fetchHistory();
@@ -282,9 +247,7 @@ const UpgradeHistory = () => {
                     <CardContent className="py-10 text-center">
                         <History className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
 
-                        <p className="font-medium">
-                            Access Denied
-                        </p>
+                        <p className="font-medium">Access Denied</p>
 
                         <p className="mt-1 text-sm text-muted-foreground">
                             You do not have permission to view Employee Upgrade History.
@@ -301,14 +264,11 @@ const UpgradeHistory = () => {
 
     return (
         <div className="w-full min-w-0 space-y-5 p-4 md:p-6">
-
             {/* HEADER */}
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">
-                        Upgrade History
-                    </h1>
+                    <h1 className="text-2xl font-semibold tracking-tight">Upgrade History</h1>
 
                     <p className="text-sm text-muted-foreground">
                         Track employee promotions, increments and department transfers.
@@ -322,11 +282,7 @@ const UpgradeHistory = () => {
                     onClick={() => void fetchHistory()}
                     disabled={loading || !companyId}
                 >
-                    <RefreshCw
-                        className={`mr-2 h-4 w-4 ${
-                            loading ? "animate-spin" : ""
-                        }`}
-                    />
+                    <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
                     Refresh
                 </Button>
             </div>
@@ -341,9 +297,7 @@ const UpgradeHistory = () => {
                                 Total History Records
                             </p>
 
-                            <p className="mt-1 text-2xl font-bold">
-                                {loading ? "—" : total}
-                            </p>
+                            <p className="mt-1 text-2xl font-bold">{loading ? "—" : total}</p>
                         </div>
 
                         <History className="h-6 w-6 text-blue-600" />
@@ -362,9 +316,7 @@ const UpgradeHistory = () => {
                             </p>
                         </div>
 
-                        <Badge variant="secondary">
-                            Page
-                        </Badge>
+                        <Badge variant="secondary">Page</Badge>
                     </CardContent>
                 </Card>
             </div>
@@ -374,9 +326,7 @@ const UpgradeHistory = () => {
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="text-base">
-                            Employee Career History
-                        </CardTitle>
+                        <CardTitle className="text-base">Employee Career History</CardTitle>
 
                         <p className="text-sm text-muted-foreground">
                             Previous and updated employee details.
@@ -390,18 +340,14 @@ const UpgradeHistory = () => {
                             <Input
                                 placeholder="Search employee..."
                                 value={search}
-                                onChange={(event) =>
-                                    handleSearch(event.target.value)
-                                }
+                                onChange={(event) => handleSearch(event.target.value)}
                                 className="pl-9"
                             />
                         </div>
 
                         <select
                             value={changeType}
-                            onChange={(event) =>
-                                handleChangeType(event.target.value)
-                            }
+                            onChange={(event) => handleChangeType(event.target.value)}
                             className="h-10 rounded-md border border-input bg-background px-3 text-sm"
                         >
                             <option value="">All Types</option>
@@ -453,18 +399,12 @@ const UpgradeHistory = () => {
                                         history.map((item) => {
                                             const designation = getChangeSummary(
                                                 item,
-                                                "designation"
+                                                "designation",
                                             );
 
-                                            const salary = getChangeSummary(
-                                                item,
-                                                "grossSalary"
-                                            );
+                                            const salary = getChangeSummary(item, "grossSalary");
 
-                                            const category = getChangeSummary(
-                                                item,
-                                                "categoryId"
-                                            );
+                                            const category = getChangeSummary(item, "categoryId");
 
                                             return (
                                                 <TableRow key={item.id}>
@@ -481,7 +421,9 @@ const UpgradeHistory = () => {
                                                     <TableCell>
                                                         <Badge
                                                             variant="outline"
-                                                            className={getChangeTypeClass(item.changeType)}
+                                                            className={getChangeTypeClass(
+                                                                item.changeType,
+                                                            )}
                                                         >
                                                             {formatLabel(item.changeType)}
                                                         </Badge>
@@ -491,7 +433,9 @@ const UpgradeHistory = () => {
                                                         {item.upgrade?.status ? (
                                                             <Badge
                                                                 variant="outline"
-                                                                className={getHistoryStatusClass(item.upgrade.status)}
+                                                                className={getHistoryStatusClass(
+                                                                    item.upgrade.status,
+                                                                )}
                                                             >
                                                                 {formatLabel(item.upgrade.status)}
                                                             </Badge>
@@ -529,7 +473,10 @@ const UpgradeHistory = () => {
                                                                 </p>
                                                             )}
 
-                                                            {!designation && !salary && !category && "—"}
+                                                            {!designation &&
+                                                                !salary &&
+                                                                !category &&
+                                                                "—"}
                                                         </div>
                                                     </TableCell>
 
@@ -568,7 +515,10 @@ const UpgradeHistory = () => {
                                                                 </p>
                                                             )}
 
-                                                            {!designation && !salary && !category && "—"}
+                                                            {!designation &&
+                                                                !salary &&
+                                                                !category &&
+                                                                "—"}
                                                         </div>
                                                     </TableCell>
 
@@ -600,9 +550,7 @@ const UpgradeHistory = () => {
                                 variant="outline"
                                 size="sm"
                                 disabled={loading || page <= 1}
-                                onClick={() =>
-                                    setPage((current) => current - 1)
-                                }
+                                onClick={() => setPage((current) => current - 1)}
                             >
                                 Previous
                             </Button>
@@ -615,9 +563,7 @@ const UpgradeHistory = () => {
                                 variant="outline"
                                 size="sm"
                                 disabled={loading || page >= totalPages}
-                                onClick={() =>
-                                    setPage((current) => current + 1)
-                                }
+                                onClick={() => setPage((current) => current + 1)}
                             >
                                 Next
                             </Button>

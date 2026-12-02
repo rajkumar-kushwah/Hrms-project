@@ -16,25 +16,27 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
-
     user: null,
     isAuthenticated: false,
     loading: false,
     isInitialized: false,
 
-
-    setUser: (user) => { if (import.meta.env.DEV) { console.log(" SETTING USER (FULL DATA):", user); } set({ user, isAuthenticated: true, loading: false, isInitialized: true }) },
+    setUser: (user) => {
+        if (import.meta.env.DEV) {
+            console.log(" SETTING USER (FULL DATA):", user);
+        }
+        set({ user, isAuthenticated: true, loading: false, isInitialized: true });
+    },
 
     setLoading: (val: boolean) => set({ loading: val }),
 
     setInitialized: (val: boolean) => set({ isInitialized: val }),
 
-    logout: () =>{ useCompanyStore.getState().clearSelectedCompany(); set({ user: null, isAuthenticated: false, loading: false, isInitialized: true })},
-
-
-}))
-
-
+    logout: () => {
+        useCompanyStore.getState().clearSelectedCompany();
+        set({ user: null, isAuthenticated: false, loading: false, isInitialized: true });
+    },
+}));
 
 // export const useAuthStore = create<AuthState>()(
 //     persist(
@@ -71,4 +73,3 @@ export const useAuthStore = create<AuthState>((set) => ({
 //         }
 //     )
 // );
-

@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -8,24 +7,20 @@ import {
     CheckCircle2,
     ClipboardList,
     Clock,
+    Eye,
     History,
     MoreVertical,
     Pencil,
     Plus,
     RefreshCw,
     Search,
+    X,
     XCircle,
 } from "lucide-react";
 
-import {
-    getUpgradeRequests,
-    revokeUpgradeApproval,
-} from "@/services/employeeUpgrade.service";
+import { getUpgradeRequests, revokeUpgradeApproval } from "@/services/employeeUpgrade.service";
 
-import type {
-    EmployeeUpgrade,
-    EmployeeUpgradeStatus,
-} from "@/types/employeeUpgrade.types";
+import type { EmployeeUpgrade, EmployeeUpgradeStatus } from "@/types/employeeUpgrade.types";
 
 import { useAuthStore } from "@/store/auth.store";
 
@@ -36,12 +31,7 @@ import {
     isSuperAdminRole,
 } from "@/utilis/roleUtils";
 
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,16 +54,12 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-// ======================================================
 // CONSTANTS
-// ======================================================
 
 const MODULE_NAME = "upgrade_dashboard";
 const APPROVAL_MODULE = "upgrade_approvals";
 
-// ======================================================
 // HELPERS
-// ======================================================
 
 const getStatusClass = (status: EmployeeUpgradeStatus) => {
     const styles: Record<EmployeeUpgradeStatus, string> = {
@@ -122,57 +108,41 @@ const getErrorMessage = (error: unknown, fallback: string) => {
     return responseError.response?.data?.message || fallback;
 };
 
-// ======================================================
 // PAGE
-// ======================================================
 
 const UpgradeDashboard = () => {
     const { user } = useAuthStore();
     const navigate = useNavigate();
 
-    // --------------------------------------------------
     // PERMISSIONS
-    // --------------------------------------------------
 
     const isSuperAdmin = isSuperAdminRole(user);
 
-    const canViewUpgrade =
-        !isSuperAdmin && canViewModule(user, MODULE_NAME);
+    const canViewUpgrade = !isSuperAdmin && canViewModule(user, MODULE_NAME);
 
-    const canCreateUpgrade =
-        canViewUpgrade && canCreateInModule(user, MODULE_NAME);
+    const canCreateUpgrade = canViewUpgrade && canCreateInModule(user, MODULE_NAME);
 
-    const canEditUpgrade =
-        canViewUpgrade && canEditInModule(user, MODULE_NAME);
+    const canEditUpgrade = canViewUpgrade && canEditInModule(user, MODULE_NAME);
 
-    const canRevokeApproval =
-        canViewUpgrade &&
-        !isSuperAdmin &&
-        canEditInModule(user, APPROVAL_MODULE);
+    const canRevokeApproval = canEditUpgrade && canEditInModule(user, APPROVAL_MODULE);
 
-    // Show Action column if user can edit, revoke or create corrections.
-    const canShowActions =
-        canEditUpgrade ||
-        canRevokeApproval ||
-        canCreateUpgrade;
+    // Action column only when user has Create/Edit permission
+    const canShowActions = canEditUpgrade;
 
-    // --------------------------------------------------
     // STATE
-    // --------------------------------------------------
 
     const [requests, setRequests] = useState<EmployeeUpgrade[]>([]);
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
 
-    const [revokeTarget, setRevokeTarget] =
-        useState<EmployeeUpgrade | null>(null);
+    const [viewRevokeReason, setViewRevokeReason] = useState<string | null>(null);
+
+    const [revokeTarget, setRevokeTarget] = useState<EmployeeUpgrade | null>(null);
 
     const [revokeReason, setRevokeReason] = useState("");
     const [revokeLoading, setRevokeLoading] = useState(false);
 
-    // --------------------------------------------------
     // LOAD REQUESTS
-    // --------------------------------------------------
 
     const fetchRequests = useCallback(async () => {
         if (!canViewUpgrade || !user?.companyId) {
@@ -188,12 +158,7 @@ const UpgradeDashboard = () => {
 
             setRequests(response.data.data ?? []);
         } catch (error: unknown) {
-            toast.error(
-                getErrorMessage(
-                    error,
-                    "Failed to load upgrade requests.",
-                ),
-            );
+            toast.error(getErrorMessage(error, "Failed to load upgrade requests."));
 
             setRequests([]);
         } finally {
@@ -205,35 +170,26 @@ const UpgradeDashboard = () => {
         void fetchRequests();
     }, [fetchRequests]);
 
-    // --------------------------------------------------
     // STATISTICS
-    // --------------------------------------------------
 
-    const stats = useMemo(() => ({
-        total: requests.length,
+    const stats = useMemo(
+        () => ({
+            total: requests.length,
 
-        draft: requests.filter(
-            (item) => item.status === "DRAFT",
-        ).length,
+            draft: requests.filter((item) => item.status === "DRAFT").length,
 
-        pending: requests.filter(
-            (item) => item.status === "PENDING",
-        ).length,
+            pending: requests.filter((item) => item.status === "PENDING").length,
 
-        approved: requests.filter(
-            (item) =>
-                item.status === "APPROVED" ||
-                item.status === "APPLIED",
-        ).length,
+            approved: requests.filter(
+                (item) => item.status === "APPROVED" || item.status === "APPLIED",
+            ).length,
 
-        rejected: requests.filter(
-            (item) => item.status === "REJECTED",
-        ).length,
+            rejected: requests.filter((item) => item.status === "REJECTED").length,
 
-        revoked: requests.filter(
-            (item) => item.status === "REVOKED",
-        ).length,
-    }), [requests]);
+            revoked: requests.filter((item) => item.status === "REVOKED").length,
+        }),
+        [requests],
+    );
 
     const statCards = [
         {
@@ -274,9 +230,7 @@ const UpgradeDashboard = () => {
         },
     ];
 
-    // --------------------------------------------------
     // SEARCH
-    // --------------------------------------------------
 
     const filteredRequests = useMemo(() => {
         const value = search.trim().toLowerCase();
@@ -292,24 +246,18 @@ const UpgradeDashboard = () => {
                 item.requestedBy?.name,
             ]
                 .filter(Boolean)
-                .some((field) =>
-                    String(field).toLowerCase().includes(value),
-                ),
+                .some((field) => String(field).toLowerCase().includes(value)),
         );
     }, [requests, search]);
 
-    // --------------------------------------------------
     // EDIT & RESUBMIT
-    // --------------------------------------------------
 
     const handleEditRequest = (item: EmployeeUpgrade) => {
         const requestedById = String(item.requestedBy?.id ?? "");
         const currentUserId = String(user?.id ?? "");
 
         if (!canEditUpgrade) {
-            toast.error(
-                "You do not have permission to edit upgrade requests.",
-            );
+            toast.error("You do not have permission to edit upgrade requests.");
             return;
         }
 
@@ -326,31 +274,23 @@ const UpgradeDashboard = () => {
         navigate(`/employee-upgrade/${item.id}/edit`);
     };
 
-    // --------------------------------------------------
     // CREATE CORRECTION
-    // --------------------------------------------------
 
     const handleCreateCorrection = (item: EmployeeUpgrade) => {
         if (!canCreateUpgrade) {
-            toast.error(
-                "You do not have permission to create correction requests.",
-            );
+            toast.error("You do not have permission to create correction requests.");
             return;
         }
 
         if (item.status !== "APPLIED") {
-            toast.error(
-                "Correction can only be created for applied upgrades.",
-            );
+            toast.error("Correction can only be created for applied upgrades.");
             return;
         }
 
         navigate(`/employee-upgrade/${item.id}/correction`);
     };
 
-    // --------------------------------------------------
     // REVOKE APPROVAL
-    // --------------------------------------------------
 
     const openRevokeDialog = (item: EmployeeUpgrade) => {
         setRevokeTarget(item);
@@ -379,29 +319,20 @@ const UpgradeDashboard = () => {
 
             await revokeUpgradeApproval(revokeTarget.id, reason);
 
-            toast.success(
-                "Upgrade approval revoked successfully.",
-            );
+            toast.success("Upgrade approval revoked successfully.");
 
             setRevokeTarget(null);
             setRevokeReason("");
 
             await fetchRequests();
         } catch (error: unknown) {
-            toast.error(
-                getErrorMessage(
-                    error,
-                    "Failed to revoke upgrade approval.",
-                ),
-            );
+            toast.error(getErrorMessage(error, "Failed to revoke upgrade approval."));
         } finally {
             setRevokeLoading(false);
         }
     };
 
-    // --------------------------------------------------
     // PAGE PERMISSION
-    // --------------------------------------------------
 
     if (isSuperAdmin || !canViewUpgrade) {
         return (
@@ -410,9 +341,7 @@ const UpgradeDashboard = () => {
                     <CardContent className="py-10 text-center">
                         <ClipboardList className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
 
-                        <p className="font-medium">
-                            Access Denied
-                        </p>
+                        <p className="font-medium">Access Denied</p>
 
                         <p className="mt-1 text-sm text-muted-foreground">
                             You do not have permission to view Employee Upgrade.
@@ -423,20 +352,15 @@ const UpgradeDashboard = () => {
         );
     }
 
-    // ======================================================
     // JSX
-    // ======================================================
 
     return (
         <div className="w-full min-w-0 space-y-5 p-4 md:p-6">
-
             {/* HEADER */}
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">
-                        Employee Upgrade
-                    </h1>
+                    <h1 className="text-2xl font-semibold tracking-tight">Employee Upgrade</h1>
 
                     <p className="text-sm text-muted-foreground">
                         Monitor employee promotion, increment and transfer requests.
@@ -450,11 +374,7 @@ const UpgradeDashboard = () => {
                         onClick={() => void fetchRequests()}
                         disabled={loading}
                     >
-                        <RefreshCw
-                            className={`mr-2 h-4 w-4 ${
-                                loading ? "animate-spin" : ""
-                            }`}
-                        />
+                        <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
                         Refresh
                     </Button>
 
@@ -507,9 +427,7 @@ const UpgradeDashboard = () => {
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="text-base">
-                            Recent Upgrade Requests
-                        </CardTitle>
+                        <CardTitle className="text-base">Recent Upgrade Requests</CardTitle>
 
                         <p className="text-sm text-muted-foreground">
                             View and track employee upgrade requests.
@@ -522,9 +440,7 @@ const UpgradeDashboard = () => {
                         <Input
                             placeholder="Search employee or type..."
                             value={search}
-                            onChange={(event) =>
-                                setSearch(event.target.value)
-                            }
+                            onChange={(event) => setSearch(event.target.value)}
                             className="pl-9"
                         />
                     </div>
@@ -541,11 +457,10 @@ const UpgradeDashboard = () => {
                                     <TableHead>Requested By</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead>Created At</TableHead>
+                                    <TableHead>Revoke Reason</TableHead>
 
                                     {canShowActions && (
-                                        <TableHead className="text-right">
-                                            Action
-                                        </TableHead>
+                                        <TableHead className="text-right">Action</TableHead>
                                     )}
                                 </TableRow>
                             </TableHeader>
@@ -554,7 +469,7 @@ const UpgradeDashboard = () => {
                                 {loading ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={canShowActions ? 7 : 6}
+                                            colSpan={canShowActions ? 8 : 7}
                                             className="h-24 text-center text-muted-foreground"
                                         >
                                             Loading upgrade requests...
@@ -563,7 +478,7 @@ const UpgradeDashboard = () => {
                                 ) : filteredRequests.length === 0 ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={canShowActions ? 7 : 6}
+                                            colSpan={canShowActions ? 8 : 7}
                                             className="h-24 text-center text-muted-foreground"
                                         >
                                             No upgrade requests found.
@@ -586,13 +501,9 @@ const UpgradeDashboard = () => {
                                             !item.appliedAt;
 
                                         const canCorrect =
-                                            canCreateUpgrade &&
-                                            item.status === "APPLIED";
+                                            canCreateUpgrade && item.status === "APPLIED";
 
-                                        const showAction =
-                                            canEdit ||
-                                            canRevoke ||
-                                            canCorrect;
+                                        const showAction = canEdit || canRevoke || canCorrect;
 
                                         return (
                                             <TableRow key={item.id}>
@@ -627,9 +538,67 @@ const UpgradeDashboard = () => {
                                                     </Badge>
                                                 </TableCell>
 
+                                                <TableCell>{formatDate(item.createdAt)}</TableCell>
                                                 <TableCell>
-                                                    {formatDate(item.createdAt)}
+                                                    {item.status === "REVOKED" ? (
+                                                        <Button
+                                                            className="cursor-pointer"
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            onClick={() =>
+                                                                setViewRevokeReason(
+                                                                    item.revokeReason ||
+                                                                        "No reason provided",
+                                                                )
+                                                            }
+                                                            title="View revoke reason"
+                                                        >
+                                                            <Eye className="h-4 w-4" />
+                                                        </Button>
+                                                    ) : (
+                                                        "—"
+                                                    )}
                                                 </TableCell>
+                                                {viewRevokeReason !== null && (
+                                                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                                                        <Card className="w-full max-w-md bg-background p-5 shadow-lg">
+                                                            <div className="mb-4 flex items-center justify-between">
+                                                                <h3 className="text-lg font-semibold">
+                                                                    Revoke Reason
+                                                                </h3>
+
+                                                                <Button
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    onClick={() =>
+                                                                        setViewRevokeReason(null)
+                                                                    }
+                                                                >
+                                                                    <X className="h-4 w-4" />
+                                                                </Button>
+                                                            </div>
+
+                                                            <div className="rounded-md border bg-muted/30 p-3">
+                                                                <p className="whitespace-pre-wrap break-words text-sm">
+                                                                    {viewRevokeReason}
+                                                                </p>
+                                                            </div>
+
+                                                            <div className="mt-5 flex justify-end">
+                                                                <Button
+                                                                    className="cursor-pointer"
+                                                                    variant="add"
+                                                                    onClick={() =>
+                                                                        setViewRevokeReason(null)
+                                                                    }
+                                                                >
+                                                                    Close
+                                                                </Button>
+                                                            </div>
+                                                        </Card>
+                                                    </div>
+                                                )}
 
                                                 {canShowActions && (
                                                     <TableCell className="sticky right-0 bg-card text-right">
@@ -646,11 +615,12 @@ const UpgradeDashboard = () => {
                                                                 </DropdownMenuTrigger>
 
                                                                 <DropdownMenuContent align="end">
-
                                                                     {canEdit && (
                                                                         <DropdownMenuItem
                                                                             onClick={() =>
-                                                                                handleEditRequest(item)
+                                                                                handleEditRequest(
+                                                                                    item,
+                                                                                )
                                                                             }
                                                                         >
                                                                             <Pencil className="mr-2 h-4 w-4" />
@@ -661,7 +631,9 @@ const UpgradeDashboard = () => {
                                                                     {canCorrect && (
                                                                         <DropdownMenuItem
                                                                             onClick={() =>
-                                                                                handleCreateCorrection(item)
+                                                                                handleCreateCorrection(
+                                                                                    item,
+                                                                                )
                                                                             }
                                                                         >
                                                                             <Pencil className="mr-2 h-4 w-4" />
@@ -673,14 +645,15 @@ const UpgradeDashboard = () => {
                                                                         <DropdownMenuItem
                                                                             className="text-red-600 focus:text-red-600"
                                                                             onClick={() =>
-                                                                                openRevokeDialog(item)
+                                                                                openRevokeDialog(
+                                                                                    item,
+                                                                                )
                                                                             }
                                                                         >
                                                                             <Ban className="mr-2 h-4 w-4" />
                                                                             Revoke Approval
                                                                         </DropdownMenuItem>
                                                                     )}
-
                                                                 </DropdownMenuContent>
                                                             </DropdownMenu>
                                                         )}
@@ -722,10 +695,7 @@ const UpgradeDashboard = () => {
 
                         <CardContent className="space-y-4">
                             <div className="space-y-2">
-                                <label
-                                    htmlFor="revoke-reason"
-                                    className="text-sm font-medium"
-                                >
+                                <label htmlFor="revoke-reason" className="text-sm font-medium">
                                     Revocation Reason
                                 </label>
 
@@ -733,9 +703,7 @@ const UpgradeDashboard = () => {
                                     id="revoke-reason"
                                     placeholder="Enter reason for revoking approval..."
                                     value={revokeReason}
-                                    onChange={(event) =>
-                                        setRevokeReason(event.target.value)
-                                    }
+                                    onChange={(event) => setRevokeReason(event.target.value)}
                                     rows={3}
                                     disabled={revokeLoading}
                                 />
@@ -754,17 +722,10 @@ const UpgradeDashboard = () => {
                                 <Button
                                     type="button"
                                     variant="destructive"
-                                    onClick={() =>
-                                        void handleRevokeApproval()
-                                    }
-                                    disabled={
-                                        revokeLoading ||
-                                        !revokeReason.trim()
-                                    }
+                                    onClick={() => void handleRevokeApproval()}
+                                    disabled={revokeLoading || !revokeReason.trim()}
                                 >
-                                    {revokeLoading
-                                        ? "Revoking..."
-                                        : "Revoke Approval"}
+                                    {revokeLoading ? "Revoking..." : "Revoke Approval"}
                                 </Button>
                             </div>
                         </CardContent>

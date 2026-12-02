@@ -1,4 +1,3 @@
-
 import React from "react";
 
 import { Card } from "@/components/ui/card";
@@ -22,13 +21,7 @@ import {
     TableRow,
 } from "@/components/ui/table";
 
-import {
-    RefreshCw,
-    FileSpreadsheet,
-    Search,
-    X,
-
-} from "lucide-react";
+import { RefreshCw, FileSpreadsheet, Search, X } from "lucide-react";
 
 import { toast } from "sonner";
 
@@ -37,15 +30,10 @@ import { getCompanies } from "@/services/company.service";
 
 import { useAuthStore } from "@/store/auth.store";
 
-import {
-    isSuperAdminRole,
-    canViewModule,
-} from "@/utilis/roleUtils";
+import { isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 import UserAvatar from "../common/UserAvatar";
 
-
 // TYPES
-
 
 type PayrollStatus = "DRAFT" | "CONFIRMED" | "PAID";
 
@@ -109,9 +97,7 @@ interface SummaryCard {
     className?: string;
 }
 
-
 // CONSTANTS
-
 
 const MODULE_NAME = "payroll_report";
 
@@ -133,18 +119,12 @@ const MONTHS = [
 const getYearOptions = () => {
     const currentYear = new Date().getFullYear();
 
-    return Array.from(
-        { length: 5 },
-        (_, index) => currentYear - index
-    );
+    return Array.from({ length: 5 }, (_, index) => currentYear - index);
 };
 
-const inr = (value: number) =>
-    `₹${Math.round(value).toLocaleString("en-IN")}`;
-
+const inr = (value: number) => `₹${Math.round(value).toLocaleString("en-IN")}`;
 
 // STATUS CONFIGURATION
-
 
 const STATUS_CLASSES: Record<PayrollStatus, string> = {
     DRAFT: "bg-gray-200 text-gray-700",
@@ -153,16 +133,12 @@ const STATUS_CLASSES: Record<PayrollStatus, string> = {
 };
 
 const StatusBadge = ({ status }: { status: PayrollStatus }) => (
-    <span
-        className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASSES[status]}`}
-    >
+    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASSES[status]}`}>
         {status}
     </span>
 );
 
-
 // TABLE CONFIGURATION
-
 
 const BRANCH_COLUMNS = [
     {
@@ -218,7 +194,7 @@ const EMPLOYEE_COLUMNS = [
                     </div>
                 </div>
             </div>
-        )
+        ),
     },
     // {
     //     label: "Code",
@@ -276,37 +252,20 @@ const EMPLOYEE_COLUMNS = [
     },
 ];
 
-
 // HELPERS
 
+const sumBy = <T,>(items: T[], pick: (item: T) => number) =>
+    Number(items.reduce((total, item) => total + pick(item), 0).toFixed(2));
 
-const sumBy = <T,>(
-    items: T[],
-    pick: (item: T) => number
-) =>
-    Number(
-        items.reduce((total, item) => total + pick(item), 0).toFixed(2)
-    );
-
-const fitColumns = (
-    rows: Record<string, string | number>[]
-) => {
+const fitColumns = (rows: Record<string, string | number>[]) => {
     if (rows.length === 0) return [];
 
     return Object.keys(rows[0]).map((key) => ({
-        wch:
-            Math.max(
-                key.length,
-                ...rows.map((row) =>
-                    String(row[key] ?? "").length
-                )
-            ) + 2,
+        wch: Math.max(key.length, ...rows.map((row) => String(row[key] ?? "").length)) + 2,
     }));
 };
 
-
 // PAGE
-
 
 const PayrollReport = () => {
     const currentDate = new Date();
@@ -320,13 +279,9 @@ const PayrollReport = () => {
 
     // Month / Year
 
-    const [month, setMonth] = React.useState(
-        currentDate.getMonth() + 1
-    );
+    const [month, setMonth] = React.useState(currentDate.getMonth() + 1);
 
-    const [year, setYear] = React.useState(
-        currentDate.getFullYear()
-    );
+    const [year, setYear] = React.useState(currentDate.getFullYear());
 
     // Report
 
@@ -343,9 +298,7 @@ const PayrollReport = () => {
 
     const [search, setSearch] = React.useState("");
 
-
     // LOAD COMPANIES
-
 
     React.useEffect(() => {
         if (!canViewPayrollReport || !isSuperAdmin) {
@@ -363,19 +316,13 @@ const PayrollReport = () => {
             try {
                 const response = await getCompanies();
 
-                const companyList: CompanyOption[] =
-                    response.data.data ?? [];
+                const companyList: CompanyOption[] = response.data.data ?? [];
 
                 if (!cancelled) {
                     setCompanies(companyList);
 
                     setSelectedCompanyId((current) => {
-                        if (
-                            current &&
-                            companyList.some(
-                                (company) => company.id === current
-                            )
-                        ) {
+                        if (current && companyList.some((company) => company.id === current)) {
                             return current;
                         }
 
@@ -402,9 +349,7 @@ const PayrollReport = () => {
         };
     }, [canViewPayrollReport, isSuperAdmin]);
 
-
     // LOAD PAYROLL REPORT
-
 
     const loadReport = React.useCallback(async () => {
         if (!canViewPayrollReport) {
@@ -425,7 +370,7 @@ const PayrollReport = () => {
             const response = await getMonthlyPayrollReport(
                 month,
                 year,
-                isSuperAdmin ? selectedCompanyId : undefined
+                isSuperAdmin ? selectedCompanyId : undefined,
             );
 
             setReport(response.data.data ?? response.data);
@@ -435,13 +380,7 @@ const PayrollReport = () => {
         } finally {
             setLoading(false);
         }
-    }, [
-        canViewPayrollReport,
-        month,
-        year,
-        isSuperAdmin,
-        selectedCompanyId,
-    ]);
+    }, [canViewPayrollReport, month, year, isSuperAdmin, selectedCompanyId]);
 
     // Automatically load report
 
@@ -451,64 +390,58 @@ const PayrollReport = () => {
         void loadReport();
     }, [canViewPayrollReport, loadReport]);
 
-
     // SUMMARY CARD DATA
-
 
     const summaryCards: SummaryCard[] = report
         ? [
-            {
-                title: "Employees",
-                value: report.totals.employeeCount,
-            },
-            {
-                title: "Total Gross",
-                value: inr(report.totals.totalGross),
-            },
-            {
-                title: "Total Earned",
-                value: inr(report.totals.totalEarned),
-            },
-            {
-                title: "Total Deduction",
-                value: inr(report.totals.totalDeduction),
-                className: "text-red-600",
-            },
-            {
-                title: "Total Disbursed",
-                value: inr(report.totals.totalNet),
-                className: "text-green-600",
-            },
-        ]
+              {
+                  title: "Employees",
+                  value: report.totals.employeeCount,
+              },
+              {
+                  title: "Total Gross",
+                  value: inr(report.totals.totalGross),
+              },
+              {
+                  title: "Total Earned",
+                  value: inr(report.totals.totalEarned),
+              },
+              {
+                  title: "Total Deduction",
+                  value: inr(report.totals.totalDeduction),
+                  className: "text-red-600",
+              },
+              {
+                  title: "Total Disbursed",
+                  value: inr(report.totals.totalNet),
+                  className: "text-green-600",
+              },
+          ]
         : [];
 
-
     // PAYROLL STATUS DATA
-
 
     const payrollStatuses: {
         status: PayrollStatus;
         count: number;
     }[] = report
-            ? [
-                {
-                    status: "DRAFT",
-                    count: report.totals.draftCount,
-                },
-                {
-                    status: "CONFIRMED",
-                    count: report.totals.confirmedCount,
-                },
-                {
-                    status: "PAID",
-                    count: report.totals.paidCount,
-                },
-            ]
-            : [];
-
+        ? [
+              {
+                  status: "DRAFT",
+                  count: report.totals.draftCount,
+              },
+              {
+                  status: "CONFIRMED",
+                  count: report.totals.confirmedCount,
+              },
+              {
+                  status: "PAID",
+                  count: report.totals.paidCount,
+              },
+          ]
+        : [];
 
     // FILTER EMPLOYEES
-
 
     const filteredEmployees = React.useMemo(() => {
         if (!report) return [];
@@ -517,11 +450,10 @@ const PayrollReport = () => {
 
         if (!searchValue) return report.employees;
 
-        return report.employees.filter((employee) =>
-            employee.name.toLowerCase().includes(searchValue) ||
-            (employee.employeeCode ?? "")
-                .toLowerCase()
-                .includes(searchValue)
+        return report.employees.filter(
+            (employee) =>
+                employee.name.toLowerCase().includes(searchValue) ||
+                (employee.employeeCode ?? "").toLowerCase().includes(searchValue),
         );
     }, [report, search]);
 
@@ -533,9 +465,7 @@ const PayrollReport = () => {
 
     const hasActiveFilters = search.trim() !== "";
 
-
     // EXCEL EXPORT
-
 
     const handleExport = async () => {
         if (!canViewPayrollReport || !report) return;
@@ -547,9 +477,7 @@ const PayrollReport = () => {
 
             // Create JSON sheet
 
-            const makeSheet = (
-                rows: Record<string, string | number>[]
-            ) => {
+            const makeSheet = (rows: Record<string, string | number>[]) => {
                 const worksheet = XLSX.utils.json_to_sheet(rows);
 
                 worksheet["!cols"] = fitColumns(rows);
@@ -576,10 +504,7 @@ const PayrollReport = () => {
                     Gross: sumBy(rows, (row) => row.totalGross),
                     Earned: sumBy(rows, (row) => row.totalEarned),
                     Deduction: sumBy(rows, (row) => row.totalDeduction),
-                    perDaySalary: sumBy(
-                        rows,
-                        (row) => row.totalperDaySalary
-                    ),
+                    perDaySalary: sumBy(rows, (row) => row.totalperDaySalary),
                     "Net Payable": sumBy(rows, (row) => row.totalNet),
                 },
             ];
@@ -590,7 +515,7 @@ const PayrollReport = () => {
                 (a, b) =>
                     a.branchName.localeCompare(b.branchName) ||
                     a.categoryName.localeCompare(b.categoryName) ||
-                    a.name.localeCompare(b.name)
+                    a.name.localeCompare(b.name),
             );
 
             // Employees sheet
@@ -617,10 +542,7 @@ const PayrollReport = () => {
                     Gross: sumBy(sortedEmployees, (e) => e.gross),
                     Earned: sumBy(sortedEmployees, (e) => e.earned),
                     Deduction: sumBy(sortedEmployees, (e) => e.deduction),
-                    perDaySalary: sumBy(
-                        sortedEmployees,
-                        (e) => e.perDaySalary
-                    ),
+                    perDaySalary: sumBy(sortedEmployees, (e) => e.perDaySalary),
                     "Net Payable": sumBy(sortedEmployees, (e) => e.net),
                     Status: "",
                 },
@@ -642,26 +564,15 @@ const PayrollReport = () => {
             const detailRows: (string | number)[][] = [detailHeader];
 
             const branchNames = Array.from(
-                new Set(
-                    sortedEmployees.map((employee) => employee.branchName)
-                )
+                new Set(sortedEmployees.map((employee) => employee.branchName)),
             );
 
             for (const branchName of branchNames) {
                 const members = sortedEmployees.filter(
-                    (employee) => employee.branchName === branchName
+                    (employee) => employee.branchName === branchName,
                 );
 
-                detailRows.push([
-                    branchName.toUpperCase(),
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                ]);
+                detailRows.push([branchName.toUpperCase(), "", "", "", "", "", "", ""]);
 
                 for (const employee of members) {
                     detailRows.push([
@@ -707,38 +618,25 @@ const PayrollReport = () => {
                 wch:
                     Math.max(
                         header.length,
-                        ...detailRows.map((row) =>
-                            String(row[index] ?? "").length
-                        )
+                        ...detailRows.map((row) => String(row[index] ?? "").length),
                     ) + 2,
             }));
 
             // Append sheets
 
-            XLSX.utils.book_append_sheet(
-                workbook,
-                detailSheet,
-                "Branch-wise Detail"
-            );
+            XLSX.utils.book_append_sheet(workbook, detailSheet, "Branch-wise Detail");
 
             XLSX.utils.book_append_sheet(
                 workbook,
                 makeSheet(groupRows(report.byBranch)),
-                "By Branch"
+                "By Branch",
             );
 
-            XLSX.utils.book_append_sheet(
-                workbook,
-                makeSheet(employeeRows),
-                "Employees"
-            );
+            XLSX.utils.book_append_sheet(workbook, makeSheet(employeeRows), "Employees");
 
             // Download
 
-            XLSX.writeFile(
-                workbook,
-                `payroll-report-${month}-${year}.xlsx`
-            );
+            XLSX.writeFile(workbook, `payroll-report-${month}-${year}.xlsx`);
 
             toast.success("Payroll report exported successfully.");
         } catch {
@@ -746,43 +644,33 @@ const PayrollReport = () => {
         }
     };
 
-
     // PERMISSION CHECK
-
 
     if (!canViewPayrollReport) {
         return null;
     }
 
-
     // UI
-
 
     return (
         <div className="w-full space-y-5">
-
             {/* HEADER */}
 
             <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-
                     <p className="mt-0.5 text-xs text-muted-foreground">
                         Monthly payroll summary — view and export only
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-
                     {/* COMPANY SELECT */}
 
                     {isSuperAdmin && (
                         <Select
                             value={selectedCompanyId}
                             onValueChange={setSelectedCompanyId}
-                            disabled={
-                                companiesLoading ||
-                                companies.length === 0
-                            }
+                            disabled={companiesLoading || companies.length === 0}
                         >
                             <SelectTrigger className="h-9 w-[190px]">
                                 <SelectValue
@@ -790,18 +678,15 @@ const PayrollReport = () => {
                                         companiesLoading
                                             ? "Loading companies..."
                                             : companies.length === 0
-                                                ? "No companies available"
-                                                : "Select company"
+                                              ? "No companies available"
+                                              : "Select company"
                                     }
                                 />
                             </SelectTrigger>
 
                             <SelectContent position="popper">
                                 {companies.map((company) => (
-                                    <SelectItem
-                                        key={company.id}
-                                        value={company.id}
-                                    >
+                                    <SelectItem key={company.id} value={company.id}>
                                         {company.name}
                                     </SelectItem>
                                 ))}
@@ -821,10 +706,7 @@ const PayrollReport = () => {
 
                         <SelectContent position="popper">
                             {MONTHS.map((item) => (
-                                <SelectItem
-                                    key={item.value}
-                                    value={String(item.value)}
-                                >
+                                <SelectItem key={item.value} value={String(item.value)}>
                                     {item.label}
                                 </SelectItem>
                             ))}
@@ -833,20 +715,14 @@ const PayrollReport = () => {
 
                     {/* YEAR SELECT */}
 
-                    <Select
-                        value={String(year)}
-                        onValueChange={(value) => setYear(Number(value))}
-                    >
+                    <Select value={String(year)} onValueChange={(value) => setYear(Number(value))}>
                         <SelectTrigger className="h-9 w-[100px]">
                             <SelectValue placeholder="Year" />
                         </SelectTrigger>
 
                         <SelectContent position="popper">
                             {getYearOptions().map((item) => (
-                                <SelectItem
-                                    key={item}
-                                    value={String(item)}
-                                >
+                                <SelectItem key={item} value={String(item)}>
                                     {item}
                                 </SelectItem>
                             ))}
@@ -890,10 +766,7 @@ const PayrollReport = () => {
 
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                         {summaryCards.map((item) => (
-                            <Card
-                                key={item.title}
-                                className="p-4"
-                            >
+                            <Card key={item.title} className="p-4">
                                 <p className="text-xs font-medium text-muted-foreground">
                                     {item.title}
                                 </p>
@@ -916,15 +789,10 @@ const PayrollReport = () => {
                             </span>
 
                             {payrollStatuses.map((item) => (
-                                <span
-                                    key={item.status}
-                                    className="flex items-center gap-2 text-sm"
-                                >
+                                <span key={item.status} className="flex items-center gap-2 text-sm">
                                     <StatusBadge status={item.status} />
 
-                                    <span className="font-medium">
-                                        {item.count}
-                                    </span>
+                                    <span className="font-medium">{item.count}</span>
                                 </span>
                             ))}
                         </div>
@@ -934,9 +802,7 @@ const PayrollReport = () => {
 
                     <section>
                         <div className="mb-2">
-                            <h3 className="text-sm font-semibold">
-                                Branch-wise Summary
-                            </h3>
+                            <h3 className="text-sm font-semibold">Branch-wise Summary</h3>
 
                             <p className="text-xs text-muted-foreground">
                                 Payroll totals grouped by branch
@@ -996,9 +862,7 @@ const PayrollReport = () => {
 
                     <section>
                         <div className="mb-2">
-                            <h3 className="text-sm font-semibold">
-                                Employee-wise Detail
-                            </h3>
+                            <h3 className="text-sm font-semibold">Employee-wise Detail</h3>
 
                             <p className="text-xs text-muted-foreground">
                                 Individual employee payroll details
@@ -1013,9 +877,7 @@ const PayrollReport = () => {
 
                                 <Input
                                     value={search}
-                                    onChange={(event) =>
-                                        setSearch(event.target.value)
-                                    }
+                                    onChange={(event) => setSearch(event.target.value)}
                                     placeholder="Search employee name or code..."
                                     className="h-9 w-auto pl-9"
                                 />
@@ -1037,8 +899,8 @@ const PayrollReport = () => {
 
                         <div className="mb-2 flex items-center justify-between">
                             <p className="text-xs text-muted-foreground">
-                                Showing {filteredEmployees.length} of{" "}
-                                {report.employees.length} employees
+                                Showing {filteredEmployees.length} of {report.employees.length}{" "}
+                                employees
                             </p>
                         </div>
 

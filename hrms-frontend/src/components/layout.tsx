@@ -1,7 +1,4 @@
-import {
-    SidebarProvider,
-    SidebarTrigger,
-} from "@/components/ui/sidebar";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 
 import { AppSidebar } from "@/components/app-sidebar";
 
@@ -14,11 +11,7 @@ import {
     BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
-import {
-    Outlet,
-    Link,
-    useLocation,
-} from "react-router-dom";
+import { Outlet, Link, useLocation } from "react-router-dom";
 
 import { useAuthStore } from "@/store/auth.store";
 import { ProfileDropdown } from "../profile/ProfileDropdown";
@@ -27,7 +20,6 @@ import { formatRole } from "@/utilis/roleUtils";
 export default function Layout() {
     const location = useLocation();
     const { user } = useAuthStore();
-
 
     const getPageTitle = () => {
         switch (location.pathname) {
@@ -44,10 +36,10 @@ export default function Layout() {
                 return "Attendance Report";
 
             case "/reports/leave":
-                return "Leave Report"
+                return "Leave Report";
 
             case "/reports/overtime":
-                return "Overtime Report"
+                return "Overtime Report";
 
             case "/company":
                 return "Company";
@@ -65,13 +57,16 @@ export default function Layout() {
                 return "Employee";
 
             case "/employee-upgrade/dashboard":
-                return "Employee-Dashboard"
+                return "Employee-Dashboard";
 
             case "/employee-upgrade/initiate":
-                return "employee- initiate"
+                return "employee- initiate";
 
             case "/employee-upgrade/approvals":
-                return "Aprrove-Requests"
+                return "Aprrove-Requests";
+
+            case "/employee-upgrade/history":
+                return "Upgrade History";
 
             case "/roles":
                 return "Role";
@@ -80,7 +75,7 @@ export default function Layout() {
                 return "Profile";
 
             case "/change-password":
-                return "Change-Password"
+                return "Change-Password";
 
             case "/companyusers":
                 return "companyUsers";
@@ -112,7 +107,6 @@ export default function Layout() {
             case "/onboarding":
                 return "OnboardingList";
 
-
             // case "/onboarding/:userId":
             //     return "OnboardingDetail";
 
@@ -134,16 +128,13 @@ export default function Layout() {
     // Dynamic Attendance Employee Page
     // ─────────────────────────────────────────
 
-    const isEmployeeAttendance =
-        location.pathname.startsWith("/attendance/employee/");
+    const isEmployeeAttendance = location.pathname.startsWith("/attendance/employee/");
 
     const isOnboardingDetail =
-        location.pathname.startsWith("/onboarding/") &&
-        location.pathname !== "/onboarding";
+        location.pathname.startsWith("/onboarding/") && location.pathname !== "/onboarding";
 
     const isEmployeeDetail =
-        location.pathname.startsWith("/employee/") &&
-        location.pathname !== "/employee";
+        location.pathname.startsWith("/employee/") && location.pathname !== "/employee";
 
     // ─────────────────────────────────────────
     // Current Page Title
@@ -152,21 +143,19 @@ export default function Layout() {
     const pageTitle = isEmployeeAttendance
         ? "Employee Attendance"
         : isOnboardingDetail
-            ? "Onboarding Detail"
-            : isEmployeeDetail
-                ? "Employee Detail"
-                : getPageTitle();
+          ? "Onboarding Detail"
+          : isEmployeeDetail
+            ? "Employee Detail"
+            : getPageTitle();
 
     return (
         <SidebarProvider>
             <div className="flex h-screen w-full min-w-0 overflow-hidden">
-
                 {/* Sidebar */}
                 <AppSidebar />
 
                 {/* Main Content */}
                 <main className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-4">
-
                     {/* Fixed Header */}
                     <div className="flex min-h-16 w-full shrink-0 items-center justify-between gap-3 border-b bg-background px-2">
                         {/* Sidebar Trigger + Breadcrumb */}
@@ -180,7 +169,9 @@ export default function Layout() {
                                     <BreadcrumbList>
                                         <BreadcrumbItem>
                                             <BreadcrumbLink asChild>
-                                                <Link to="/dashboard">{formatRole(user, "User")}</Link>
+                                                <Link to="/dashboard">
+                                                    {formatRole(user, "User")}
+                                                </Link>
                                             </BreadcrumbLink>
                                         </BreadcrumbItem>
 
@@ -241,19 +232,13 @@ export default function Layout() {
                     </div>
 
                     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden space-y-5 py-4">
-
-                        <h1 className="text-2xl font-medium">
-                            {pageTitle}
-                        </h1>
+                        <h1 className="text-2xl font-medium">{pageTitle}</h1>
 
                         <div className="w-full min-w-0 max-w-full">
                             <Outlet />
                         </div>
-
                     </div>
-
                 </main>
-
             </div>
         </SidebarProvider>
     );

@@ -1,4 +1,3 @@
-
 import { socket } from "@/lib/socket";
 
 export type RealtimeModule =
@@ -25,15 +24,9 @@ export interface DataChangeEvent {
 
 type RefreshHandler = () => void;
 
-const refreshRegistry = new Map<
-    RealtimeModule,
-    Set<RefreshHandler>
->();
+const refreshRegistry = new Map<RealtimeModule, Set<RefreshHandler>>();
 
-export const registerModuleRefresh = (
-    module: RealtimeModule,
-    handler: RefreshHandler
-) => {
+export const registerModuleRefresh = (module: RealtimeModule, handler: RefreshHandler) => {
     if (!refreshRegistry.has(module)) {
         refreshRegistry.set(module, new Set());
     }
@@ -62,9 +55,7 @@ socket.on("data:changed", (data: DataChangeEvent) => {
     handleDataChange(data);
 });
 
-export const subscribeToCompanyData = (
-    companyId?: string | number | null
-) => {
+export const subscribeToCompanyData = (companyId?: string | number | null) => {
     if (!socket.connected || !companyId) return;
 
     socket.emit("data:subscribe", String(companyId));

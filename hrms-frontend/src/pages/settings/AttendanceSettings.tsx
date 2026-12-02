@@ -1,14 +1,7 @@
-
 import React from "react";
 import { toast } from "sonner";
 
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-    CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -21,11 +14,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useCompanyStore } from "@/store/company.store";
 import { CompanySelector } from "@/pages/common/CompanySelector";
 
-import {
-    isSuperAdminRole,
-    canViewModule,
-    canEditInModule,
-} from "@/utilis/roleUtils";
+import { isSuperAdminRole, canViewModule, canEditInModule } from "@/utilis/roleUtils";
 
 // ─────────────────────────────────────────────
 // Constants & Types
@@ -47,10 +36,7 @@ type AttendanceSettingField = {
     id: string;
     label: string;
     description: string;
-    value: keyof Pick<
-        CompanySettings,
-        "halfDayHours" | "defaultGeoRadius"
-    >;
+    value: keyof Pick<CompanySettings, "halfDayHours" | "defaultGeoRadius">;
     type: "number";
     min: number;
     step?: number;
@@ -61,8 +47,7 @@ const ATTENDANCE_FIELDS: AttendanceSettingField[] = [
     {
         id: "half-day-hours",
         label: "Half Day Threshold (Hours)",
-        description:
-            "Working hours below this threshold are marked half-day.",
+        description: "Working hours below this threshold are marked half-day.",
         value: "halfDayHours",
         type: "number",
         min: 1,
@@ -72,8 +57,7 @@ const ATTENDANCE_FIELDS: AttendanceSettingField[] = [
     {
         id: "geo-radius",
         label: "Default Geo Fence Radius (meters)",
-        description:
-            "Default radius used when a branch has no custom geo fence.",
+        description: "Default radius used when a branch has no custom geo fence.",
         value: "defaultGeoRadius",
         type: "number",
         min: 10,
@@ -90,20 +74,13 @@ const AttendanceSettings = () => {
 
     const isSuperAdmin = isSuperAdminRole(user);
 
-    const canViewAttendanceSettings = canViewModule(
-        user,
-        MODULE_NAME
-    );
+    const canViewAttendanceSettings = canViewModule(user, MODULE_NAME);
 
-    const canEditAttendanceSettings = canEditInModule(
-        user,
-        MODULE_NAME
-    );
+    const canEditAttendanceSettings = canEditInModule(user, MODULE_NAME);
 
     const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
 
-    const [settings, setSettings] =
-        React.useState<CompanySettings | null>(null);
+    const [settings, setSettings] = React.useState<CompanySettings | null>(null);
 
     const [loading, setLoading] = React.useState(true);
     const [saving, setSaving] = React.useState(false);
@@ -135,9 +112,7 @@ const AttendanceSettings = () => {
             setSettings(null);
 
             try {
-                const response = await getSettings(
-                    isSuperAdmin ? selectedCompanyId : undefined
-                );
+                const response = await getSettings(isSuperAdmin ? selectedCompanyId : undefined);
 
                 if (requestId !== requestIdRef.current) return;
 
@@ -159,12 +134,7 @@ const AttendanceSettings = () => {
         return () => {
             requestIdRef.current += 1;
         };
-    }, [
-        user,
-        isSuperAdmin,
-        selectedCompanyId,
-        canViewAttendanceSettings,
-    ]);
+    }, [user, isSuperAdmin, selectedCompanyId, canViewAttendanceSettings]);
 
     // ─────────────────────────────────────────
     // Company Change
@@ -184,19 +154,16 @@ const AttendanceSettings = () => {
     // Update Setting Field
     // ─────────────────────────────────────────
 
-    const updateSettingField = (
-        field: keyof CompanySettings,
-        value: number
-    ) => {
+    const updateSettingField = (field: keyof CompanySettings, value: number) => {
         if (!canEditAttendanceSettings) return;
 
         setSettings((current) =>
             current
                 ? {
-                    ...current,
-                    [field]: value,
-                }
-                : current
+                      ...current,
+                      [field]: value,
+                  }
+                : current,
         );
     };
 
@@ -227,9 +194,7 @@ const AttendanceSettings = () => {
 
     const handleSave = async () => {
         if (!canEditAttendanceSettings) {
-            toast.error(
-                "You don't have permission to edit attendance settings."
-            );
+            toast.error("You don't have permission to edit attendance settings.");
             return;
         }
 
@@ -258,35 +223,23 @@ const AttendanceSettings = () => {
         try {
             const response = await updateSettings(
                 settingsToSave,
-                isSuperAdmin ? companyIdAtSubmit : undefined
+                isSuperAdmin ? companyIdAtSubmit : undefined,
             );
 
             const companyChanged =
-                isSuperAdmin &&
-                useCompanyStore.getState().selectedCompanyId !==
-                companyIdAtSubmit;
+                isSuperAdmin && useCompanyStore.getState().selectedCompanyId !== companyIdAtSubmit;
 
-            if (
-                companyChanged ||
-                saveRequestId !== saveRequestIdRef.current
-            ) {
+            if (companyChanged || saveRequestId !== saveRequestIdRef.current) {
                 return;
             }
 
             setSettings(response.data.data);
-            toast.success(
-                "Attendance settings updated successfully."
-            );
+            toast.success("Attendance settings updated successfully.");
         } catch {
             const companyChanged =
-                isSuperAdmin &&
-                useCompanyStore.getState().selectedCompanyId !==
-                companyIdAtSubmit;
+                isSuperAdmin && useCompanyStore.getState().selectedCompanyId !== companyIdAtSubmit;
 
-            if (
-                companyChanged ||
-                saveRequestId !== saveRequestIdRef.current
-            ) {
+            if (companyChanged || saveRequestId !== saveRequestIdRef.current) {
                 return;
             }
 
@@ -306,7 +259,6 @@ const AttendanceSettings = () => {
 
     return (
         <div className="flex max-w-2xl flex-col gap-4">
-
             {/* COMPANY SELECTOR */}
 
             {isSuperAdmin && (
@@ -315,8 +267,7 @@ const AttendanceSettings = () => {
                         <CardTitle>Select Company</CardTitle>
 
                         <CardDescription>
-                            Choose the company whose attendance settings
-                            you want to manage.
+                            Choose the company whose attendance settings you want to manage.
                         </CardDescription>
                     </CardHeader>
 
@@ -355,19 +306,15 @@ const AttendanceSettings = () => {
                         <CardTitle>Attendance Settings</CardTitle>
 
                         <CardDescription>
-                            Configure how attendance is calculated for your
-                            company.
+                            Configure how attendance is calculated for your company.
                         </CardDescription>
                     </CardHeader>
 
                     <CardContent className="flex flex-col gap-5">
-
                         {/* LATE MARK TIME */}
 
                         <div>
-                            <Label htmlFor="late-mark-time">
-                                Late Mark Cutoff Time
-                            </Label>
+                            <Label htmlFor="late-mark-time">Late Mark Cutoff Time</Label>
 
                             <div className="mt-1 flex flex-wrap items-center gap-2">
                                 <Input
@@ -376,34 +323,29 @@ const AttendanceSettings = () => {
                                     disabled={!canEditAttendanceSettings}
                                     value={`${String(settings.lateMarkHour).padStart(2, "0")}:${String(settings.lateMarkMinute).padStart(2, "0")}`}
                                     onChange={(event) => {
-                                        const [hour, minute] =
-                                            event.target.value
-                                                .split(":")
-                                                .map(Number);
+                                        const [hour, minute] = event.target.value
+                                            .split(":")
+                                            .map(Number);
 
-                                        if (
-                                            !Number.isFinite(hour) ||
-                                            !Number.isFinite(minute)
-                                        ) {
+                                        if (!Number.isFinite(hour) || !Number.isFinite(minute)) {
                                             return;
                                         }
 
                                         setSettings((current) =>
                                             current
                                                 ? {
-                                                    ...current,
-                                                    lateMarkHour: hour,
-                                                    lateMarkMinute: minute,
-                                                }
-                                                : current
+                                                      ...current,
+                                                      lateMarkHour: hour,
+                                                      lateMarkMinute: minute,
+                                                  }
+                                                : current,
                                         );
                                     }}
                                     className="w-35"
                                 />
 
                                 <p className="text-xs text-muted-foreground">
-                                    Employees punching in after this time
-                                    will be marked late.
+                                    Employees punching in after this time will be marked late.
                                 </p>
                             </div>
                         </div>
@@ -412,9 +354,7 @@ const AttendanceSettings = () => {
 
                         {ATTENDANCE_FIELDS.map((field) => (
                             <div key={field.id}>
-                                <Label htmlFor={field.id}>
-                                    {field.label}
-                                </Label>
+                                <Label htmlFor={field.id}>{field.label}</Label>
 
                                 <Input
                                     id={field.id}
@@ -424,10 +364,7 @@ const AttendanceSettings = () => {
                                     disabled={!canEditAttendanceSettings}
                                     value={settings[field.value]}
                                     onChange={(event) =>
-                                        updateSettingField(
-                                            field.value,
-                                            Number(event.target.value)
-                                        )
+                                        updateSettingField(field.value, Number(event.target.value))
                                     }
                                     className={`mt-1 ${field.width}`}
                                 />
@@ -445,19 +382,12 @@ const AttendanceSettings = () => {
 
                             <div className="mt-2 grid grid-cols-2 gap-2">
                                 {WEEK_DAYS.map((day) => (
-                                    <div
-                                        key={day.value}
-                                        className="flex items-center gap-2"
-                                    >
+                                    <div key={day.value} className="flex items-center gap-2">
                                         <Checkbox
                                             id={`week-off-${day.value}`}
-                                            checked={settings.weekOffDays.includes(
-                                                day.value
-                                            )}
+                                            checked={settings.weekOffDays.includes(day.value)}
                                             disabled={!canEditAttendanceSettings}
-                                            onCheckedChange={() =>
-                                                toggleWeekOff(day.value)
-                                            }
+                                            onCheckedChange={() => toggleWeekOff(day.value)}
                                         />
 
                                         <Label
@@ -471,8 +401,7 @@ const AttendanceSettings = () => {
                             </div>
 
                             <p className="mt-1 text-xs text-muted-foreground">
-                                Selected days will automatically show as
-                                week off.
+                                Selected days will automatically show as week off.
                             </p>
                         </div>
 
@@ -481,11 +410,7 @@ const AttendanceSettings = () => {
                         {canEditAttendanceSettings && (
                             <Button
                                 onClick={handleSave}
-                                disabled={
-                                    saving ||
-                                    loading ||
-                                    (isSuperAdmin && !selectedCompanyId)
-                                }
+                                disabled={saving || loading || (isSuperAdmin && !selectedCompanyId)}
                                 className="w-fit"
                             >
                                 {saving ? "Saving..." : "Save Settings"}

@@ -1,4 +1,3 @@
-
 import React from "react";
 import {
     Table,
@@ -49,8 +48,7 @@ const MODULE_NAME = "company-users";
 const Users = () => {
     const [users, setUsers] = React.useState<CompanyUser[]>([]);
     const [resetOpen, setResetOpen] = React.useState(false);
-    const [selectedUser, setSelectedUser] =
-        React.useState<CompanyUser | null>(null);
+    const [selectedUser, setSelectedUser] = React.useState<CompanyUser | null>(null);
     const [newPassword, setNewPassword] = React.useState("");
     const [showPassword, setShowPassword] = React.useState(false);
     const [isLoading, setIsLoading] = React.useState(true);
@@ -60,7 +58,6 @@ const Users = () => {
     const { user: currentUser } = useAuthStore();
 
     const isSuperAdmin = isSuperAdminRole(currentUser);
-    
 
     const canViewUsers = canViewModule(currentUser, MODULE_NAME);
     const canEditUsers = canEditInModule(currentUser, MODULE_NAME);
@@ -125,11 +122,7 @@ const Users = () => {
             toast.success(res.data.message);
 
             setUsers((prev) =>
-                prev.map((u) =>
-                    u.id === user.id
-                        ? { ...u, isActive: !u.isActive }
-                        : u
-                )
+                prev.map((u) => (u.id === user.id ? { ...u, isActive: !u.isActive } : u)),
             );
         } catch (err: any) {
             const message = err?.message || "Failed to toggle status";
@@ -171,7 +164,6 @@ const Users = () => {
 
     return (
         <div className="flex flex-col gap-4">
-
             {/* Reset Password Dialog */}
             <Dialog
                 open={resetOpen}
@@ -187,18 +179,14 @@ const Users = () => {
             >
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>
-                            Reset Password — {selectedUser?.name}
-                        </DialogTitle>
+                        <DialogTitle>Reset Password — {selectedUser?.name}</DialogTitle>
                         <DialogDescription>
                             Reset password for {selectedUser?.name}
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="flex flex-col gap-3">
-                        <Label htmlFor="newPassword">
-                            New Password
-                        </Label>
+                        <Label htmlFor="newPassword">New Password</Label>
 
                         <div className="relative">
                             <Input
@@ -206,23 +194,15 @@ const Users = () => {
                                 type={showPassword ? "text" : "password"}
                                 placeholder="Min 6 characters"
                                 value={newPassword}
-                                onChange={(e) =>
-                                    setNewPassword(e.target.value)
-                                }
+                                onChange={(e) => setNewPassword(e.target.value)}
                                 className="pr-10"
                             />
 
                             <button
                                 type="button"
-                                onClick={() =>
-                                    setShowPassword((prev) => !prev)
-                                }
+                                onClick={() => setShowPassword((prev) => !prev)}
                                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
-                                aria-label={
-                                    showPassword
-                                        ? "Hide password"
-                                        : "Show password"
-                                }
+                                aria-label={showPassword ? "Hide password" : "Show password"}
                             >
                                 {showPassword ? (
                                     <EyeOff className="h-4 w-4" />
@@ -251,9 +231,7 @@ const Users = () => {
                     autoComplete="off"
                     placeholder="Search user name..."
                     value={searchQuery}
-                    onChange={(e) =>
-                        setSearchQuery(e.target.value)
-                    }
+                    onChange={(e) => setSearchQuery(e.target.value)}
                     className="w-64"
                 />
 
@@ -265,11 +243,7 @@ const Users = () => {
                     disabled={isLoading || isRefreshing}
                     title="Refresh users"
                 >
-                    <RefreshCw
-                        className={
-                            isRefreshing ? "animate-spin" : ""
-                        }
-                    />
+                    <RefreshCw className={isRefreshing ? "animate-spin" : ""} />
                     <span>Refresh</span>
                 </Button>
             </div>
@@ -286,9 +260,7 @@ const Users = () => {
                             <TableHead>Role</TableHead>
                             <TableHead>Status</TableHead>
                             <TableHead>Created At</TableHead>
-                            {canShowActions && (
-                                <TableHead>Actions</TableHead>
-                            )}
+                            {canShowActions && <TableHead>Actions</TableHead>}
                         </TableRow>
                     </TableHeader>
 
@@ -296,7 +268,7 @@ const Users = () => {
                         {isLoading ? (
                             <TableRow>
                                 <TableCell
-                                    colSpan={(canEditUsers || canDeleteUsers) ? 8 : 7}
+                                    colSpan={canEditUsers || canDeleteUsers ? 8 : 7}
                                     className="py-8 text-center"
                                 >
                                     <div className="flex items-center justify-center gap-2 text-muted-foreground">
@@ -313,10 +285,7 @@ const Users = () => {
 
                                         <TableCell>
                                             <div className="flex items-center gap-3 min-w-[160px]">
-                                                <UserAvatar
-                                                    user={user}
-                                                    size="sm"
-                                                />
+                                                <UserAvatar user={user} size="sm" />
                                                 <span className="font-medium truncate">
                                                     {getUserName(user)}
                                                 </span>
@@ -325,14 +294,10 @@ const Users = () => {
 
                                         <TableCell>{user.email}</TableCell>
 
-                                        <TableCell>
-                                            {user.company?.name ?? "—"}
-                                        </TableCell>
+                                        <TableCell>{user.company?.name ?? "—"}</TableCell>
 
                                         <TableCell>
-                                            <Badge variant="outline">
-                                                {formatRole(user.role)}
-                                            </Badge>
+                                            <Badge variant="outline">{formatRole(user.role)}</Badge>
                                         </TableCell>
 
                                         <TableCell>
@@ -343,26 +308,19 @@ const Users = () => {
                                                         : "bg-red-100 text-red-700"
                                                 }
                                             >
-                                                {user.isActive
-                                                    ? "Active"
-                                                    : "Inactive"}
+                                                {user.isActive ? "Active" : "Inactive"}
                                             </Badge>
                                         </TableCell>
 
                                         <TableCell>
-                                            {new Date(
-                                                user.createdAt
-                                            ).toLocaleDateString()}
+                                            {new Date(user.createdAt).toLocaleDateString()}
                                         </TableCell>
 
                                         {canShowActions && (
                                             <TableCell className="sticky right-0 bg-card">
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
-                                                        <Button
-                                                            variant="ghost"
-                                                            className="p-2"
-                                                        >
+                                                        <Button variant="ghost" className="p-2">
                                                             <MoreVertical className="h-4 w-4" />
                                                         </Button>
                                                     </DropdownMenuTrigger>
@@ -372,10 +330,16 @@ const Users = () => {
                                                             <DropdownMenuItem
                                                                 className="cursor-pointer"
                                                                 variant="destructive"
-                                                                onClick={() => handleToggleStatus(user)}
-                                                                disabled={user.id === currentUser?.id}
+                                                                onClick={() =>
+                                                                    handleToggleStatus(user)
+                                                                }
+                                                                disabled={
+                                                                    user.id === currentUser?.id
+                                                                }
                                                             >
-                                                                {user.isActive ? "Deactivate" : "Activate"}
+                                                                {user.isActive
+                                                                    ? "Deactivate"
+                                                                    : "Activate"}
                                                             </DropdownMenuItem>
                                                         )}
 

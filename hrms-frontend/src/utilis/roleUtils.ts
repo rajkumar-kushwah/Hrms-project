@@ -32,25 +32,14 @@ export interface UserObject {
 }
 
 export type RoleInput =
-    | string
-    | RoleObject
-    | UserObject
-    | { role?: RoleObject | null }
-    | null
-    | undefined;
+    string | RoleObject | UserObject | { role?: RoleObject | null } | null | undefined;
 
 // ─────────────────────────────────────────────
 // Normalize Name / String Helper
 // ─────────────────────────────────────────────
 
 export const normalizeRole = (role?: string | null): string => {
-    return (
-        role
-            ?.trim()
-            .toLowerCase()
-            .replace(/\s+/g, "_")
-            .replace(/_+/g, "_") ?? ""
-    );
+    return role?.trim().toLowerCase().replace(/\s+/g, "_").replace(/_+/g, "_") ?? "";
 };
 
 // ─────────────────────────────────────────────
@@ -123,10 +112,8 @@ export const isEmployeeRole = (input: RoleInput): boolean => {
     return !isAdminRole(input);
 };
 
-// get company name profile me 
-export const getCreatedByRole = (
-    user: UserObject | null | undefined
-): string => {
+// get company name profile me
+export const getCreatedByRole = (user: UserObject | null | undefined): string => {
     return formatRole(user?.createdByUser?.role);
 };
 
@@ -134,10 +121,7 @@ export const getCreatedByRole = (
 // Formatting & User Info Helpers (Purely Dynamic)
 // ─────────────────────────────────────────────
 
-export const formatRole = (
-    input: RoleInput,
-    fallback = "—"
-): string => {
+export const formatRole = (input: RoleInput, fallback = "—"): string => {
     const roleObj = getRoleObject(input);
     const rawName = roleObj?.name?.trim();
 
@@ -158,18 +142,24 @@ export const getRoleRawName = (input: RoleInput): string => {
 };
 
 export const getUserName = (
-    user: {
-        name?: string | null;
-    } | null | undefined,
-    fallback = "User"
+    user:
+        | {
+              name?: string | null;
+          }
+        | null
+        | undefined,
+    fallback = "User",
 ): string => {
     return user?.name?.trim() || fallback;
 };
 
 export const getUserRole = (
-    user: {
-        role?: { name?: string | null } | null;
-    } | null | undefined
+    user:
+        | {
+              role?: { name?: string | null } | null;
+          }
+        | null
+        | undefined,
 ): string => {
     return normalizeRole(user?.role?.name);
 };
@@ -177,9 +167,6 @@ export const getUserRole = (
 // ─────────────────────────────────────────────────────────────
 // Universal Dynamic Module Permission Check
 // ─────────────────────────────────────────────────────────────
-
-
-
 
 // export const getUserModulePermission = (
 //     user: RoleInput,
@@ -203,11 +190,10 @@ export const getUserRole = (
 //     return modulePermission?.[action] === true;
 // };
 
-
 export const getUserModulePermission = (
     user: RoleInput,
     moduleName: string,
-    action: "canView" | "canCreate" | "canEdit" | "canDelete"
+    action: "canView" | "canCreate" | "canEdit" | "canDelete",
 ): boolean => {
     const roleObj = getRoleObject(user);
     const permissions = roleObj?.permissions;
@@ -221,7 +207,7 @@ export const getUserModulePermission = (
     return permissions.some(
         (permission) =>
             permission?.module?.name?.trim().toLowerCase() === targetModule &&
-            permission[action] === true
+            permission[action] === true,
     );
 };
 

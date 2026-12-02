@@ -1,21 +1,12 @@
-
 import { useEffect } from "react";
 import { socket } from "@/lib/socket";
 import { useAuthStore } from "@/store/auth.store";
 import { handleDataChange } from "@/lib/realtime";
 
-const SocketProvider = ({
-    children,
-}: {
-    children: React.ReactNode;
-}) => {
-    const isAuthenticated = useAuthStore(
-        (state) => state.isAuthenticated
-    );
+const SocketProvider = ({ children }: { children: React.ReactNode }) => {
+    const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
-    const isInitialized = useAuthStore(
-        (state) => state.isInitialized
-    );
+    const isInitialized = useAuthStore((state) => state.isInitialized);
 
     useEffect(() => {
         if (!isInitialized) return;

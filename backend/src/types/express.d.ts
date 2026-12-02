@@ -1,9 +1,9 @@
 import "express-serve-static-core";
-import { User } from "../generated/prisma/client";
+import type { User } from "../generated/prisma/client";
 
 declare module "express-serve-static-core" {
-  interface Request {
-    userId?: string;
-    user?: user;
-  }
+    interface Request {
+        userId?: string;
+        user?: User;
+    }
 }

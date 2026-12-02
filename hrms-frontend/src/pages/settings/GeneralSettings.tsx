@@ -1,22 +1,11 @@
-
 import React from "react";
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-    CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
-import {
-    getMyCompany,
-    getCompanies,
-    updateCompany,
-} from "@/services/company.service";
+import { getMyCompany, getCompanies, updateCompany } from "@/services/company.service";
 
 import { useAuthStore } from "@/store/auth.store";
 import { useCompanyStore } from "@/store/company.store";
@@ -24,11 +13,7 @@ import { CompanySelector } from "@/pages/common/CompanySelector";
 
 import type { Company } from "@/types/company.types";
 
-import {
-    isSuperAdminRole,
-    canViewModule,
-    canEditInModule,
-} from "@/utilis/roleUtils";
+import { isSuperAdminRole, canViewModule, canEditInModule } from "@/utilis/roleUtils";
 
 const MODULE_NAME = "settings_general";
 
@@ -74,16 +59,11 @@ const GeneralSettings = () => {
 
                     if (requestId !== requestIdRef.current) return;
 
-                    const companies: Company[] = Array.isArray(
-                        response.data?.data
-                    )
+                    const companies: Company[] = Array.isArray(response.data?.data)
                         ? response.data.data
                         : [];
 
-                    companyData =
-                        companies.find(
-                            (item) => item.id === selectedCompanyId
-                        ) ?? null;
+                    companyData = companies.find((item) => item.id === selectedCompanyId) ?? null;
                 } else {
                     const response = await getMyCompany();
 
@@ -105,9 +85,7 @@ const GeneralSettings = () => {
                 setCompany(null);
 
                 const message =
-                    error instanceof Error
-                        ? error.message
-                        : "Failed to load company details";
+                    error instanceof Error ? error.message : "Failed to load company details";
 
                 toast.error(message);
             } finally {
@@ -122,12 +100,7 @@ const GeneralSettings = () => {
         return () => {
             requestIdRef.current += 1;
         };
-    }, [
-        user,
-        isSuperAdmin,
-        selectedCompanyId,
-        canViewGeneral,
-    ]);
+    }, [user, isSuperAdmin, selectedCompanyId, canViewGeneral]);
 
     const handleSave = async () => {
         if (!canEditGeneral) {
@@ -147,10 +120,7 @@ const GeneralSettings = () => {
             return;
         }
 
-        if (
-            isSuperAdmin &&
-            selectedCompanyId !== companyIdAtSubmit
-        ) {
+        if (isSuperAdmin && selectedCompanyId !== companyIdAtSubmit) {
             toast.error("The selected company has changed. Please try again.");
             return;
         }
@@ -168,8 +138,7 @@ const GeneralSettings = () => {
 
             if (
                 isSuperAdmin &&
-                useCompanyStore.getState().selectedCompanyId !==
-                companyIdAtSubmit
+                useCompanyStore.getState().selectedCompanyId !== companyIdAtSubmit
             ) {
                 return;
             }
@@ -177,9 +146,7 @@ const GeneralSettings = () => {
             toast.success("Company details updated successfully!");
         } catch (error: unknown) {
             const message =
-                error instanceof Error
-                    ? error.message
-                    : "Failed to update company details";
+                error instanceof Error ? error.message : "Failed to update company details";
 
             toast.error(message);
         } finally {
@@ -187,15 +154,10 @@ const GeneralSettings = () => {
         }
     };
 
-    const updateCompanyField = <K extends keyof Company>(
-        field: K,
-        value: Company[K]
-    ) => {
+    const updateCompanyField = <K extends keyof Company>(field: K, value: Company[K]) => {
         if (!canEditGeneral) return;
 
-        setCompany((current) =>
-            current ? { ...current, [field]: value } : current
-        );
+        setCompany((current) => (current ? { ...current, [field]: value } : current));
     };
 
     if (!canViewGeneral) {
@@ -206,9 +168,7 @@ const GeneralSettings = () => {
         <Card>
             <CardHeader>
                 <CardTitle>General Settings</CardTitle>
-                <CardDescription>
-                    Manage company information
-                </CardDescription>
+                <CardDescription>Manage company information</CardDescription>
             </CardHeader>
 
             <CardContent className="flex flex-col gap-4">
@@ -232,89 +192,62 @@ const GeneralSettings = () => {
                 ) : (
                     <>
                         <div className="space-y-2">
-                            <Label htmlFor="company-name">
-                                Company Name
-                            </Label>
+                            <Label htmlFor="company-name">Company Name</Label>
                             <Input
                                 id="company-name"
                                 value={company.name}
                                 disabled={!canEditGeneral}
-                                onChange={(event) =>
-                                    updateCompanyField(
-                                        "name",
-                                        event.target.value
-                                    )
-                                }
+                                onChange={(event) => updateCompanyField("name", event.target.value)}
                             />
                         </div>
 
                         <div className="flex flex-col gap-3 sm:flex-row">
                             <div className="min-w-0 flex-1 space-y-2">
-                                <Label htmlFor="company-email">
-                                    Email
-                                </Label>
+                                <Label htmlFor="company-email">Email</Label>
                                 <Input
                                     id="company-email"
                                     type="email"
                                     value={company.email ?? ""}
                                     disabled={!canEditGeneral}
                                     onChange={(event) =>
-                                        updateCompanyField(
-                                            "email",
-                                            event.target.value
-                                        )
+                                        updateCompanyField("email", event.target.value)
                                     }
                                 />
                             </div>
 
                             <div className="min-w-0 flex-1 space-y-2">
-                                <Label htmlFor="company-phone">
-                                    Phone
-                                </Label>
+                                <Label htmlFor="company-phone">Phone</Label>
                                 <Input
                                     id="company-phone"
                                     value={company.phone ?? ""}
                                     disabled={!canEditGeneral}
                                     onChange={(event) =>
-                                        updateCompanyField(
-                                            "phone",
-                                            event.target.value
-                                        )
+                                        updateCompanyField("phone", event.target.value)
                                     }
                                 />
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="company-website">
-                                Website
-                            </Label>
+                            <Label htmlFor="company-website">Website</Label>
                             <Input
                                 id="company-website"
                                 value={company.website ?? ""}
                                 disabled={!canEditGeneral}
                                 onChange={(event) =>
-                                    updateCompanyField(
-                                        "website",
-                                        event.target.value
-                                    )
+                                    updateCompanyField("website", event.target.value)
                                 }
                             />
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="company-address">
-                                Address
-                            </Label>
+                            <Label htmlFor="company-address">Address</Label>
                             <Input
                                 id="company-address"
                                 value={company.address ?? ""}
                                 disabled={!canEditGeneral}
                                 onChange={(event) =>
-                                    updateCompanyField(
-                                        "address",
-                                        event.target.value
-                                    )
+                                    updateCompanyField("address", event.target.value)
                                 }
                             />
                         </div>
@@ -322,11 +255,7 @@ const GeneralSettings = () => {
                         {canEditGeneral && (
                             <Button
                                 onClick={handleSave}
-                                disabled={
-                                    saving ||
-                                    loading ||
-                                    (isSuperAdmin && !selectedCompanyId)
-                                }
+                                disabled={saving || loading || (isSuperAdmin && !selectedCompanyId)}
                                 className="w-fit"
                             >
                                 {saving ? "Saving..." : "Save Changes"}

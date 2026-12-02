@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -46,13 +45,7 @@ import { toast } from "sonner";
 import { useAuthStore } from "@/store/auth.store";
 import { CompanySelector } from "@/pages/common/CompanySelector";
 
-import {
-    getRoles,
-    getModules,
-    createRole,
-    updateRole,
-    deleteRole,
-} from "@/services/role.service";
+import { getRoles, getModules, createRole, updateRole, deleteRole } from "@/services/role.service";
 
 import { roleSchema } from "@/validation/role.validation";
 
@@ -65,11 +58,7 @@ import {
     getRoleRawName,
 } from "@/utilis/roleUtils";
 
-import type {
-    Module,
-    Permission,
-    Role,
-} from "@/types/role.types";
+import type { Module, Permission, Role } from "@/types/role.types";
 
 const DATA_SCOPE_OPTIONS = [
     { label: "Own", value: "OWN" },
@@ -86,13 +75,10 @@ const Roles = () => {
         .toLowerCase()
         .replace(/[\s-]+/g, "_");
 
-    const isSuperAdmin =
-        roleName === "super_admin" ||
-        roleName === "superadmin";
+    const isSuperAdmin = roleName === "super_admin" || roleName === "superadmin";
 
     // Company selection
-    const [selectedCompanyId, setSelectedCompanyId] =
-        useState<string | null>(null);
+    const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
 
     // PBAC permissions
     const canViewRoles = canViewModule(user, "roles");
@@ -121,22 +107,17 @@ const Roles = () => {
     const [permissions, setPermissions] = useState<Permission[]>([]);
 
     // Common Data Scope
-    const [selectedDataScope, setSelectedDataScope] =
-        useState<Permission["dataScope"]>("OWN");
+    const [selectedDataScope, setSelectedDataScope] = useState<Permission["dataScope"]>("OWN");
 
     // Selected company ID for API requests
-    const effectiveCompanyId = isSuperAdmin
-        ? selectedCompanyId ?? undefined
-        : undefined;
+    const effectiveCompanyId = isSuperAdmin ? (selectedCompanyId ?? undefined) : undefined;
 
-   
-   // Initialize permissions
-const initPermissions = useCallback(
-    (existingPermissions?: Role["permissions"]) => {
-        const initializedPermissions: Permission[] = modules.map(
-            (mod) => {
+    // Initialize permissions
+    const initPermissions = useCallback(
+        (existingPermissions?: Role["permissions"]) => {
+            const initializedPermissions: Permission[] = modules.map((mod) => {
                 const existing = existingPermissions?.find(
-                    (permission) => permission.module.id === mod.id
+                    (permission) => permission.module.id === mod.id,
                 );
 
                 return {
@@ -147,18 +128,17 @@ const initPermissions = useCallback(
                     canDelete: existing?.canDelete ?? false,
                     dataScope: existing?.dataScope ?? "OWN",
                 };
-            }
-        );
+            });
 
-        setPermissions(initializedPermissions);
+            setPermissions(initializedPermissions);
 
-        // Existing selected Data Scope ko preserve karo
-        const existingScope = existingPermissions?.[0]?.dataScope;
+            // Existing selected Data Scope ko preserve karo
+            const existingScope = existingPermissions?.[0]?.dataScope;
 
-        setSelectedDataScope(existingScope ?? "OWN");
-    },
-    [modules]
-);
+            setSelectedDataScope(existingScope ?? "OWN");
+        },
+        [modules],
+    );
 
     // Load roles
     const loadRoles = useCallback(async () => {
@@ -167,11 +147,7 @@ const initPermissions = useCallback(
             setRoles(res.data.data ?? []);
         } catch (error: any) {
             setRoles([]);
-            toast.error(
-                error?.response?.data?.message ||
-                error?.message ||
-                "Failed to load roles"
-            );
+            toast.error(error?.response?.data?.message || error?.message || "Failed to load roles");
         }
     }, [effectiveCompanyId]);
 
@@ -187,9 +163,7 @@ const initPermissions = useCallback(
             for (const parent of parents) {
                 sorted.push(parent);
 
-                const children = flat.filter(
-                    (module) => module.parentId === parent.id
-                );
+                const children = flat.filter((module) => module.parentId === parent.id);
 
                 sorted.push(...children);
             }
@@ -197,9 +171,7 @@ const initPermissions = useCallback(
             setModules(sorted);
         } catch (error: any) {
             toast.error(
-                error?.response?.data?.message ||
-                error?.message ||
-                "Failed to load modules"
+                error?.response?.data?.message || error?.message || "Failed to load modules",
             );
         }
     }, []);
@@ -242,7 +214,7 @@ const initPermissions = useCallback(
     // Toggle permissions
     const togglePermission = (
         moduleId: number,
-        action: "canView" | "canCreate" | "canEdit" | "canDelete"
+        action: "canView" | "canCreate" | "canEdit" | "canDelete",
     ) => {
         setPermissions((prev) => {
             const updatedPermissions = prev.map((permission) => {
@@ -263,10 +235,7 @@ const initPermissions = useCallback(
                 }
 
                 // Other permissions ON => View ON
-                if (
-                    action !== "canView" &&
-                    updatedPermission[action]
-                ) {
+                if (action !== "canView" && updatedPermission[action]) {
                     updatedPermission.canView = true;
                 }
 
@@ -278,14 +247,12 @@ const initPermissions = useCallback(
                     permission.canView ||
                     permission.canCreate ||
                     permission.canEdit ||
-                    permission.canDelete
+                    permission.canDelete,
             );
 
             setErrors((prevErrors) => ({
                 ...prevErrors,
-                permissions: hasPermission
-                    ? undefined
-                    : "At least one permission must be selected",
+                permissions: hasPermission ? undefined : "At least one permission must be selected",
             }));
 
             return updatedPermissions;
@@ -293,16 +260,14 @@ const initPermissions = useCallback(
     };
 
     // Update common Data Scope for all modules
-    const handleDataScopeChange = (
-        value: Permission["dataScope"]
-    ) => {
+    const handleDataScopeChange = (value: Permission["dataScope"]) => {
         setSelectedDataScope(value);
 
         setPermissions((prev) =>
             prev.map((permission) => ({
                 ...permission,
                 dataScope: value,
-            }))
+            })),
         );
     };
 
@@ -323,11 +288,7 @@ const initPermissions = useCallback(
             result.error.issues.forEach((issue) => {
                 const field = issue.path[0];
 
-                if (
-                    field === "name" ||
-                    field === "description" ||
-                    field === "permissions"
-                ) {
+                if (field === "name" || field === "description" || field === "permissions") {
                     fieldErrors[field] = issue.message;
                 }
             });
@@ -345,18 +306,11 @@ const initPermissions = useCallback(
             };
 
             if (editRole) {
-                await updateRole(
-                    editRole.id,
-                    payload,
-                    effectiveCompanyId
-                );
+                await updateRole(editRole.id, payload, effectiveCompanyId);
 
                 toast.success("Role updated successfully!");
             } else {
-                await createRole(
-                    payload,
-                    effectiveCompanyId
-                );
+                await createRole(payload, effectiveCompanyId);
 
                 toast.success("Role created successfully!");
             }
@@ -364,19 +318,12 @@ const initPermissions = useCallback(
             await loadRoles();
             handleClose();
         } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message ||
-                error?.message ||
-                "Failed to save role"
-            );
+            toast.error(error?.response?.data?.message || error?.message || "Failed to save role");
         }
     };
 
     // Form field change
-    const handleChange = (
-        field: "name" | "description",
-        value: string
-    ) => {
+    const handleChange = (field: "name" | "description", value: string) => {
         setForm((prev) => ({
             ...prev,
             [field]: value,
@@ -387,9 +334,7 @@ const initPermissions = useCallback(
 
         setErrors((prev) => ({
             ...prev,
-            [field]: result.success
-                ? undefined
-                : result.error.issues[0].message,
+            [field]: result.success ? undefined : result.error.issues[0].message,
         }));
     };
 
@@ -415,27 +360,19 @@ const initPermissions = useCallback(
             await loadRoles();
         } catch (error: any) {
             toast.error(
-                error?.response?.data?.message ||
-                error?.message ||
-                "Failed to delete role"
+                error?.response?.data?.message || error?.message || "Failed to delete role",
             );
         }
     };
 
     if (!canViewRoles) {
-        return (
-            <div>
-                You don't have permission to view roles.
-            </div>
-        );
+        return <div>You don't have permission to view roles.</div>;
     }
 
     return (
         <div className="flex flex-col gap-4">
-
             {/* Header */}
             <div className="flex items-center justify-end gap-3">
-
                 {isSuperAdmin && (
                     <div className="w-full">
                         <CompanySelector
@@ -473,11 +410,8 @@ const initPermissions = useCallback(
                 }}
             >
                 <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
-
                     <DialogHeader>
-                        <DialogTitle>
-                            {editRole ? "Edit Role" : "Create Role"}
-                        </DialogTitle>
+                        <DialogTitle>{editRole ? "Edit Role" : "Create Role"}</DialogTitle>
 
                         <DialogDescription>
                             Configure role details and module permissions.
@@ -485,47 +419,33 @@ const initPermissions = useCallback(
                     </DialogHeader>
 
                     <div className="flex flex-col gap-4">
-
                         {/* Name and Description */}
                         <div className="flex gap-3">
-
                             <div className="flex-1">
                                 <Label htmlFor="name">
-                                    Role Name{" "}
-                                    <span className="text-destructive">*</span>
+                                    Role Name <span className="text-destructive">*</span>
                                 </Label>
 
                                 <Input
                                     id="name"
                                     placeholder="e.g. HR Manager"
                                     value={form.name}
-                                    onChange={(e) =>
-                                        handleChange("name", e.target.value)
-                                    }
+                                    onChange={(e) => handleChange("name", e.target.value)}
                                 />
 
                                 {errors.name && (
-                                    <p className="text-sm text-red-600 mt-1">
-                                        {errors.name}
-                                    </p>
+                                    <p className="text-sm text-red-600 mt-1">{errors.name}</p>
                                 )}
                             </div>
 
                             <div className="flex-1">
-                                <Label htmlFor="description">
-                                    Description
-                                </Label>
+                                <Label htmlFor="description">Description</Label>
 
                                 <Input
                                     id="description"
                                     placeholder="Role description"
                                     value={form.description}
-                                    onChange={(e) =>
-                                        handleChange(
-                                            "description",
-                                            e.target.value
-                                        )
-                                    }
+                                    onChange={(e) => handleChange("description", e.target.value)}
                                 />
 
                                 {errors.description && (
@@ -548,9 +468,7 @@ const initPermissions = useCallback(
                             <Select
                                 value={selectedDataScope}
                                 onValueChange={(value) =>
-                                    handleDataScopeChange(
-                                        value as Permission["dataScope"]
-                                    )
+                                    handleDataScopeChange(value as Permission["dataScope"])
                                 }
                             >
                                 <SelectTrigger className="w-44 h-9">
@@ -559,10 +477,7 @@ const initPermissions = useCallback(
 
                                 <SelectContent>
                                     {DATA_SCOPE_OPTIONS.map((option) => (
-                                        <SelectItem
-                                            key={option.value}
-                                            value={option.value}
-                                        >
+                                        <SelectItem key={option.value} value={option.value}>
                                             {option.label}
                                         </SelectItem>
                                     ))}
@@ -572,37 +487,25 @@ const initPermissions = useCallback(
 
                         {/* Permissions Table */}
                         <div className="border rounded-lg overflow-x-auto">
-
                             <Table>
                                 <TableHeader className="bg-muted">
                                     <TableRow>
-                                        <TableHead className="min-w-48">
-                                            Module
-                                        </TableHead>
+                                        <TableHead className="min-w-48">Module</TableHead>
 
-                                        <TableHead className="text-center">
-                                            View
-                                        </TableHead>
+                                        <TableHead className="text-center">View</TableHead>
 
-                                        <TableHead className="text-center">
-                                            Create
-                                        </TableHead>
+                                        <TableHead className="text-center">Create</TableHead>
 
-                                        <TableHead className="text-center">
-                                            Edit
-                                        </TableHead>
+                                        <TableHead className="text-center">Edit</TableHead>
 
-                                        <TableHead className="text-center">
-                                            Delete
-                                        </TableHead>
+                                        <TableHead className="text-center">Delete</TableHead>
                                     </TableRow>
                                 </TableHeader>
 
                                 <TableBody>
                                     {modules.map((mod) => {
                                         const perm = permissions.find(
-                                            (permission) =>
-                                                permission.moduleId === mod.id
+                                            (permission) => permission.moduleId === mod.id,
                                         );
 
                                         return (
@@ -621,10 +524,7 @@ const initPermissions = useCallback(
                                                     <Checkbox
                                                         checked={perm?.canView ?? false}
                                                         onCheckedChange={() =>
-                                                            togglePermission(
-                                                                mod.id,
-                                                                "canView"
-                                                            )
+                                                            togglePermission(mod.id, "canView")
                                                         }
                                                     />
                                                 </TableCell>
@@ -633,10 +533,7 @@ const initPermissions = useCallback(
                                                     <Checkbox
                                                         checked={perm?.canCreate ?? false}
                                                         onCheckedChange={() =>
-                                                            togglePermission(
-                                                                mod.id,
-                                                                "canCreate"
-                                                            )
+                                                            togglePermission(mod.id, "canCreate")
                                                         }
                                                     />
                                                 </TableCell>
@@ -645,10 +542,7 @@ const initPermissions = useCallback(
                                                     <Checkbox
                                                         checked={perm?.canEdit ?? false}
                                                         onCheckedChange={() =>
-                                                            togglePermission(
-                                                                mod.id,
-                                                                "canEdit"
-                                                            )
+                                                            togglePermission(mod.id, "canEdit")
                                                         }
                                                     />
                                                 </TableCell>
@@ -657,10 +551,7 @@ const initPermissions = useCallback(
                                                     <Checkbox
                                                         checked={perm?.canDelete ?? false}
                                                         onCheckedChange={() =>
-                                                            togglePermission(
-                                                                mod.id,
-                                                                "canDelete"
-                                                            )
+                                                            togglePermission(mod.id, "canDelete")
                                                         }
                                                     />
                                                 </TableCell>
@@ -671,17 +562,11 @@ const initPermissions = useCallback(
                             </Table>
 
                             {errors.permissions && (
-                                <p className="text-sm text-red-500 p-2">
-                                    {errors.permissions}
-                                </p>
+                                <p className="text-sm text-red-500 p-2">{errors.permissions}</p>
                             )}
                         </div>
 
-                        <Button
-                            className="cursor-pointer"
-                            variant="add"
-                            onClick={handleSubmit}
-                        >
+                        <Button className="cursor-pointer" variant="add" onClick={handleSubmit}>
                             {editRole ? "Update Role" : "Create Role"}
                         </Button>
                     </div>
@@ -690,7 +575,6 @@ const initPermissions = useCallback(
 
             {/* Roles Table */}
             <div className="bg-card grid grid-cols-1 rounded border w-full overflow-x-auto">
-
                 <Table>
                     <TableHeader className="bg-muted">
                         <TableRow>
@@ -702,9 +586,7 @@ const initPermissions = useCallback(
                             <TableHead>Status</TableHead>
 
                             {(canEditRoles || canDeleteRoles) && (
-                                <TableHead className="sticky right-0 bg-muted">
-                                    Actions
-                                </TableHead>
+                                <TableHead className="sticky right-0 bg-muted">Actions</TableHead>
                             )}
                         </TableRow>
                     </TableHeader>
@@ -714,23 +596,15 @@ const initPermissions = useCallback(
                             <TableRow key={role.id}>
                                 <TableCell>{index + 1}</TableCell>
 
-                                <TableCell className="font-medium">
-                                    {formatRole(role)}
-                                </TableCell>
+                                <TableCell className="font-medium">{formatRole(role)}</TableCell>
+
+                                <TableCell>{role.description ?? "—"}</TableCell>
 
                                 <TableCell>
-                                    {role.description ?? "—"}
+                                    <Badge variant="outline">{role._count?.user ?? 0} users</Badge>
                                 </TableCell>
 
-                                <TableCell>
-                                    <Badge variant="outline">
-                                        {role._count?.user ?? 0} users
-                                    </Badge>
-                                </TableCell>
-
-                                <TableCell>
-                                    {role.company?.name ?? "Global"}
-                                </TableCell>
+                                <TableCell>{role.company?.name ?? "Global"}</TableCell>
 
                                 <TableCell>
                                     <Badge
@@ -748,10 +622,7 @@ const initPermissions = useCallback(
                                     <TableCell className="sticky right-0 bg-card">
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                >
+                                                <Button variant="ghost" size="icon">
                                                     <MoreVertical className="h-4 w-4" />
                                                 </Button>
                                             </DropdownMenuTrigger>
@@ -760,9 +631,7 @@ const initPermissions = useCallback(
                                                 {canEditRoles && (
                                                     <DropdownMenuItem
                                                         className="cursor-pointer"
-                                                        onClick={() =>
-                                                            handleEdit(role)
-                                                        }
+                                                        onClick={() => handleEdit(role)}
                                                     >
                                                         Edit
                                                     </DropdownMenuItem>
@@ -772,9 +641,7 @@ const initPermissions = useCallback(
                                                     <DropdownMenuItem
                                                         className="cursor-pointer"
                                                         variant="destructive"
-                                                        onClick={() =>
-                                                            handleDelete(role.id)
-                                                        }
+                                                        onClick={() => handleDelete(role.id)}
                                                     >
                                                         Delete
                                                     </DropdownMenuItem>
@@ -789,9 +656,7 @@ const initPermissions = useCallback(
                         {roles.length === 0 && (
                             <TableRow>
                                 <TableCell
-                                    colSpan={
-                                        canEditRoles || canDeleteRoles ? 7 : 6
-                                    }
+                                    colSpan={canEditRoles || canDeleteRoles ? 7 : 6}
                                     className="text-center text-muted-foreground py-8"
                                 >
                                     No roles found

@@ -1,4 +1,3 @@
-
 import React from "react";
 import {
     Table,
@@ -65,8 +64,7 @@ const LeaveRequestPage = () => {
     const canCreateLeaveRequest = canCreateInModule(user, MODULE_NAME);
     const canCancelLeaveRequest = canDeleteInModule(user, MODULE_NAME);
 
-    const [selectedCompanyId, setSelectedCompanyId] =
-        React.useState("");
+    const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
 
     const [leaves, setLeaves] = React.useState<LeaveRequest[]>([]);
     const [leaveTypes, setLeaveTypes] = React.useState<LeaveType[]>([]);
@@ -94,26 +92,16 @@ const LeaveRequestPage = () => {
         try {
             setLoading(true);
 
-            const res = await getMyLeaveRequests(
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            const res = await getMyLeaveRequests(isSuperAdmin ? selectedCompanyId : undefined);
 
             setLeaves(res.data.data ?? []);
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to load leaves"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to load leaves");
             setLeaves([]);
         } finally {
             setLoading(false);
         }
-    }, [
-        canViewLeaveRequest,
-        isSuperAdmin,
-        selectedCompanyId,
-    ]);
+    }, [canViewLeaveRequest, isSuperAdmin, selectedCompanyId]);
 
     const loadLeaveTypes = React.useCallback(async () => {
         if (!canCreateLeaveRequest) {
@@ -127,28 +115,16 @@ const LeaveRequestPage = () => {
         }
 
         try {
-            const res = await getLeaveTypes(
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            const res = await getLeaveTypes(isSuperAdmin ? selectedCompanyId : undefined);
 
             setLeaveTypes(
-                ((res.data.data ?? []) as LeaveType[]).filter(
-                    (leaveType) => leaveType.isActive
-                )
+                ((res.data.data ?? []) as LeaveType[]).filter((leaveType) => leaveType.isActive),
             );
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to load leave types"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to load leave types");
             setLeaveTypes([]);
         }
-    }, [
-        canCreateLeaveRequest,
-        isSuperAdmin,
-        selectedCompanyId,
-    ]);
+    }, [canCreateLeaveRequest, isSuperAdmin, selectedCompanyId]);
 
     React.useEffect(() => {
         void loadLeaves();
@@ -164,10 +140,7 @@ const LeaveRequestPage = () => {
         setErrors({});
     };
 
-    const handleChange = (
-        field: keyof typeof form,
-        value: string
-    ) => {
+    const handleChange = (field: keyof typeof form, value: string) => {
         const updatedForm = { ...form, [field]: value };
 
         setForm(updatedForm);
@@ -178,9 +151,7 @@ const LeaveRequestPage = () => {
         delete nextErrors[field];
 
         if (!result.success) {
-            const fieldError = result.error.issues.find(
-                (issue) => issue.path[0] === field
-            );
+            const fieldError = result.error.issues.find((issue) => issue.path[0] === field);
 
             if (fieldError) {
                 nextErrors[field] = fieldError.message;
@@ -221,10 +192,7 @@ const LeaveRequestPage = () => {
         try {
             setSubmitting(true);
 
-            await createLeaveRequest(
-                form,
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            await createLeaveRequest(form, isSuperAdmin ? selectedCompanyId : undefined);
 
             toast.success("Leave request submitted successfully!");
 
@@ -234,11 +202,7 @@ const LeaveRequestPage = () => {
 
             await loadLeaves();
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to submit leave request"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to submit leave request");
         } finally {
             setSubmitting(false);
         }
@@ -253,19 +217,12 @@ const LeaveRequestPage = () => {
         try {
             setCancellingId(id);
 
-            await cancelLeaveRequest(
-                id,
-                isSuperAdmin ? selectedCompanyId : undefined
-            );
+            await cancelLeaveRequest(id, isSuperAdmin ? selectedCompanyId : undefined);
 
             toast.success("Leave request cancelled");
             await loadLeaves();
         } catch (err: unknown) {
-            toast.error(
-                err instanceof Error
-                    ? err.message
-                    : "Failed to cancel leave request"
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to cancel leave request");
         } finally {
             setCancellingId(null);
         }
@@ -347,9 +304,7 @@ const LeaveRequestPage = () => {
 
                             <Select
                                 value={form.leaveTypeId}
-                                onValueChange={(value) =>
-                                    handleChange("leaveTypeId", value)
-                                }
+                                onValueChange={(value) => handleChange("leaveTypeId", value)}
                             >
                                 <SelectTrigger>
                                     <SelectValue placeholder="Select Leave Type" />
@@ -357,10 +312,7 @@ const LeaveRequestPage = () => {
 
                                 <SelectContent position="popper">
                                     {leaveTypes.map((leaveType) => (
-                                        <SelectItem
-                                            key={leaveType.id}
-                                            value={leaveType.id}
-                                        >
+                                        <SelectItem key={leaveType.id} value={leaveType.id}>
                                             {leaveType.name}
                                         </SelectItem>
                                     ))}
@@ -368,9 +320,7 @@ const LeaveRequestPage = () => {
                             </Select>
 
                             {errors.leaveTypeId && (
-                                <p className="text-sm text-red-500 mt-1">
-                                    {errors.leaveTypeId}
-                                </p>
+                                <p className="text-sm text-red-500 mt-1">{errors.leaveTypeId}</p>
                             )}
                         </div>
 
@@ -381,15 +331,11 @@ const LeaveRequestPage = () => {
                                 <Input
                                     type="date"
                                     value={form.startDate}
-                                    onChange={(e) =>
-                                        handleChange("startDate", e.target.value)
-                                    }
+                                    onChange={(e) => handleChange("startDate", e.target.value)}
                                 />
 
                                 {errors.startDate && (
-                                    <p className="text-sm text-red-500 mt-1">
-                                        {errors.startDate}
-                                    </p>
+                                    <p className="text-sm text-red-500 mt-1">{errors.startDate}</p>
                                 )}
                             </div>
 
@@ -399,15 +345,11 @@ const LeaveRequestPage = () => {
                                 <Input
                                     type="date"
                                     value={form.endDate}
-                                    onChange={(e) =>
-                                        handleChange("endDate", e.target.value)
-                                    }
+                                    onChange={(e) => handleChange("endDate", e.target.value)}
                                 />
 
                                 {errors.endDate && (
-                                    <p className="text-sm text-red-500 mt-1">
-                                        {errors.endDate}
-                                    </p>
+                                    <p className="text-sm text-red-500 mt-1">{errors.endDate}</p>
                                 )}
                             </div>
                         </div>
@@ -417,29 +359,17 @@ const LeaveRequestPage = () => {
 
                             <Input
                                 value={form.reason}
-                                onChange={(e) =>
-                                    handleChange("reason", e.target.value)
-                                }
+                                onChange={(e) => handleChange("reason", e.target.value)}
                                 placeholder="Optional"
                             />
 
                             {errors.reason && (
-                                <p className="text-sm text-red-500 mt-1">
-                                    {errors.reason}
-                                </p>
+                                <p className="text-sm text-red-500 mt-1">{errors.reason}</p>
                             )}
                         </div>
 
-                        <Button
-                            variant="add"
-                            disabled={submitting}
-                            onClick={handleSubmit}
-                        >
-                            {submitting && (
-                                <span className="mr-2">
-                                    Submitting...
-                                </span>
-                            )}
+                        <Button variant="add" disabled={submitting} onClick={handleSubmit}>
+                            {submitting && <span className="mr-2">Submitting...</span>}
                             {!submitting && "Submit Request"}
                         </Button>
                     </div>
@@ -458,9 +388,7 @@ const LeaveRequestPage = () => {
                             <TableHead>Days</TableHead>
                             <TableHead>Reason</TableHead>
                             <TableHead>Status</TableHead>
-                            {canCancelLeaveRequest && (
-                                <TableHead>Actions</TableHead>
-                            )}
+                            {canCancelLeaveRequest && <TableHead>Actions</TableHead>}
                         </TableRow>
                     </TableHeader>
 
@@ -470,18 +398,13 @@ const LeaveRequestPage = () => {
                                 <TableCell>{index + 1}</TableCell>
                                 <TableCell>
                                     <div className="flex items-center gap-2">
-                                        {leave.user && (
-                                            <UserAvatar user={leave.user} size="sm" />
-                                        )}
+                                        {leave.user && <UserAvatar user={leave.user} size="sm" />}
                                         <span className="font-medium">
                                             {leave.user?.name ?? "N/A"}
                                         </span>
                                     </div>
                                 </TableCell>
-                                <TableCell>
-
-                                    {leave.leaveType?.name}
-                                </TableCell>
+                                <TableCell>{leave.leaveType?.name}</TableCell>
 
                                 <TableCell>
                                     {new Date(leave.startDate).toLocaleDateString("en-IN")}

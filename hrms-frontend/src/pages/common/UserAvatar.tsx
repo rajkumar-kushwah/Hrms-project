@@ -1,10 +1,5 @@
-
 import React from "react";
-import {
-    Avatar,
-    AvatarFallback,
-    AvatarImage,
-} from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Loader2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
@@ -53,15 +48,12 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
     const [uploading, setUploading] = React.useState(false);
     const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
-    const [displayPhoto, setDisplayPhoto] = React.useState(
-        user.profilePhoto || undefined
-    );
+    const [displayPhoto, setDisplayPhoto] = React.useState(user.profilePhoto || undefined);
 
     const loggedInUser = useAuthStore((state) => state.user);
     const setUser = useAuthStore((state) => state.setUser);
 
-    const isOwnProfile =
-        String(loggedInUser?.id) === String(user.id);
+    const isOwnProfile = String(loggedInUser?.id) === String(user.id);
 
     const canUpload = editable && isOwnProfile;
     const hasPhoto = Boolean(displayPhoto);
@@ -78,18 +70,12 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
         };
     }, [previewUrl]);
 
-    const handleFileChange = (
-        event: React.ChangeEvent<HTMLInputElement>
-    ) => {
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
 
         if (!file) return;
 
-        const allowedTypes = [
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-        ];
+        const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
 
         if (!allowedTypes.includes(file.type)) {
             toast.error("Only JPG, PNG and WEBP images are allowed");
@@ -126,10 +112,7 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
 
             const currentUser = useAuthStore.getState().user;
 
-            if (
-                currentUser &&
-                String(currentUser.id) === String(user.id)
-            ) {
+            if (currentUser && String(currentUser.id) === String(user.id)) {
                 setUser({
                     ...currentUser,
                     profilePhoto: updatedUser.profilePhoto,
@@ -140,16 +123,13 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
             toast.success(
                 hasPhoto
                     ? "Profile photo updated successfully"
-                    : "Profile photo saved successfully"
+                    : "Profile photo saved successfully",
             );
 
             setSelectedFile(null);
             setPreviewUrl(null);
         } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message ||
-                "Failed to upload profile photo"
-            );
+            toast.error(error?.response?.data?.message || "Failed to upload profile photo");
         } finally {
             setUploading(false);
         }
@@ -160,14 +140,9 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
             {/* Avatar */}
             <div className="relative shrink-0">
                 <Avatar className={sizeClasses[size]}>
-                    <AvatarImage
-                        src={previewUrl || displayPhoto}
-                        alt={user.name || "User"}
-                    />
+                    <AvatarImage src={previewUrl || displayPhoto} alt={user.name || "User"} />
 
-                    <AvatarFallback>
-                        {getInitials(user.name)}
-                    </AvatarFallback>
+                    <AvatarFallback>{getInitials(user.name)}</AvatarFallback>
                 </Avatar>
 
                 {previewUrl && (
@@ -195,7 +170,8 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
                     />
 
                     <div className="flex flex-wrap items-center justify-center gap-2">
-                        <Button className="cursor-pointer"
+                        <Button
+                            className="cursor-pointer"
                             type="button"
                             variant="add"
                             size="sm"
@@ -206,7 +182,8 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
                             {selectedFile ? "Change File" : "Choose a File"}
                         </Button>
 
-                        <Button className="cursor-pointer"
+                        <Button
+                            className="cursor-pointer"
                             type="button"
                             variant="outline"
                             size="sm"

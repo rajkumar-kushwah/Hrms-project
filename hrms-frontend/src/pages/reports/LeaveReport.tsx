@@ -1,24 +1,11 @@
-
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import {
-    CalendarDays,
-    CheckCircle2,
-    Clock,
-    Download,
-    RefreshCw,
-    XCircle,
-    X,
-} from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock, Download, RefreshCw, XCircle, X } from "lucide-react";
 
 import { useAuthStore } from "@/store/auth.store";
 import { getCompanies } from "@/services/company.service";
 import { getLeaveReport } from "@/services/leaveReport.service";
-import {
-    getUserName,
-    isSuperAdminRole,
-    canViewModule,
-} from "@/utilis/roleUtils";
+import { getUserName, isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 
 import type {
     LeaveReportItem,
@@ -73,9 +60,7 @@ const formatDate = (date: string) => {
     });
 };
 
-const getStatusVariant = (
-    status: string
-): "default" | "secondary" | "destructive" | "outline" => {
+const getStatusVariant = (status: string): "default" | "secondary" | "destructive" | "outline" => {
     switch (status.toLowerCase()) {
         case "approved":
             return "default";
@@ -125,13 +110,7 @@ const downloadCSV = (items: LeaveReportItem[]) => {
     ]);
 
     const csvContent = [headers, ...rows]
-        .map((row) =>
-            row
-                .map((value) =>
-                    `"${String(value).replace(/"/g, '""')}"`
-                )
-                .join(",")
-        )
+        .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(","))
         .join("\n");
 
     const blob = new Blob(["\uFEFF" + csvContent], {
@@ -190,19 +169,13 @@ const LeaveReport = () => {
 
             try {
                 const response = await getCompanies();
-                const companyList: Company[] =
-                    response.data.data ?? [];
+                const companyList: Company[] = response.data.data ?? [];
 
                 if (!cancelled) {
                     setCompanies(companyList);
 
                     setSelectedCompanyId((current) => {
-                        if (
-                            current &&
-                            companyList.some(
-                                (company) => company.id === current
-                            )
-                        ) {
+                        if (current && companyList.some((company) => company.id === current)) {
                             return current;
                         }
 
@@ -256,9 +229,7 @@ const LeaveReport = () => {
                 const filters: LeaveReportFilters = {
                     ...(startDate ? { startDate } : {}),
                     ...(endDate ? { endDate } : {}),
-                    ...(search.trim()
-                        ? { search: search.trim() }
-                        : {}),
+                    ...(search.trim() ? { search: search.trim() } : {}),
                     ...(status !== "all" ? { status } : {}),
                     page,
                     limit: PAGE_LIMIT,
@@ -266,9 +237,7 @@ const LeaveReport = () => {
 
                 const result = await getLeaveReport(
                     filters,
-                    isSuperAdmin
-                        ? selectedCompanyId
-                        : undefined
+                    isSuperAdmin ? selectedCompanyId : undefined,
                 );
 
                 setReport(result);
@@ -289,7 +258,7 @@ const LeaveReport = () => {
             search,
             status,
             page,
-        ]
+        ],
     );
 
     // Report effect
@@ -359,27 +328,21 @@ const LeaveReport = () => {
 
     return (
         <div className="space-y-4">
-
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-
                     <p className="text-sm text-muted-foreground">
                         View and manage employee leave reports.
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-
                     {/* Company Dropdown */}
                     {isSuperAdmin && (
                         <Select
                             value={selectedCompanyId}
                             onValueChange={handleCompanyChange}
-                            disabled={
-                                companiesLoading ||
-                                companies.length === 0
-                            }
+                            disabled={companiesLoading || companies.length === 0}
                         >
                             <SelectTrigger className="h-9 w-[190px]">
                                 <SelectValue
@@ -387,18 +350,15 @@ const LeaveReport = () => {
                                         companiesLoading
                                             ? "Loading companies..."
                                             : companies.length === 0
-                                                ? "No companies available"
-                                                : "Select company"
+                                              ? "No companies available"
+                                              : "Select company"
                                     }
                                 />
                             </SelectTrigger>
 
                             <SelectContent position="popper">
                                 {companies.map((company) => (
-                                    <SelectItem
-                                        key={company.id}
-                                        value={company.id}
-                                    >
+                                    <SelectItem key={company.id} value={company.id}>
                                         {company.name}
                                     </SelectItem>
                                 ))}
@@ -406,7 +366,8 @@ const LeaveReport = () => {
                         </Select>
                     )}
 
-                    <Button className="cursor-pointer"
+                    <Button
+                        className="cursor-pointer"
                         variant="add"
                         size="sm"
                         onClick={handleExport}
@@ -416,20 +377,14 @@ const LeaveReport = () => {
                         Export CSV
                     </Button>
 
-                    <Button className="cursor-pointer"
+                    <Button
+                        className="cursor-pointer"
                         variant="add"
                         size="sm"
                         onClick={() => void fetchReport(true)}
-                        disabled={
-                            loading ||
-                            refreshing ||
-                            (isSuperAdmin && !selectedCompanyId)
-                        }
+                        disabled={loading || refreshing || (isSuperAdmin && !selectedCompanyId)}
                     >
-                        <RefreshCw
-                            className={`${refreshing ? "animate-spin" : ""
-                                }`}
-                        />
+                        <RefreshCw className={`${refreshing ? "animate-spin" : ""}`} />
                         <span>Refresh</span>
                     </Button>
                 </div>
@@ -439,7 +394,6 @@ const LeaveReport = () => {
             <Card>
                 <CardContent className="p-4">
                     <div className="flex flex-wrap items-center gap-2">
-
                         <Input
                             type="search"
                             placeholder="Search employee..."
@@ -483,25 +437,16 @@ const LeaveReport = () => {
                             </SelectTrigger>
 
                             <SelectContent position="popper">
-                                <SelectItem value="all">
-                                    All Status
-                                </SelectItem>
-                                <SelectItem value="Pending">
-                                    Pending
-                                </SelectItem>
-                                <SelectItem value="Approved">
-                                    Approved
-                                </SelectItem>
-                                <SelectItem value="Rejected">
-                                    Rejected
-                                </SelectItem>
-                                <SelectItem value="Cancelled">
-                                    Cancelled
-                                </SelectItem>
+                                <SelectItem value="all">All Status</SelectItem>
+                                <SelectItem value="Pending">Pending</SelectItem>
+                                <SelectItem value="Approved">Approved</SelectItem>
+                                <SelectItem value="Rejected">Rejected</SelectItem>
+                                <SelectItem value="Cancelled">Cancelled</SelectItem>
                             </SelectContent>
                         </Select>
 
-                        <Button className="cursor-pointer"
+                        <Button
+                            className="cursor-pointer"
                             variant="add"
                             size="sm"
                             onClick={handleClearFilters}
@@ -522,13 +467,9 @@ const LeaveReport = () => {
                         <Card key={item.title}>
                             <CardContent className="flex items-center justify-between">
                                 <div>
-                                    <p className="text-xs text-muted-foreground">
-                                        {item.title}
-                                    </p>
+                                    <p className="text-xs text-muted-foreground">{item.title}</p>
 
-                                    <p className="mt-1 text-xl font-semibold">
-                                        {item.value}
-                                    </p>
+                                    <p className="mt-1 text-xl font-semibold">{item.value}</p>
                                 </div>
 
                                 <Icon className="h-5 w-5 text-muted-foreground" />
@@ -593,10 +534,7 @@ const LeaveReport = () => {
                                             {/* Employee */}
                                             <TableCell>
                                                 <div className="flex items-center gap-2">
-                                                    <UserAvatar
-                                                        user={item.user}
-                                                        size="sm"
-                                                    />
+                                                    <UserAvatar user={item.user} size="sm" />
 
                                                     <div>
                                                         <div className="font-medium">
@@ -611,36 +549,22 @@ const LeaveReport = () => {
                                             </TableCell>
 
                                             {/* Employee Code */}
-                                            <TableCell>
-                                                {item.user.employeeCode ?? "—"}
-                                            </TableCell>
+                                            <TableCell>{item.user.employeeCode ?? "—"}</TableCell>
 
                                             {/* Branch */}
-                                            <TableCell>
-                                                {item.user.branch?.name ?? "—"}
-                                            </TableCell>
+                                            <TableCell>{item.user.branch?.name ?? "—"}</TableCell>
 
                                             {/* Category */}
-                                            <TableCell>
-                                                {item.user.category?.name ?? "—"}
-                                            </TableCell>
+                                            <TableCell>{item.user.category?.name ?? "—"}</TableCell>
 
                                             {/* Leave Type */}
-                                            <TableCell>
-                                                {item.leaveType.name}
-                                            </TableCell>
+                                            <TableCell>{item.leaveType.name}</TableCell>
 
-                                            <TableCell>
-                                                {formatDate(item.startDate)}
-                                            </TableCell>
+                                            <TableCell>{formatDate(item.startDate)}</TableCell>
 
-                                            <TableCell>
-                                                {formatDate(item.endDate)}
-                                            </TableCell>
+                                            <TableCell>{formatDate(item.endDate)}</TableCell>
 
-                                            <TableCell>
-                                                {item.totalDays}
-                                            </TableCell>
+                                            <TableCell>{item.totalDays}</TableCell>
 
                                             <TableCell>
                                                 <Badge variant={getStatusVariant(item.status)}>
@@ -648,9 +572,7 @@ const LeaveReport = () => {
                                                 </Badge>
                                             </TableCell>
 
-                                            <TableCell>
-                                                {formatDate(item.createdAt)}
-                                            </TableCell>
+                                            <TableCell>{formatDate(item.createdAt)}</TableCell>
                                         </TableRow>
                                     ))
                                 )}
@@ -659,60 +581,53 @@ const LeaveReport = () => {
                     </div>
 
                     {/* Pagination */}
-                    {report &&
-                        report.pagination.totalPages > 1 && (
-                            <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+                    {report && report.pagination.totalPages > 1 && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+                            <p className="text-sm text-muted-foreground">
+                                Page {report.pagination.page} of {report.pagination.totalPages} (
+                                {report.pagination.total} records)
+                            </p>
 
-                                <p className="text-sm text-muted-foreground">
-                                    Page {report.pagination.page} of{" "}
-                                    {report.pagination.totalPages} (
-                                    {report.pagination.total} records)
-                                </p>
+                            <Pagination className="mx-0 w-auto justify-end">
+                                <PaginationContent>
+                                    <PaginationItem>
+                                        <PaginationPrevious
+                                            onClick={() =>
+                                                setPage((current) => Math.max(1, current - 1))
+                                            }
+                                            className={
+                                                page <= 1
+                                                    ? "pointer-events-none opacity-50"
+                                                    : "cursor-pointer"
+                                            }
+                                        />
+                                    </PaginationItem>
 
-                                <Pagination className="mx-0 w-auto justify-end">
-                                    <PaginationContent>
-                                        <PaginationItem>
-                                            <PaginationPrevious
-                                                onClick={() =>
-                                                    setPage((current) =>
-                                                        Math.max(1, current - 1)
-                                                    )
-                                                }
-                                                className={
-                                                    page <= 1
-                                                        ? "pointer-events-none opacity-50"
-                                                        : "cursor-pointer"
-                                                }
-                                            />
-                                        </PaginationItem>
+                                    <PaginationItem>
+                                        <PaginationLink isActive>{page}</PaginationLink>
+                                    </PaginationItem>
 
-                                        <PaginationItem>
-                                            <PaginationLink isActive>
-                                                {page}
-                                            </PaginationLink>
-                                        </PaginationItem>
-
-                                        <PaginationItem>
-                                            <PaginationNext
-                                                onClick={() =>
-                                                    setPage((current) =>
-                                                        Math.min(
-                                                            report.pagination.totalPages,
-                                                            current + 1
-                                                        )
-                                                    )
-                                                }
-                                                className={
-                                                    page >= report.pagination.totalPages
-                                                        ? "pointer-events-none opacity-50"
-                                                        : "cursor-pointer"
-                                                }
-                                            />
-                                        </PaginationItem>
-                                    </PaginationContent>
-                                </Pagination>
-                            </div>
-                        )}
+                                    <PaginationItem>
+                                        <PaginationNext
+                                            onClick={() =>
+                                                setPage((current) =>
+                                                    Math.min(
+                                                        report.pagination.totalPages,
+                                                        current + 1,
+                                                    ),
+                                                )
+                                            }
+                                            className={
+                                                page >= report.pagination.totalPages
+                                                    ? "pointer-events-none opacity-50"
+                                                    : "cursor-pointer"
+                                            }
+                                        />
+                                    </PaginationItem>
+                                </PaginationContent>
+                            </Pagination>
+                        </div>
+                    )}
                 </CardContent>
             </Card>
         </div>

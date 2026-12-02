@@ -1,4 +1,3 @@
-
 export interface Category {
     id: string;
     name: string;
@@ -9,11 +8,11 @@ export interface Category {
     branch?: {
         id: string;
         name: string;
-    }
+    };
     company?: {
         id: string;
         name: string;
-    }
+    };
 }
 
 export interface CreateCategoryPayload {

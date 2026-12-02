@@ -1,4 +1,3 @@
-
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -16,10 +15,7 @@ import {
 import { getMonthlyAttendanceSheet } from "@/services/attendance.service";
 import { getCompanies } from "@/services/company.service";
 import { useAuthStore } from "@/store/auth.store";
-import {
-    canViewModule,
-    isSuperAdminRole,
-} from "@/utilis/roleUtils";
+import { canViewModule, isSuperAdminRole } from "@/utilis/roleUtils";
 import UserAvatar from "../common/UserAvatar";
 
 // --------------------------------------------------
@@ -121,9 +117,7 @@ const CELL: Record<DayStatus, { code: string; cls: string }> = {
     },
 };
 
-const LEGEND = (Object.keys(CELL) as DayStatus[]).filter(
-    (status) => status !== "Future"
-);
+const LEGEND = (Object.keys(CELL) as DayStatus[]).filter((status) => status !== "Future");
 
 const MONTHS = [
     "January",
@@ -146,22 +140,14 @@ const WEEKDAY_LETTER = ["S", "M", "T", "W", "T", "F", "S"];
 // Helpers
 // --------------------------------------------------
 
-const getErrorMessage = (
-    error: unknown,
-    fallback: string
-): string => {
+const getErrorMessage = (error: unknown, fallback: string): string => {
     const apiError = error as ApiError;
 
-    return (
-        apiError.response?.data?.message ??
-        apiError.message ??
-        fallback
-    );
+    return apiError.response?.data?.message ?? apiError.message ?? fallback;
 };
 
 const summarize = (days: DayStatus[]) => {
-    const count = (status: DayStatus) =>
-        days.filter((day) => day === status).length;
+    const count = (status: DayStatus) => days.filter((day) => day === status).length;
 
     const halfDay = count("Half-day");
     const absent = count("Absent");
@@ -174,10 +160,7 @@ const summarize = (days: DayStatus[]) => {
         weekOff: count("Week Off"),
         paidLeave: count("Paid Leave"),
         unpaidLeave,
-        unpaidDays:
-            absent +
-            unpaidLeave +
-            halfDay * 0.5,
+        unpaidDays: absent + unpaidLeave + halfDay * 0.5,
     };
 };
 
@@ -195,29 +178,19 @@ const MonthlySheet = () => {
     const canViewAttendance = canViewModule(user, MODULE_NAME);
     const isSuperAdmin = isSuperAdminRole(user);
 
-    const [month, setMonth] = React.useState(
-        today.getMonth() + 1
-    );
+    const [month, setMonth] = React.useState(today.getMonth() + 1);
 
-    const [year, setYear] = React.useState(
-        today.getFullYear()
-    );
+    const [year, setYear] = React.useState(today.getFullYear());
 
     const [search, setSearch] = React.useState("");
 
-    const [companies, setCompanies] = React.useState<CompanyOption[]>(
-        []
-    );
+    const [companies, setCompanies] = React.useState<CompanyOption[]>([]);
 
-    const [selectedCompanyId, setSelectedCompanyId] =
-        React.useState("");
+    const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
 
-    const [companiesLoading, setCompaniesLoading] =
-        React.useState(false);
+    const [companiesLoading, setCompaniesLoading] = React.useState(false);
 
-    const [data, setData] = React.useState<
-        SheetResponse | MyAttendanceRecord[] | null
-    >(null);
+    const [data, setData] = React.useState<SheetResponse | MyAttendanceRecord[] | null>(null);
 
     const [loading, setLoading] = React.useState(true);
 
@@ -241,8 +214,7 @@ const MonthlySheet = () => {
             try {
                 const response = await getCompanies();
 
-                const companyList: CompanyOption[] =
-                    response.data.data ?? [];
+                const companyList: CompanyOption[] = response.data.data ?? [];
 
                 if (cancelled) return;
 
@@ -253,12 +225,7 @@ const MonthlySheet = () => {
                     setCompanies([]);
                     setSelectedCompanyId("");
 
-                    toast.error(
-                        getErrorMessage(
-                            error,
-                            "Failed to load companies"
-                        )
-                    );
+                    toast.error(getErrorMessage(error, "Failed to load companies"));
                 }
             } finally {
                 if (!cancelled) {
@@ -301,7 +268,7 @@ const MonthlySheet = () => {
                 const response = await getMonthlyAttendanceSheet(
                     month,
                     year,
-                    isSuperAdmin ? selectedCompanyId : undefined
+                    isSuperAdmin ? selectedCompanyId : undefined,
                 );
 
                 if (!cancelled) {
@@ -311,12 +278,7 @@ const MonthlySheet = () => {
                 if (!cancelled) {
                     setData(null);
 
-                    toast.error(
-                        getErrorMessage(
-                            error,
-                            "Failed to load monthly sheet"
-                        )
-                    );
+                    toast.error(getErrorMessage(error, "Failed to load monthly sheet"));
                 }
             } finally {
                 if (!cancelled) {
@@ -338,14 +300,7 @@ const MonthlySheet = () => {
         return () => {
             cancelled = true;
         };
-    }, [
-        canViewAttendance,
-        month,
-        year,
-        isSuperAdmin,
-        selectedCompanyId,
-        companiesLoading,
-    ]);
+    }, [canViewAttendance, month, year, isSuperAdmin, selectedCompanyId, companiesLoading]);
 
     // ----------------------------------------------
     // Prepare days
@@ -353,10 +308,7 @@ const MonthlySheet = () => {
 
     const daysInMonth = new Date(year, month, 0).getDate();
 
-    const dayNumbers = Array.from(
-        { length: daysInMonth },
-        (_, index) => index + 1
-    );
+    const dayNumbers = Array.from({ length: daysInMonth }, (_, index) => index + 1);
 
     // ----------------------------------------------
     // Prepare employee rows
@@ -370,23 +322,14 @@ const MonthlySheet = () => {
         if (Array.isArray(data)) {
             const records = data as MyAttendanceRecord[];
 
-            const days: DayStatus[] = Array.from(
-                { length: daysInMonth },
-                (_, index) => {
-                    const currentDate = new Date(
-                        year,
-                        month - 1,
-                        index + 1
-                    );
+            const days: DayStatus[] = Array.from({ length: daysInMonth }, (_, index) => {
+                const currentDate = new Date(year, month - 1, index + 1);
 
-                    const currentDay = new Date();
-                    currentDay.setHours(0, 0, 0, 0);
+                const currentDay = new Date();
+                currentDay.setHours(0, 0, 0, 0);
 
-                    return currentDate > currentDay
-                        ? "Future"
-                        : "Absent";
-                }
-            );
+                return currentDate > currentDay ? "Future" : "Absent";
+            });
 
             const statusMap: Record<string, DayStatus> = {
                 Present: "Present",
@@ -402,18 +345,14 @@ const MonthlySheet = () => {
             for (const record of records) {
                 const recordDate = new Date(record.date);
 
-                if (
-                    recordDate.getMonth() !== month - 1 ||
-                    recordDate.getFullYear() !== year
-                ) {
+                if (recordDate.getMonth() !== month - 1 || recordDate.getFullYear() !== year) {
                     continue;
                 }
 
                 const dayIndex = recordDate.getDate() - 1;
 
                 if (dayIndex >= 0 && dayIndex < days.length) {
-                    days[dayIndex] =
-                        statusMap[record.status] ?? "Absent";
+                    days[dayIndex] = statusMap[record.status] ?? "Absent";
                 }
             }
 
@@ -442,9 +381,7 @@ const MonthlySheet = () => {
         return list.filter(
             (employee) =>
                 employee.name.toLowerCase().includes(query) ||
-                (employee.employeeCode ?? "")
-                    .toLowerCase()
-                    .includes(query)
+                (employee.employeeCode ?? "").toLowerCase().includes(query),
         );
     }, [data, search, daysInMonth, month, year]);
 
@@ -468,27 +405,19 @@ const MonthlySheet = () => {
                     <Select
                         value={selectedCompanyId}
                         onValueChange={setSelectedCompanyId}
-                        disabled={
-                            companiesLoading ||
-                            companies.length === 0
-                        }
+                        disabled={companiesLoading || companies.length === 0}
                     >
                         <SelectTrigger className="w-56">
                             <SelectValue
                                 placeholder={
-                                    companiesLoading
-                                        ? "Loading companies..."
-                                        : "Select company"
+                                    companiesLoading ? "Loading companies..." : "Select company"
                                 }
                             />
                         </SelectTrigger>
 
                         <SelectContent position="popper">
                             {companies.map((company) => (
-                                <SelectItem
-                                    key={company.id}
-                                    value={company.id}
-                                >
+                                <SelectItem key={company.id} value={company.id}>
                                     {company.name}
                                 </SelectItem>
                             ))}
@@ -496,22 +425,14 @@ const MonthlySheet = () => {
                     </Select>
                 )}
 
-                <Select
-                    value={String(month)}
-                    onValueChange={(value) =>
-                        setMonth(Number(value))
-                    }
-                >
+                <Select value={String(month)} onValueChange={(value) => setMonth(Number(value))}>
                     <SelectTrigger className="w-36">
                         <SelectValue />
                     </SelectTrigger>
 
                     <SelectContent position="popper">
                         {MONTHS.map((label, index) => (
-                            <SelectItem
-                                key={label}
-                                value={String(index + 1)}
-                            >
+                            <SelectItem key={label} value={String(index + 1)}>
                                 {label}
                             </SelectItem>
                         ))}
@@ -521,12 +442,7 @@ const MonthlySheet = () => {
                 <Input
                     type="number"
                     value={year}
-                    onChange={(event) =>
-                        setYear(
-                            Number(event.target.value) ||
-                            today.getFullYear()
-                        )
-                    }
+                    onChange={(event) => setYear(Number(event.target.value) || today.getFullYear())}
                     className="w-24"
                 />
 
@@ -536,24 +452,17 @@ const MonthlySheet = () => {
                     autoComplete="off"
                     placeholder="Search employee name or code..."
                     value={search}
-                    onChange={(event) =>
-                        setSearch(event.target.value)
-                    }
+                    onChange={(event) => setSearch(event.target.value)}
                     className="w-64"
                 />
 
-                <span className="text-sm text-muted-foreground">
-                    {employees.length} employees
-                </span>
+                <span className="text-sm text-muted-foreground">{employees.length} employees</span>
             </div>
 
             {/* LEGEND */}
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                 {LEGEND.map((status) => (
-                    <span
-                        key={status}
-                        className="flex items-center gap-1.5"
-                    >
+                    <span key={status} className="flex items-center gap-1.5">
                         <span
                             className={`inline-flex h-5 min-w-6 items-center justify-center rounded px-1 text-[10px] font-medium ${CELL[status].cls}`}
                         >
@@ -599,11 +508,7 @@ const MonthlySheet = () => {
                                         <div className="text-[10px] font-normal">
                                             {
                                                 WEEKDAY_LETTER[
-                                                new Date(
-                                                    year,
-                                                    month - 1,
-                                                    day
-                                                ).getDay()
+                                                    new Date(year, month - 1, day).getDay()
                                                 ]
                                             }
                                         </div>
@@ -664,16 +569,13 @@ const MonthlySheet = () => {
                                         key={employee.userId}
                                         className="cursor-pointer hover:bg-muted/50"
                                         onClick={() =>
-                                            navigate(
-                                                `/attendance/employee/${employee.userId}`,
-                                                {
-                                                    state: {
-                                                        companyId: isSuperAdmin
-                                                            ? selectedCompanyId
-                                                            : undefined,
-                                                    },
-                                                }
-                                            )
+                                            navigate(`/attendance/employee/${employee.userId}`, {
+                                                state: {
+                                                    companyId: isSuperAdmin
+                                                        ? selectedCompanyId
+                                                        : undefined,
+                                                },
+                                            })
                                         }
                                     >
                                         <td className="sticky left-0 z-10 bg-card px-3 py-2">
@@ -681,9 +583,7 @@ const MonthlySheet = () => {
                                                 <UserAvatar user={employee} size="sm" />
 
                                                 <div>
-                                                    <p className="font-medium">
-                                                        {employee.name}
-                                                    </p>
+                                                    <p className="font-medium">{employee.name}</p>
 
                                                     <p className="text-xs text-muted-foreground">
                                                         {employee.employeeCode ?? "—"}
@@ -696,17 +596,12 @@ const MonthlySheet = () => {
                                         </td>
 
                                         {dayNumbers.map((day) => {
-                                            const status =
-                                                employee.days[day - 1] ??
-                                                "Future";
+                                            const status = employee.days[day - 1] ?? "Future";
 
                                             const cell = CELL[status];
 
                                             return (
-                                                <td
-                                                    key={day}
-                                                    className="text-center"
-                                                >
+                                                <td key={day} className="text-center">
                                                     <div
                                                         title={`${day} ${MONTHS[month - 1]} · ${status}`}
                                                         className={`mx-auto flex h-7 w-7 items-center justify-center rounded text-[11px] font-medium ${cell.cls}`}
@@ -717,24 +612,12 @@ const MonthlySheet = () => {
                                             );
                                         })}
 
-                                        <td className="px-2 text-center">
-                                            {totals.present}
-                                        </td>
-                                        <td className="px-2 text-center">
-                                            {totals.halfDay}
-                                        </td>
-                                        <td className="px-2 text-center">
-                                            {totals.absent}
-                                        </td>
-                                        <td className="px-2 text-center">
-                                            {totals.paidLeave}
-                                        </td>
-                                        <td className="px-2 text-center">
-                                            {totals.unpaidLeave}
-                                        </td>
-                                        <td className="px-2 text-center">
-                                            {totals.weekOff}
-                                        </td>
+                                        <td className="px-2 text-center">{totals.present}</td>
+                                        <td className="px-2 text-center">{totals.halfDay}</td>
+                                        <td className="px-2 text-center">{totals.absent}</td>
+                                        <td className="px-2 text-center">{totals.paidLeave}</td>
+                                        <td className="px-2 text-center">{totals.unpaidLeave}</td>
+                                        <td className="px-2 text-center">{totals.weekOff}</td>
                                         <td className="px-2 text-center font-semibold text-red-600">
                                             {totals.unpaidDays}
                                         </td>
