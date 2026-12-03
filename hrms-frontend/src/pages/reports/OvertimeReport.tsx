@@ -1,11 +1,17 @@
 import React from "react";
 import { toast } from "sonner";
-
-import { FileSpreadsheet, RefreshCw, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, FileSpreadsheet, RefreshCw, Search } from "lucide-react";
+import {
+    flexRender,
+    getCoreRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type SortingState,
+} from "@tanstack/react-table";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-
 import {
     Select,
     SelectContent,
@@ -13,7 +19,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-
 import {
     Table,
     TableBody,
@@ -25,15 +30,11 @@ import {
 
 import { getOvertimeReport } from "@/services/overtimeReport.service";
 import { getCompanies } from "@/services/company.service";
-
 import { useAuthStore } from "@/store/auth.store";
-
 import { isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 import UserAvatar from "../common/UserAvatar";
 
-// ─────────────────────────────────────────────
 // TYPES
-// ─────────────────────────────────────────────
 
 interface Company {
     id: string;
@@ -80,15 +81,9 @@ interface SummaryCard {
     value: string | number;
 }
 
-interface TableColumn {
-    label: string;
-    className?: string;
-    render: (record: OvertimeRecord) => React.ReactNode;
-}
+type ExportRow = Record<string, string | number>;
 
-// ─────────────────────────────────────────────
 // CONSTANTS
-// ─────────────────────────────────────────────
 
 const PAGE_LIMIT = 10;
 const MODULE_NAME = "overtime_report";
@@ -106,11 +101,7 @@ const EMPTY_PAGINATION: Pagination = {
     totalPages: 0,
 };
 
-// ─────────────────────────────────────────────
 // HELPERS
-// ─────────────────────────────────────────────
-
-// Current month in YYYY-MM format
 
 const getCurrentMonth = (): string => {
     const date = new Date();
@@ -118,11 +109,8 @@ const getCurrentMonth = (): string => {
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 };
 
-// Get selected month's date range
-
 const getMonthDateRange = (monthValue: string) => {
     const [year, month] = monthValue.split("-").map(Number);
-
     const lastDay = new Date(year, month, 0).getDate();
 
     return {
@@ -131,20 +119,14 @@ const getMonthDateRange = (monthValue: string) => {
     };
 };
 
-// Format hours
+const formatHours = (hours: number): string => `${Number(hours || 0).toFixed(2)} hrs`;
 
-const formatHours = (hours: number) => `${Number(hours || 0).toFixed(2)} hrs`;
-
-// Format date
-
-const formatDate = (date: string) =>
+const formatDate = (date: string): string =>
     new Date(date).toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "short",
         year: "numeric",
     });
-
-// Error message
 
 const getErrorMessage = (error: unknown): string => {
     if (typeof error === "object" && error !== null && "response" in error) {
@@ -164,16 +146,10 @@ const getErrorMessage = (error: unknown): string => {
         }
     }
 
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Failed to load overtime report.";
+    return error instanceof Error ? error.message : "Failed to load overtime report.";
 };
 
-// Excel column widths
-
-const getColumnWidths = (rows: Record<string, string | number>[]) => {
+const getColumnWidths = (rows: ExportRow[]) => {
     if (!rows.length) return [];
 
     return Object.keys(rows[0]).map((key) => ({
@@ -181,56 +157,7 @@ const getColumnWidths = (rows: Record<string, string | number>[]) => {
     }));
 };
 
-// ─────────────────────────────────────────────
-// TABLE CONFIGURATION
-// ─────────────────────────────────────────────
-
-const TABLE_COLUMNS: TableColumn[] = [
-    {
-        label: "Date",
-        render: (record) => formatDate(record.date),
-    },
-    {
-        label: "Employee",
-        render: (record) => (
-            <div className="flex items-center gap-2">
-                <UserAvatar user={record} size="sm" />
-
-                <div>
-                    <p className="font-medium">{record.employeeName}</p>
-
-                    <p className="text-xs text-muted-foreground">{record.email}</p>
-                </div>
-            </div>
-        ),
-    },
-    {
-        label: "Employee Code",
-        render: (record) => record.employeeCode ?? "—",
-    },
-    {
-        label: "Branch",
-        render: (record) => record.branch || "—",
-    },
-    {
-        label: "Category",
-        render: (record) => record.category || "—",
-    },
-    {
-        label: "Working Hours",
-        className: "text-right",
-        render: (record) => formatHours(record.workingHours),
-    },
-    {
-        label: "Overtime Hours",
-        className: "text-right font-semibold text-primary",
-        render: (record) => formatHours(record.overtimeHours),
-    },
-];
-
-// ─────────────────────────────────────────────
 // EXCEL CONFIGURATION
-// ─────────────────────────────────────────────
 
 const EXPORT_COLUMNS = [
     {
@@ -267,74 +194,153 @@ const EXPORT_COLUMNS = [
     },
 ];
 
-// ─────────────────────────────────────────────
+// TABLE COLUMNS
+
+const TABLE_COLUMNS: ColumnDef<OvertimeRecord>[] = [
+    {
+        accessorKey: "date",
+        header: "Date",
+        cell: ({ row }) => formatDate(row.original.date),
+    },
+    {
+        accessorKey: "employeeName",
+        header: "Employee",
+        cell: ({ row }) => {
+            const record = row.original;
+
+            return (
+                <div className="flex items-center gap-2">
+                    <UserAvatar user={record} size="sm" />
+
+                    <div>
+                        <p className="font-medium">{record.employeeName}</p>
+                        <p className="text-xs text-muted-foreground">{record.email}</p>
+                    </div>
+                </div>
+            );
+        },
+    },
+    {
+        accessorKey: "employeeCode",
+        header: "Employee Code",
+        cell: ({ row }) => row.original.employeeCode ?? "—",
+    },
+    {
+        accessorKey: "branch",
+        header: "Branch",
+        cell: ({ row }) => row.original.branch || "—",
+    },
+    {
+        accessorKey: "category",
+        header: "Category",
+        cell: ({ row }) => row.original.category || "—",
+    },
+    {
+        accessorKey: "workingHours",
+        header: "Working Hours",
+        cell: ({ row }) => formatHours(row.original.workingHours),
+    },
+    {
+        accessorKey: "overtimeHours",
+        header: "Overtime Hours",
+        cell: ({ row }) => (
+            <span className="font-semibold text-primary">
+                {formatHours(row.original.overtimeHours)}
+            </span>
+        ),
+    },
+];
+
+// SORTABLE HEADER
+
+const SortableHeader = ({
+    label,
+    sorted,
+    onClick,
+}: {
+    label: string;
+    sorted: false | "asc" | "desc";
+    onClick: () => void;
+}) => (
+    <button
+        type="button"
+        onClick={onClick}
+        className="inline-flex items-center gap-1.5 font-medium"
+    >
+        {label}
+        {sorted === "asc" ? (
+            <ArrowUp className="h-3.5 w-3.5" />
+        ) : sorted === "desc" ? (
+            <ArrowDown className="h-3.5 w-3.5" />
+        ) : (
+            <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+        )}
+    </button>
+);
+
 // PAGE
-// ─────────────────────────────────────────────
 
 const OvertimeReport = () => {
     const user = useAuthStore((state) => state.user);
 
-    // Permissions
-
     const canViewOvertimeReport = canViewModule(user, MODULE_NAME);
-
     const isSuperAdmin = isSuperAdminRole(user);
 
-    // Report states
+    // REPORT STATES
 
     const [records, setRecords] = React.useState<OvertimeRecord[]>([]);
     const [summary, setSummary] = React.useState<Summary>(EMPTY_SUMMARY);
-
     const [pagination, setPagination] = React.useState<Pagination>(EMPTY_PAGINATION);
 
-    // Company states
+    // COMPANY STATES
 
     const [companies, setCompanies] = React.useState<Company[]>([]);
     const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
 
-    // Filters
+    // FILTER STATES
 
     const [selectedMonth, setSelectedMonth] = React.useState(getCurrentMonth);
-
     const [search, setSearch] = React.useState("");
-
-    // Loading states
-
     const [page, setPage] = React.useState(1);
+
+    // LOADING STATES
+
     const [companiesLoading, setCompaniesLoading] = React.useState(false);
     const [loading, setLoading] = React.useState(false);
     const [isSpinning, setIsSpinning] = React.useState(false);
 
-    // ─────────────────────────────────────────
+    // TABLE SORTING
+
+    const [sorting, setSorting] = React.useState<SortingState>([]);
+
+    // REQUEST TRACKING
+
+    const requestIdRef = React.useRef(0);
+
     // SUMMARY CARDS
-    // ─────────────────────────────────────────
 
-    const summaryCards: SummaryCard[] = [
-        {
-            label: "Total Overtime Hours",
-            value: formatHours(summary.totalOvertimeHours),
-        },
-        {
-            label: "Employees with Overtime",
-            value: summary.employeesWithOvertime,
-        },
-        {
-            label: "Total Overtime Days",
-            value: summary.totalOvertimeDays,
-        },
-    ];
+    const summaryCards = React.useMemo<SummaryCard[]>(
+        () => [
+            {
+                label: "Total Overtime Hours",
+                value: formatHours(summary.totalOvertimeHours),
+            },
+            {
+                label: "Employees with Overtime",
+                value: summary.employeesWithOvertime,
+            },
+            {
+                label: "Total Overtime Days",
+                value: summary.totalOvertimeDays,
+            },
+        ],
+        [summary],
+    );
 
-    // ─────────────────────────────────────────
     // LOAD COMPANIES
-    // ─────────────────────────────────────────
 
     React.useEffect(() => {
-        if (!canViewOvertimeReport || !isSuperAdmin) {
-            setCompanies([]);
-            setSelectedCompanyId("");
-            setCompaniesLoading(false);
-            return;
-        }
+        if (!canViewOvertimeReport || !isSuperAdmin) return;
 
         let cancelled = false;
 
@@ -343,12 +349,15 @@ const OvertimeReport = () => {
 
             try {
                 const response = await getCompanies();
-                const payload = response.data.data;
+                const payload: unknown = response.data.data;
 
                 const list: Company[] = Array.isArray(payload)
-                    ? payload
-                    : Array.isArray(payload?.companies)
-                      ? payload.companies
+                    ? (payload as Company[])
+                    : typeof payload === "object" &&
+                        payload !== null &&
+                        "companies" in payload &&
+                        Array.isArray(payload.companies)
+                      ? (payload.companies as Company[])
                       : [];
 
                 if (cancelled) return;
@@ -363,11 +372,11 @@ const OvertimeReport = () => {
                     return list.length === 1 ? list[0].id : "";
                 });
             } catch (error) {
-                if (!cancelled) {
-                    toast.error(getErrorMessage(error));
-                    setCompanies([]);
-                    setSelectedCompanyId("");
-                }
+                if (cancelled) return;
+
+                toast.error(getErrorMessage(error));
+                setCompanies([]);
+                setSelectedCompanyId("");
             } finally {
                 if (!cancelled) {
                     setCompaniesLoading(false);
@@ -382,11 +391,11 @@ const OvertimeReport = () => {
         };
     }, [canViewOvertimeReport, isSuperAdmin]);
 
-    // ─────────────────────────────────────────
     // LOAD OVERTIME REPORT
-    // ─────────────────────────────────────────
 
     const loadReport = React.useCallback(async () => {
+        const requestId = ++requestIdRef.current;
+
         if (!canViewOvertimeReport) {
             setRecords([]);
             setSummary(EMPTY_SUMMARY);
@@ -419,6 +428,8 @@ const OvertimeReport = () => {
                 limit: PAGE_LIMIT,
             });
 
+            if (requestId !== requestIdRef.current) return;
+
             if (!response?.success) {
                 throw new Error(response?.message || "Failed to load overtime report.");
             }
@@ -426,24 +437,24 @@ const OvertimeReport = () => {
             const result = response.data as Report;
 
             setRecords(Array.isArray(result?.data) ? result.data : []);
-
             setSummary(result?.summary ?? EMPTY_SUMMARY);
-
             setPagination(result?.pagination ?? EMPTY_PAGINATION);
-        } catch (error: unknown) {
+        } catch (error) {
+            if (requestId !== requestIdRef.current) return;
+
             setRecords([]);
             setSummary(EMPTY_SUMMARY);
             setPagination(EMPTY_PAGINATION);
 
             toast.error(getErrorMessage(error));
         } finally {
-            setLoading(false);
+            if (requestId === requestIdRef.current) {
+                setLoading(false);
+            }
         }
     }, [canViewOvertimeReport, selectedMonth, search, isSuperAdmin, selectedCompanyId, page]);
 
-    // ─────────────────────────────────────────
     // AUTOMATIC REPORT FETCH
-    // ─────────────────────────────────────────
 
     React.useEffect(() => {
         if (!canViewOvertimeReport) return;
@@ -452,12 +463,28 @@ const OvertimeReport = () => {
             void loadReport();
         }, 300);
 
-        return () => clearTimeout(timeout);
+        return () => {
+            clearTimeout(timeout);
+            requestIdRef.current += 1;
+        };
     }, [canViewOvertimeReport, loadReport]);
 
-    // ─────────────────────────────────────────
+    // TANSTACK TABLE
+
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: records,
+        columns: TABLE_COLUMNS,
+        state: {
+            sorting,
+        },
+        onSortingChange: setSorting,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        manualPagination: true,
+    });
+
     // FILTER HANDLERS
-    // ─────────────────────────────────────────
 
     const handleClear = () => {
         if (!canViewOvertimeReport) return;
@@ -484,9 +511,7 @@ const OvertimeReport = () => {
 
     const hasActiveFilters = selectedMonth !== getCurrentMonth() || search.trim() !== "";
 
-    // ─────────────────────────────────────────
     // REFRESH
-    // ─────────────────────────────────────────
 
     const handleRefresh = async () => {
         if (!canViewOvertimeReport) return;
@@ -494,15 +519,16 @@ const OvertimeReport = () => {
         setIsSpinning(true);
 
         try {
-            await Promise.all([loadReport(), new Promise((resolve) => setTimeout(resolve, 700))]);
+            await Promise.all([
+                loadReport(),
+                new Promise<void>((resolve) => setTimeout(resolve, 700)),
+            ]);
         } finally {
             setIsSpinning(false);
         }
     };
 
-    // ─────────────────────────────────────────
     // EXCEL EXPORT
-    // ─────────────────────────────────────────
 
     const handleExport = async () => {
         if (!canViewOvertimeReport) return;
@@ -515,11 +541,12 @@ const OvertimeReport = () => {
         try {
             const XLSX = await import("xlsx");
 
-            const rows = records.map((record) =>
-                Object.fromEntries(
-                    EXPORT_COLUMNS.map((column) => [column.label, column.getValue(record)]),
-                ),
-            ) as Record<string, string | number>[];
+            const rows: ExportRow[] = records.map(
+                (record) =>
+                    Object.fromEntries(
+                        EXPORT_COLUMNS.map((column) => [column.label, column.getValue(record)]),
+                    ) as ExportRow,
+            );
 
             const worksheet = XLSX.utils.json_to_sheet(rows);
 
@@ -537,17 +564,13 @@ const OvertimeReport = () => {
         }
     };
 
-    // ─────────────────────────────────────────
     // PERMISSION CHECK
-    // ─────────────────────────────────────────
 
     if (!canViewOvertimeReport) {
         return null;
     }
 
-    // ─────────────────────────────────────────
     // UI
-    // ─────────────────────────────────────────
 
     return (
         <div className="space-y-4 p-1">
@@ -573,8 +596,6 @@ const OvertimeReport = () => {
             {/* FILTERS */}
 
             <div className="flex flex-wrap items-center justify-end gap-2">
-                {/* COMPANY FILTER */}
-
                 {isSuperAdmin && (
                     <Select
                         value={selectedCompanyId}
@@ -607,8 +628,6 @@ const OvertimeReport = () => {
                     </Select>
                 )}
 
-                {/* MONTH FILTER */}
-
                 <input
                     type="month"
                     value={selectedMonth}
@@ -616,8 +635,6 @@ const OvertimeReport = () => {
                     onChange={(event) => handleMonthChange(event.target.value)}
                     className="h-9 rounded-md border bg-background px-3 text-sm"
                 />
-
-                {/* EMPLOYEE SEARCH */}
 
                 <div className="relative w-full sm:w-[220px]">
                     <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -631,8 +648,6 @@ const OvertimeReport = () => {
                     />
                 </div>
 
-                {/* CLEAR */}
-
                 <Button
                     variant="outline"
                     size="sm"
@@ -642,8 +657,6 @@ const OvertimeReport = () => {
                 >
                     Clear
                 </Button>
-
-                {/* EXPORT */}
 
                 <Button
                     variant="add"
@@ -657,7 +670,7 @@ const OvertimeReport = () => {
                 </Button>
             </div>
 
-            {/* COMPANY SELECTION */}
+            {/* COMPANY SELECTION / REPORT */}
 
             {isSuperAdmin && !selectedCompanyId ? (
                 <div className="py-12 text-center text-sm text-muted-foreground">
@@ -697,20 +710,45 @@ const OvertimeReport = () => {
                         <div className="overflow-x-auto rounded border bg-card">
                             <Table>
                                 <TableHeader className="bg-muted">
-                                    <TableRow>
-                                        {TABLE_COLUMNS.map((column) => (
-                                            <TableHead
-                                                key={column.label}
-                                                className={column.className}
-                                            >
-                                                {column.label}
-                                            </TableHead>
-                                        ))}
-                                    </TableRow>
+                                    {table.getHeaderGroups().map((headerGroup) => (
+                                        <TableRow key={headerGroup.id}>
+                                            {headerGroup.headers.map((header) => (
+                                                <TableHead
+                                                    key={header.id}
+                                                    className={
+                                                        header.column.id === "workingHours" ||
+                                                        header.column.id === "overtimeHours"
+                                                            ? "text-right"
+                                                            : undefined
+                                                    }
+                                                >
+                                                    {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                                                        <SortableHeader
+                                                            label={String(
+                                                                flexRender(
+                                                                    header.column.columnDef.header,
+                                                                    header.getContext(),
+                                                                ),
+                                                            )}
+                                                            sorted={header.column.getIsSorted()}
+                                                            onClick={
+                                                                header.column.getToggleSortingHandler() as () => void
+                                                            }
+                                                        />
+                                                    ) : (
+                                                        flexRender(
+                                                            header.column.columnDef.header,
+                                                            header.getContext(),
+                                                        )
+                                                    )}
+                                                </TableHead>
+                                            ))}
+                                        </TableRow>
+                                    ))}
                                 </TableHeader>
 
                                 <TableBody>
-                                    {records.length === 0 ? (
+                                    {table.getRowModel().rows.length === 0 ? (
                                         <TableRow>
                                             <TableCell
                                                 colSpan={TABLE_COLUMNS.length}
@@ -720,14 +758,22 @@ const OvertimeReport = () => {
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        records.map((record) => (
-                                            <TableRow key={record.id}>
-                                                {TABLE_COLUMNS.map((column) => (
+                                        table.getRowModel().rows.map((row) => (
+                                            <TableRow key={row.id}>
+                                                {row.getVisibleCells().map((cell) => (
                                                     <TableCell
-                                                        key={column.label}
-                                                        className={column.className}
+                                                        key={cell.id}
+                                                        className={
+                                                            cell.column.id === "workingHours" ||
+                                                            cell.column.id === "overtimeHours"
+                                                                ? "text-right"
+                                                                : undefined
+                                                        }
                                                     >
-                                                        {column.render(record)}
+                                                        {flexRender(
+                                                            cell.column.columnDef.cell,
+                                                            cell.getContext(),
+                                                        )}
                                                     </TableCell>
                                                 ))}
                                             </TableRow>

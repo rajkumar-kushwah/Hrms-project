@@ -18,6 +18,11 @@ interface UserAvatarProps {
     className?: string;
 }
 
+interface UploadedPhoto {
+    userId: string;
+    url: string | undefined;
+}
+
 const sizeClasses = {
     sm: "h-8 w-8",
     md: "h-10 w-10",
@@ -37,6 +42,27 @@ const getInitials = (name?: string | null) => {
         .toUpperCase();
 };
 
+function getUploadErrorMessage(error: unknown): string {
+    if (typeof error === "object" && error !== null && "response" in error) {
+        const response = error.response;
+
+        if (typeof response === "object" && response !== null && "data" in response) {
+            const data = response.data;
+
+            if (
+                typeof data === "object" &&
+                data !== null &&
+                "message" in data &&
+                typeof data.message === "string"
+            ) {
+                return data.message;
+            }
+        }
+    }
+
+    return error instanceof Error ? error.message : "Failed to upload profile photo";
+}
+
 const UserAvatar: React.FC<UserAvatarProps> = ({
     user,
     size = "md",
@@ -48,19 +74,21 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
     const [uploading, setUploading] = React.useState(false);
     const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
     const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
-    const [displayPhoto, setDisplayPhoto] = React.useState(user.profilePhoto || undefined);
+
+    const [uploadedPhoto, setUploadedPhoto] = React.useState<UploadedPhoto | null>(null);
 
     const loggedInUser = useAuthStore((state) => state.user);
     const setUser = useAuthStore((state) => state.setUser);
 
     const isOwnProfile = String(loggedInUser?.id) === String(user.id);
-
     const canUpload = editable && isOwnProfile;
-    const hasPhoto = Boolean(displayPhoto);
 
-    React.useEffect(() => {
-        setDisplayPhoto(user.profilePhoto || undefined);
-    }, [user.profilePhoto]);
+    const displayPhoto =
+        uploadedPhoto?.userId === String(user.id)
+            ? uploadedPhoto.url
+            : user.profilePhoto || undefined;
+
+    const hasPhoto = Boolean(displayPhoto);
 
     React.useEffect(() => {
         return () => {
@@ -100,7 +128,7 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
     };
 
     const handleSavePhoto = async () => {
-        if (!selectedFile) return;
+        if (!selectedFile || uploading) return;
 
         try {
             setUploading(true);
@@ -108,7 +136,10 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
             const response = await uploadProfilePhoto(selectedFile);
             const updatedUser = response.data.data;
 
-            setDisplayPhoto(updatedUser.profilePhoto);
+            setUploadedPhoto({
+                userId: String(user.id),
+                url: updatedUser.profilePhoto || undefined,
+            });
 
             const currentUser = useAuthStore.getState().user;
 
@@ -128,8 +159,8 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
 
             setSelectedFile(null);
             setPreviewUrl(null);
-        } catch (error: any) {
-            toast.error(error?.response?.data?.message || "Failed to upload profile photo");
+        } catch (error: unknown) {
+            toast.error(getUploadErrorMessage(error));
         } finally {
             setUploading(false);
         }
@@ -137,7 +168,6 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
 
     return (
         <div className={`flex flex-col items-center gap-3 ${className}`}>
-            {/* Avatar */}
             <div className="relative shrink-0">
                 <Avatar className={sizeClasses[size]}>
                     <AvatarImage src={previewUrl || displayPhoto} alt={user.name || "User"} />
@@ -158,7 +188,6 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
                 )}
             </div>
 
-            {/* Upload Buttons */}
             {canUpload && (
                 <>
                     <input

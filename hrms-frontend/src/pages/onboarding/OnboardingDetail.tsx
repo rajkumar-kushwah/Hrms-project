@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import {
     ArrowLeft,
@@ -35,10 +35,12 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+
 import { getUserName } from "@/utilis/roleUtils";
 import UserAvatar from "../common/UserAvatar";
 
 type Stage = "OFFER" | "JOINING" | "DOCUMENTS" | "TRAINING" | "ACTIVE";
+
 type DocumentInputType = "FILE_UPLOAD" | "DOCUMENT_NUMBER" | "EITHER";
 
 interface ChecklistItem {
@@ -106,26 +108,43 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
             }
         ).response;
 
-        if (response?.data?.message) return response.data.message;
+        if (response?.data?.message) {
+            return response.data.message;
+        }
     }
 
     return error instanceof Error ? error.message : fallback;
 };
 
-const getDocumentInputType = (item: ChecklistItem): DocumentInputType =>
-    item.documentInputType ?? "FILE_UPLOAD";
+const formatDate = (date: string | null | undefined): string => {
+    if (!date) return "Not set";
 
-const getProgress = (data: OnboardingDetailData) => {
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+        return "Not available";
+    }
+
+    return parsedDate.toLocaleDateString("en-GB");
+};
+
+const getDocumentInputType = (item: ChecklistItem): DocumentInputType => {
+    return item.documentInputType ?? "FILE_UPLOAD";
+};
+
+const getProgress = (data: OnboardingDetailData): number => {
     const items = stages.flatMap((stage) => data.itemsByStage[stage] ?? []);
+
     const requiredItems = items.filter((item) => item.isRequired);
 
     if (requiredItems.length === 0) return 0;
 
     const completed = requiredItems.filter((item) => item.isCompleted).length;
+
     return Math.round((completed / requiredItems.length) * 100);
 };
 
-const isStageCompleted = (data: OnboardingDetailData, stage: Stage) => {
+const isStageCompleted = (data: OnboardingDetailData, stage: Stage): boolean => {
     const requiredItems = (data.itemsByStage[stage] ?? []).filter((item) => item.isRequired);
 
     return requiredItems.length > 0 && requiredItems.every((item) => item.isCompleted);
@@ -139,18 +158,23 @@ const getStatusBadge = (status: OnboardingDetailData["status"]) => {
                     In Progress
                 </Badge>
             );
+
         case "ON_HOLD":
             return (
                 <Badge className="border-none bg-amber-100 text-amber-700 hover:bg-amber-100">
                     On Hold
                 </Badge>
             );
+
         case "COMPLETED":
             return (
                 <Badge className="border-none bg-emerald-100 text-emerald-700 hover:bg-emerald-100">
                     Completed
                 </Badge>
             );
+
+        default:
+            return null;
     }
 };
 
@@ -162,41 +186,91 @@ export default function OnboardingDetail() {
     const companyId = searchParams.get("companyId") ?? undefined;
 
     const [data, setData] = useState<OnboardingDetailData | null>(null);
+
     const [loading, setLoading] = useState(true);
+
     const [togglingItemId, setTogglingItemId] = useState<string | null>(null);
+
     const [submittingItemId, setSubmittingItemId] = useState<string | null>(null);
+
     const [statusUpdating, setStatusUpdating] = useState(false);
+
     const [uploadDialogItemId, setUploadDialogItemId] = useState<string | null>(null);
 
     const [documentForms, setDocumentForms] = useState<Record<string, DocumentForm>>({});
 
+    // Load onboarding details
+
+    const requestIdRef = useRef(0);
+
     const loadDetail = useCallback(
         async (showLoader = true) => {
-            if (!userId) {
-                setData(null);
-                setLoading(false);
-                return;
+            if (!userId) return;
+
+            const requestId = ++requestIdRef.current;
+
+            if (showLoader) {
+                setLoading(true);
             }
 
             try {
-                if (showLoader) setLoading(true);
-
                 const response = await getOnboardingDetail(userId, companyId);
+
+                if (requestId !== requestIdRef.current) return;
+
                 setData(response.data ?? null);
             } catch (error: unknown) {
+                if (requestId !== requestIdRef.current) return;
+
                 setData(null);
+
                 toast.error(getErrorMessage(error, "Failed to load onboarding details."));
             } finally {
-                setLoading(false);
+                if (requestId === requestIdRef.current) {
+                    setLoading(false);
+                }
             }
         },
         [userId, companyId],
     );
 
     useEffect(() => {
-        void loadDetail();
-    }, [loadDetail]);
+        let active = true;
+        const requestId = ++requestIdRef.current;
 
+        if (!userId) {
+            return () => {
+                active = false;
+                requestIdRef.current += 1;
+            };
+        }
+
+        getOnboardingDetail(userId, companyId)
+            .then((response) => {
+                if (!active || requestId !== requestIdRef.current) return;
+
+                setData(response.data ?? null);
+            })
+            .catch((error: unknown) => {
+                if (!active || requestId !== requestIdRef.current) return;
+
+                setData(null);
+
+                toast.error(getErrorMessage(error, "Failed to load onboarding details."));
+            })
+            .finally(() => {
+                if (!active || requestId !== requestIdRef.current) return;
+
+                setLoading(false);
+            });
+
+        return () => {
+            active = false;
+            requestIdRef.current += 1;
+        };
+    }, [userId, companyId]);
+
+    // Update document form
     const updateDocumentForm = <K extends keyof DocumentForm>(
         itemId: string,
         field: K,
@@ -212,20 +286,26 @@ export default function OnboardingDetail() {
         }));
     };
 
+    // Validate selected document
     const handleFileChange = (itemId: string, event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0] ?? null;
+
         if (!file) return;
 
         if (file.size > MAX_FILE_SIZE) {
             toast.error("Maximum file size is 5 MB.");
+
             event.target.value = "";
+
             updateDocumentForm(itemId, "file", null);
             return;
         }
 
         if (!ALLOWED_FILE_TYPES.includes(file.type)) {
             toast.error("Only PDF, JPG and PNG files are allowed.");
+
             event.target.value = "";
+
             updateDocumentForm(itemId, "file", null);
             return;
         }
@@ -233,6 +313,7 @@ export default function OnboardingDetail() {
         updateDocumentForm(itemId, "file", file);
     };
 
+    // Toggle checklist item
     const handleToggle = async (item: ChecklistItem, checked: boolean) => {
         if (!data || togglingItemId || submittingItemId) return;
 
@@ -252,8 +333,10 @@ export default function OnboardingDetail() {
         }
 
         const previousData = data;
+
         setTogglingItemId(item.id);
 
+        // Optimistic update
         setData({
             ...data,
             itemsByStage: {
@@ -272,16 +355,20 @@ export default function OnboardingDetail() {
 
         try {
             await toggleChecklistItem(item.id, companyId);
+
             await loadDetail(false);
+
             toast.success("Checklist updated successfully.");
         } catch (error: unknown) {
             setData(previousData);
+
             toast.error(getErrorMessage(error, "Failed to update checklist item."));
         } finally {
             setTogglingItemId(null);
         }
     };
 
+    // Submit document
     const handleDocumentSubmit = async (item: ChecklistItem) => {
         if (!data || togglingItemId || submittingItemId) return;
 
@@ -356,10 +443,14 @@ export default function OnboardingDetail() {
 
             setDocumentForms((previous) => ({
                 ...previous,
-                [item.id]: { file: null, documentNumber: "" },
+                [item.id]: {
+                    file: null,
+                    documentNumber: "",
+                },
             }));
 
             setUploadDialogItemId(null);
+
             toast.success("Document submitted successfully.");
         } catch (error: unknown) {
             toast.error(getErrorMessage(error, "Document submission failed."));
@@ -368,6 +459,7 @@ export default function OnboardingDetail() {
         }
     };
 
+    // Hold or resume onboarding
     const handleStatusChange = async (status: "IN_PROGRESS" | "ON_HOLD") => {
         if (!userId || statusUpdating) return;
 
@@ -375,6 +467,7 @@ export default function OnboardingDetail() {
 
         try {
             await setOnboardingStatus(userId, status, companyId);
+
             await loadDetail(false);
 
             toast.success(status === "ON_HOLD" ? "Onboarding put on hold." : "Onboarding resumed.");
@@ -385,7 +478,8 @@ export default function OnboardingDetail() {
         }
     };
 
-    if (loading) {
+    // Loading state
+    if (loading && userId) {
         return (
             <div className="mx-auto max-w-6xl space-y-6 p-6">
                 <Skeleton className="h-10 w-32" />
@@ -395,10 +489,12 @@ export default function OnboardingDetail() {
         );
     }
 
-    if (!data) {
+    // Empty state
+    if (!userId || !data) {
         return (
             <div className="flex flex-col items-center justify-center gap-4 py-20">
                 <p className="text-muted-foreground">Onboarding details not found.</p>
+
                 <Button variant="add" onClick={() => navigate("/onboarding")}>
                     Back to Onboarding
                 </Button>
@@ -407,17 +503,20 @@ export default function OnboardingDetail() {
     }
 
     const progress = getProgress(data);
+
     const currentStageIndex = stages.indexOf(data.currentStage);
+
     const isReadOnly = data.status !== "IN_PROGRESS";
 
     return (
         <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+            {/* Header actions */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <Button
                     variant="add"
                     size="sm"
                     onClick={() => navigate("/onboarding")}
-                    className="gap-2 cursor-pointer"
+                    className="cursor-pointer gap-2"
                 >
                     <ArrowLeft className="h-4 w-4" />
                     Back to List
@@ -451,30 +550,33 @@ export default function OnboardingDetail() {
                 </div>
             </div>
 
+            {/* Employee information */}
             <div className="border-b pb-5">
-                <div>
-                    <div className="flex items-center gap-3 min-w-[160px]">
-                        <UserAvatar user={data.user} size="lg" />
-                        <span className="text-2xl font-bold tracking-tightfont-medium truncate">
-                            {getUserName(data.user)}
-                        </span>
-                    </div>
+                <div className="flex min-w-0 items-center gap-3">
+                    <UserAvatar user={data.user} size="lg" />
+
+                    <span className="truncate text-2xl font-bold tracking-tight">
+                        {getUserName(data.user)}
+                    </span>
                 </div>
-                {/* <h1 className="text-2xl font-bold tracking-tight">{getUserName(data.user)}</h1> */}
+
                 <p className="mt-1 text-sm text-muted-foreground">
                     {data.user.designation || "Employee"}
                     {" · "}
                     {data.user.employeeCode || "N/A"}
                 </p>
+
                 <p className="mt-2 text-xs text-muted-foreground">
                     Employee onboarding checklist and document verification
                 </p>
             </div>
 
+            {/* Summary cards */}
             <div className="overflow-hidden rounded-xl border">
                 <CardContent className="grid grid-cols-2 divide-x divide-y p-0 md:grid-cols-4 md:divide-y-0">
                     <div className="p-4">
                         <p className="text-xs uppercase text-muted-foreground">Current Stage</p>
+
                         <p className="mt-2 text-lg font-semibold">
                             {stageLabels[data.currentStage]}
                         </p>
@@ -482,18 +584,14 @@ export default function OnboardingDetail() {
 
                     <div className="p-4">
                         <p className="text-xs uppercase text-muted-foreground">Start Date</p>
-                        <p className="mt-2 text-lg font-semibold">
-                            {new Date(data.startDate).toLocaleDateString("en-GB")}
-                        </p>
+
+                        <p className="mt-2 text-lg font-semibold">{formatDate(data.startDate)}</p>
                     </div>
 
                     <div className="p-4">
                         <p className="text-xs uppercase text-muted-foreground">Target Date</p>
-                        <p className="mt-2 text-lg font-semibold">
-                            {data.targetDate
-                                ? new Date(data.startDate).toLocaleDateString("en-GB")
-                                : "Not set"}
-                        </p>
+
+                        <p className="mt-2 text-lg font-semibold">{formatDate(data.targetDate)}</p>
                     </div>
 
                     <div className="p-4">
@@ -501,9 +599,12 @@ export default function OnboardingDetail() {
                             <p className="text-xs uppercase text-muted-foreground">
                                 Overall Progress
                             </p>
+
                             <span className="text-sm font-semibold">{progress}%</span>
                         </div>
+
                         <Progress value={progress} className="mt-3 h-2" />
+
                         <p className="mt-2 text-xs text-muted-foreground">
                             Based on required checklist items
                         </p>
@@ -511,9 +612,11 @@ export default function OnboardingDetail() {
                 </CardContent>
             </div>
 
+            {/* Stage progression */}
             <div className="rounded-xl border p-4 sm:p-6">
                 <CardHeader className="px-0 pt-0">
                     <CardTitle className="text-base">Stage Progression</CardTitle>
+
                     <p className="text-sm text-muted-foreground">
                         Track onboarding progress from offer to activation.
                     </p>
@@ -522,6 +625,7 @@ export default function OnboardingDetail() {
                 <CardContent className="grid grid-cols-2 gap-3 px-0 pb-0 sm:grid-cols-3 md:grid-cols-5">
                     {stages.map((stage, index) => {
                         const completed = isStageCompleted(data, stage);
+
                         const current = index === currentStageIndex;
 
                         return (
@@ -546,6 +650,7 @@ export default function OnboardingDetail() {
                                 )}
 
                                 <span className="text-sm font-medium">{stageLabels[stage]}</span>
+
                                 <span className="mt-1 text-xs text-muted-foreground">
                                     {completed ? "Completed" : current ? "In progress" : "Pending"}
                                 </span>
@@ -555,9 +660,11 @@ export default function OnboardingDetail() {
                 </CardContent>
             </div>
 
+            {/* Onboarding checklist */}
             <div className="space-y-5">
                 <div>
                     <h2 className="text-lg font-semibold">Onboarding Checklist</h2>
+
                     <p className="mt-1 text-sm text-muted-foreground">
                         Complete checklist items and submit required documents.
                     </p>
@@ -565,6 +672,7 @@ export default function OnboardingDetail() {
 
                 {stages.map((stage) => {
                     const items = data.itemsByStage[stage] ?? [];
+
                     const completedCount = items.filter((item) => item.isCompleted).length;
 
                     return (
@@ -574,6 +682,7 @@ export default function OnboardingDetail() {
                                     <CardTitle className="text-base">
                                         {stageLabels[stage]}
                                     </CardTitle>
+
                                     <p className="mt-1 text-xs text-muted-foreground">
                                         {items.length} checklist{" "}
                                         {items.length === 1 ? "item" : "items"}
@@ -593,23 +702,17 @@ export default function OnboardingDetail() {
                                 ) : (
                                     <div className="divide-y">
                                         {items.map((item) => {
-                                            console.log({
-                                                itemTitle: item.title,
-                                                requiresDocument: item.requiresDocument,
-                                                status: data.status,
-                                                currentStage: data.currentStage,
-                                                itemStage: stage,
-                                                isReadOnly,
-                                                // isCurrentStage,
-                                                // isBusy,
-                                            });
                                             const inputType = getDocumentInputType(item);
+
                                             const isCurrentStage = stage === data.currentStage;
+
                                             const isBusy =
                                                 togglingItemId === item.id ||
                                                 submittingItemId === item.id;
+
                                             const canEdit =
                                                 !isReadOnly && isCurrentStage && !item.isCompleted;
+
                                             const form = documentForms[item.id] ?? {
                                                 file: null,
                                                 documentNumber: "",
@@ -624,7 +727,7 @@ export default function OnboardingDetail() {
                                                 >
                                                     <div className="flex items-start gap-3">
                                                         <Checkbox
-                                                            id={item.id}
+                                                            id={`check-${item.id}`}
                                                             checked={item.isCompleted}
                                                             disabled={
                                                                 isBusy ||
@@ -645,7 +748,7 @@ export default function OnboardingDetail() {
 
                                                         <div className="min-w-0 flex-1">
                                                             <label
-                                                                htmlFor={item.id}
+                                                                htmlFor={`check-${item.id}`}
                                                                 className="break-words text-sm font-medium"
                                                             >
                                                                 {item.title}
@@ -697,10 +800,8 @@ export default function OnboardingDetail() {
                                                                     <p className="mt-2 text-xs text-emerald-700">
                                                                         <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" />
                                                                         Completed on{" "}
-                                                                        {new Date(
-                                                                            data.startDate,
-                                                                        ).toLocaleDateString(
-                                                                            "en-GB",
+                                                                        {formatDate(
+                                                                            item.completedAt,
                                                                         )}
                                                                     </p>
                                                                 )}
@@ -723,6 +824,7 @@ export default function OnboardingDetail() {
                                                                 variant="ghost"
                                                                 className="h-8 w-8 shrink-0"
                                                                 title="Open document"
+                                                                aria-label="Open document"
                                                                 onClick={() => {
                                                                     window.open(
                                                                         item.documentUrl!,
@@ -736,16 +838,19 @@ export default function OnboardingDetail() {
                                                         )}
                                                     </div>
 
+                                                    {/* Document submission */}
                                                     {item.requiresDocument && !item.isCompleted && (
                                                         <div className="ml-0 mt-4 space-y-4 rounded-lg border bg-background p-4 sm:ml-8">
                                                             <div className="flex items-start gap-3">
                                                                 <div className="rounded-md bg-primary/10 p-2">
                                                                     <FileText className="h-4 w-4 text-primary" />
                                                                 </div>
+
                                                                 <div>
                                                                     <p className="text-sm font-medium">
                                                                         Submit required document
                                                                     </p>
+
                                                                     <p className="mt-1 text-xs text-muted-foreground">
                                                                         {isCurrentStage
                                                                             ? "Upload the document or enter the required number."
@@ -754,6 +859,7 @@ export default function OnboardingDetail() {
                                                                 </div>
                                                             </div>
 
+                                                            {/* File upload */}
                                                             {(inputType === "FILE_UPLOAD" ||
                                                                 inputType === "EITHER") && (
                                                                 <div className="space-y-3">
@@ -762,6 +868,7 @@ export default function OnboardingDetail() {
                                                                             <div className="rounded-md bg-primary/10 p-2">
                                                                                 <FileText className="h-5 w-5 text-primary" />
                                                                             </div>
+
                                                                             <div className="min-w-0">
                                                                                 <p className="break-all text-sm font-medium">
                                                                                     {form.file
@@ -769,6 +876,7 @@ export default function OnboardingDetail() {
                                                                                               .name
                                                                                         : "No file selected"}
                                                                                 </p>
+
                                                                                 <p className="text-xs text-muted-foreground">
                                                                                     {form.file
                                                                                         ? `${(
@@ -799,6 +907,7 @@ export default function OnboardingDetail() {
                                                                             }
                                                                         >
                                                                             <Upload className="h-4 w-4" />
+
                                                                             {form.file
                                                                                 ? "Change File"
                                                                                 : "Upload Document"}
@@ -811,10 +920,11 @@ export default function OnboardingDetail() {
                                                                             item.id
                                                                         }
                                                                         onOpenChange={(open) => {
-                                                                            if (!open)
+                                                                            if (!open) {
                                                                                 setUploadDialogItemId(
                                                                                     null,
                                                                                 );
+                                                                            }
                                                                         }}
                                                                     >
                                                                         <DialogContent className="sm:max-w-md">
@@ -822,6 +932,7 @@ export default function OnboardingDetail() {
                                                                                 <DialogTitle>
                                                                                     Upload Document
                                                                                 </DialogTitle>
+
                                                                                 <DialogDescription>
                                                                                     Select a PDF,
                                                                                     JPG or PNG file
@@ -861,11 +972,13 @@ export default function OnboardingDetail() {
                                                                                     }`}
                                                                                 >
                                                                                     <Upload className="mb-3 h-8 w-8 text-muted-foreground" />
+
                                                                                     <span className="text-sm font-semibold">
                                                                                         Click to
                                                                                         choose a
                                                                                         file
                                                                                     </span>
+
                                                                                     <span className="mt-1 text-xs text-muted-foreground">
                                                                                         PDF, JPG or
                                                                                         PNG
@@ -875,6 +988,7 @@ export default function OnboardingDetail() {
                                                                                 {form.file && (
                                                                                     <div className="flex items-center gap-3 rounded-lg border p-3">
                                                                                         <FileText className="h-5 w-5 shrink-0 text-primary" />
+
                                                                                         <div className="min-w-0 flex-1">
                                                                                             <p className="break-all text-sm font-medium">
                                                                                                 {
@@ -883,6 +997,7 @@ export default function OnboardingDetail() {
                                                                                                         .name
                                                                                                 }
                                                                                             </p>
+
                                                                                             <p className="text-xs text-muted-foreground">
                                                                                                 {(
                                                                                                     form
@@ -896,6 +1011,7 @@ export default function OnboardingDetail() {
                                                                                                 MB
                                                                                             </p>
                                                                                         </div>
+
                                                                                         <Button
                                                                                             type="button"
                                                                                             variant="ghost"
@@ -910,10 +1026,12 @@ export default function OnboardingDetail() {
                                                                                                     "file",
                                                                                                     null,
                                                                                                 );
+
                                                                                                 const fileInput =
                                                                                                     document.getElementById(
                                                                                                         `${item.id}-file`,
                                                                                                     ) as HTMLInputElement | null;
+
                                                                                                 if (
                                                                                                     fileInput
                                                                                                 ) {
@@ -940,6 +1058,7 @@ export default function OnboardingDetail() {
                                                                                 >
                                                                                     Cancel
                                                                                 </Button>
+
                                                                                 <Button
                                                                                     type="button"
                                                                                     disabled={
@@ -962,6 +1081,7 @@ export default function OnboardingDetail() {
                                                                 </div>
                                                             )}
 
+                                                            {/* Document number */}
                                                             {(inputType === "DOCUMENT_NUMBER" ||
                                                                 inputType === "EITHER") && (
                                                                 <div className="space-y-2">
@@ -971,6 +1091,7 @@ export default function OnboardingDetail() {
                                                                     >
                                                                         Document number
                                                                     </label>
+
                                                                     <Input
                                                                         id={`${item.id}-number`}
                                                                         type="password"
@@ -988,6 +1109,7 @@ export default function OnboardingDetail() {
                                                                             )
                                                                         }
                                                                     />
+
                                                                     <p className="text-xs text-muted-foreground">
                                                                         The number is hidden while
                                                                         typing.
@@ -995,6 +1117,7 @@ export default function OnboardingDetail() {
                                                                 </div>
                                                             )}
 
+                                                            {/* Submit */}
                                                             <div className="flex justify-end border-t pt-3">
                                                                 <Button
                                                                     type="button"

@@ -1,5 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+    type ColumnDef,
+    type PaginationState,
+    type SortingState,
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+} from "@tanstack/react-table";
 import { toast } from "sonner";
 import {
     CalendarDays,
@@ -10,6 +21,7 @@ import {
     ToggleLeft,
     ToggleRight,
     Trash2,
+    ArrowUpDown,
 } from "lucide-react";
 
 import { api } from "@/api/axios";
@@ -18,11 +30,7 @@ import type {
     CreateHolidayPayload,
     UpdateHolidayPayload,
 } from "@/types/holiday.types";
-import {
-    createHolidaySchema,
-    holidayNameSchema,
-    holidayDateSchema,
-} from "@/validation/holiday.validation";
+import { createHolidaySchema } from "@/validation/holiday.validation";
 import { useAuthStore } from "@/store/auth.store";
 import {
     isSuperAdminRole,
@@ -66,14 +74,13 @@ import {
     TableRow,
 } from "@/components/ui/table";
 
+// Types & Constants
+
 type HolidayForm = {
     name: string;
     startDate: string;
     endDate: string;
 };
-
-type HolidayField = keyof HolidayForm;
-type HolidayErrors = Partial<Record<HolidayField, string>>;
 
 type CompanyOption = {
     id: string;
@@ -87,6 +94,8 @@ const EMPTY_FORM: HolidayForm = {
     startDate: "",
     endDate: "",
 };
+
+// Helpers
 
 const getErrorMessage = (error: unknown): string => {
     if (typeof error === "object" && error !== null && "response" in error) {
@@ -125,38 +134,13 @@ const formatDate = (value: string): string => {
 
 const toDateInputValue = (value: string): string => (value ? value.slice(0, 10) : "");
 
-const validateField = (
-    field: HolidayField,
-    value: string,
-    values: HolidayForm,
-): string | undefined => {
-    if (field === "name") {
-        const result = holidayNameSchema.safeParse(value);
-
-        return result.success ? undefined : result.error.issues[0]?.message;
-    }
-
-    const result = holidayDateSchema.safeParse(value);
-
-    if (!result.success) {
-        return result.error.issues[0]?.message;
-    }
-
-    if (values.startDate && values.endDate && values.startDate > values.endDate) {
-        return field === "startDate"
-            ? "Start date cannot be after end date"
-            : "End date must be on or after start date";
-    }
-
-    return undefined;
-};
+// Holiday Page
 
 export default function HolidayPage() {
     const user = useAuthStore((state) => state.user);
 
-    // Centralized role and module permissions
+    // PBAC Permissions
     const isSuperAdmin = isSuperAdminRole(user);
-
     const canViewHoliday = canViewModule(user, MODULE_NAME);
     const canCreateHoliday = canCreateInModule(user, MODULE_NAME);
     const canEditHoliday = canEditInModule(user, MODULE_NAME);
@@ -164,26 +148,67 @@ export default function HolidayPage() {
 
     const hasActions = canEditHoliday || canDeleteHoliday;
 
+    // Company State
     const [companies, setCompanies] = useState<CompanyOption[]>([]);
     const [selectedCompanyId, setSelectedCompanyId] = useState("");
 
+    // Holiday State
     const [holidays, setHolidays] = useState<HolidayType[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [saving, setSaving] = useState(false);
     const [actionId, setActionId] = useState<string | null>(null);
 
+    // Dialog State
     const [open, setOpen] = useState(false);
     const [editHoliday, setEditHoliday] = useState<HolidayType | null>(null);
-
-    const [form, setForm] = useState<HolidayForm>(EMPTY_FORM);
-    const [errors, setErrors] = useState<HolidayErrors>({});
-
     const [deleteHolidayItem, setDeleteHolidayItem] = useState<HolidayType | null>(null);
-
     const [deleting, setDeleting] = useState(false);
 
-    // Load companies only for Super Admin with view permission.
+    // Table State
+    const [sorting, setSorting] = useState<SortingState>([]);
+    const [pagination, setPagination] = useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+
+    // React Hook Form + Zod
+    const {
+        register,
+        handleSubmit,
+        reset,
+        trigger,
+        setValue,
+        formState: { errors },
+    } = useForm<HolidayForm>({
+        resolver: zodResolver(createHolidaySchema),
+        defaultValues: EMPTY_FORM,
+        mode: "onChange",
+    });
+
+    const startDateField = register("startDate");
+    const endDateField = register("endDate");
+
+    // Request Configuration
+
+    const requestConfig = useCallback(() => {
+        if (isSuperAdmin) {
+            if (!selectedCompanyId) {
+                throw new Error("Please select a company first");
+            }
+
+            return {
+                headers: {
+                    "x-company-id": selectedCompanyId,
+                },
+            };
+        }
+
+        return {};
+    }, [isSuperAdmin, selectedCompanyId]);
+
+    // Load Companies (Super Admin)
+
     useEffect(() => {
         if (!canViewHoliday || !isSuperAdmin) return;
 
@@ -199,7 +224,7 @@ export default function HolidayPage() {
 
                 if (!Array.isArray(result)) {
                     setCompanies([]);
-                    toast.error("Company list ka response sahi nahi hai");
+                    toast.error("Company list response is invalid");
                     return;
                 }
 
@@ -224,7 +249,7 @@ export default function HolidayPage() {
                 setCompanies(options);
 
                 if (options.length === 0) {
-                    toast.error("Koi company nahi mili");
+                    toast.error("No companies found");
                 }
             } catch (error: unknown) {
                 if (!cancelled) {
@@ -240,25 +265,18 @@ export default function HolidayPage() {
         };
     }, [canViewHoliday, isSuperAdmin]);
 
-    const requestConfig = useCallback(() => {
-        if (isSuperAdmin) {
-            if (!selectedCompanyId) {
-                throw new Error("Please select a company first");
-            }
-
-            return {
-                headers: {
-                    "x-company-id": selectedCompanyId,
-                },
-            };
-        }
-
-        return {};
-    }, [isSuperAdmin, selectedCompanyId]);
+    // Load Holidays
 
     const loadHolidays = useCallback(
         async (isRefresh = false) => {
             if (!canViewHoliday) {
+                setHolidays([]);
+                setLoading(false);
+                setRefreshing(false);
+                return;
+            }
+
+            if (isSuperAdmin && !selectedCompanyId) {
                 setHolidays([]);
                 setLoading(false);
                 setRefreshing(false);
@@ -270,11 +288,6 @@ export default function HolidayPage() {
                     setRefreshing(true);
                 } else {
                     setLoading(true);
-                }
-
-                if (isSuperAdmin && !selectedCompanyId) {
-                    setHolidays([]);
-                    return;
                 }
 
                 const response = await api.get("/holidays", requestConfig());
@@ -292,46 +305,55 @@ export default function HolidayPage() {
         [canViewHoliday, isSuperAdmin, selectedCompanyId, requestConfig],
     );
 
+    // Initial Load / Company Change
+
     useEffect(() => {
-        void loadHolidays();
-    }, [loadHolidays]);
+        let cancelled = false;
+
+        const fetchHolidays = async () => {
+            await Promise.resolve();
+
+            if (cancelled) return;
+
+            if (!canViewHoliday || (isSuperAdmin && !selectedCompanyId)) {
+                setHolidays([]);
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+
+            try {
+                const response = await api.get("/holidays", requestConfig());
+
+                if (cancelled) return;
+
+                const result = response?.data?.data;
+                setHolidays(Array.isArray(result) ? result : []);
+            } catch (error: unknown) {
+                if (!cancelled) {
+                    setHolidays([]);
+                    toast.error(getErrorMessage(error));
+                }
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        void fetchHolidays();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [canViewHoliday, isSuperAdmin, selectedCompanyId, requestConfig]);
+
+    // Form Helpers
 
     const resetForm = () => {
-        setForm(EMPTY_FORM);
-        setErrors({});
+        reset(EMPTY_FORM);
         setEditHoliday(null);
-    };
-
-    const handleDelete = async () => {
-        if (!canDeleteHoliday) {
-            toast.error("You don't have permission to delete holidays.");
-            return;
-        }
-
-        if (!deleteHolidayItem) return;
-
-        if (isSuperAdmin && !selectedCompanyId) {
-            toast.error("Please select a company first");
-            return;
-        }
-
-        try {
-            setDeleting(true);
-
-            const config = requestConfig();
-
-            await api.delete(`/holidays/${deleteHolidayItem.id}`, config);
-
-            toast.success("Holiday deleted successfully");
-
-            setDeleteHolidayItem(null);
-
-            await loadHolidays(true);
-        } catch (error: unknown) {
-            toast.error(getErrorMessage(error));
-        } finally {
-            setDeleting(false);
-        }
     };
 
     const openAddDialog = () => {
@@ -349,23 +371,25 @@ export default function HolidayPage() {
         setOpen(true);
     };
 
-    const openEditDialog = (holiday: HolidayType) => {
-        if (!canEditHoliday) {
-            toast.error("You don't have permission to edit holidays.");
-            return;
-        }
+    const openEditDialog = useCallback(
+        (holiday: HolidayType) => {
+            if (!canEditHoliday) {
+                toast.error("You don't have permission to edit holidays.");
+                return;
+            }
 
-        setEditHoliday(holiday);
+            setEditHoliday(holiday);
 
-        setForm({
-            name: holiday.name,
-            startDate: toDateInputValue(holiday.startDate),
-            endDate: toDateInputValue(holiday.endDate),
-        });
+            reset({
+                name: holiday.name,
+                startDate: toDateInputValue(holiday.startDate),
+                endDate: toDateInputValue(holiday.endDate),
+            });
 
-        setErrors({});
-        setOpen(true);
-    };
+            setOpen(true);
+        },
+        [canEditHoliday, reset],
+    );
 
     const handleOpenChange = (nextOpen: boolean) => {
         setOpen(nextOpen);
@@ -375,33 +399,9 @@ export default function HolidayPage() {
         }
     };
 
-    const handleFieldChange = (field: HolidayField, value: string) => {
-        const nextForm: HolidayForm = {
-            ...form,
-            [field]: value,
-        };
+    // Create / Update Holiday
 
-        setForm(nextForm);
-
-        setErrors((previous) => {
-            const nextErrors: HolidayErrors = {
-                ...previous,
-                [field]: validateField(field, value, nextForm),
-            };
-
-            if (field === "startDate" || field === "endDate") {
-                nextErrors.startDate = validateField("startDate", nextForm.startDate, nextForm);
-
-                nextErrors.endDate = validateField("endDate", nextForm.endDate, nextForm);
-            }
-
-            return nextErrors;
-        });
-    };
-
-    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-
+    const onSubmit = async (values: HolidayForm) => {
         if (editHoliday ? !canEditHoliday : !canCreateHoliday) {
             toast.error("You don't have permission to perform this action.");
             return;
@@ -412,36 +412,15 @@ export default function HolidayPage() {
             return;
         }
 
-        const result = createHolidaySchema.safeParse(form);
-
-        if (!result.success) {
-            const nextErrors: HolidayErrors = {};
-
-            for (const issue of result.error.issues) {
-                const field = issue.path[0];
-
-                if (
-                    (field === "name" || field === "startDate" || field === "endDate") &&
-                    !nextErrors[field]
-                ) {
-                    nextErrors[field] = issue.message;
-                }
-            }
-
-            setErrors(nextErrors);
-            return;
-        }
-
-        setErrors({});
         setSaving(true);
 
         try {
             const config = requestConfig();
 
             const payload: CreateHolidayPayload = {
-                name: result.data.name,
-                startDate: result.data.startDate,
-                endDate: result.data.endDate,
+                name: values.name,
+                startDate: values.startDate,
+                endDate: values.endDate,
             };
 
             if (editHoliday) {
@@ -466,37 +445,206 @@ export default function HolidayPage() {
         }
     };
 
-    const handleToggleStatus = async (holiday: HolidayType) => {
-        if (!canEditHoliday) {
-            toast.error("You don't have permission to change holiday status.");
+    // Delete Holiday
+
+    const handleDelete = async () => {
+        if (!canDeleteHoliday) {
+            toast.error("You don't have permission to delete holidays.");
+            return;
+        }
+
+        if (!deleteHolidayItem) return;
+
+        if (isSuperAdmin && !selectedCompanyId) {
+            toast.error("Please select a company first");
             return;
         }
 
         try {
-            setActionId(holiday.id);
+            setDeleting(true);
 
-            const config = requestConfig();
+            await api.delete(`/holidays/${deleteHolidayItem.id}`, requestConfig());
 
-            if (holiday.isActive) {
-                await api.patch(`/holidays/${holiday.id}/deactivate`, {}, config);
-
-                toast.success("Holiday deactivated successfully");
-            } else {
-                await api.patch(`/holidays/${holiday.id}/activate`, {}, config);
-
-                toast.success("Holiday activated successfully");
-            }
+            toast.success("Holiday deleted successfully");
+            setDeleteHolidayItem(null);
 
             await loadHolidays(true);
         } catch (error: unknown) {
             toast.error(getErrorMessage(error));
         } finally {
-            setActionId(null);
+            setDeleting(false);
         }
     };
 
-    // Hide entire page without view permission.
+    // Toggle Holiday Status
+
+    const handleToggleStatus = useCallback(
+        async (holiday: HolidayType) => {
+            if (!canEditHoliday) {
+                toast.error("You don't have permission to change holiday status.");
+                return;
+            }
+
+            try {
+                setActionId(holiday.id);
+
+                const config = requestConfig();
+
+                if (holiday.isActive) {
+                    await api.patch(`/holidays/${holiday.id}/deactivate`, {}, config);
+
+                    toast.success("Holiday deactivated successfully");
+                } else {
+                    await api.patch(`/holidays/${holiday.id}/activate`, {}, config);
+
+                    toast.success("Holiday activated successfully");
+                }
+
+                await loadHolidays(true);
+            } catch (error: unknown) {
+                toast.error(getErrorMessage(error));
+            } finally {
+                setActionId(null);
+            }
+        },
+        [canEditHoliday, requestConfig, loadHolidays],
+    );
+
+    // TanStack Table Columns
+
+    const columns = useMemo<ColumnDef<HolidayType>[]>(() => {
+        const tableColumns: ColumnDef<HolidayType>[] = [
+            {
+                accessorKey: "name",
+                header: "Holiday",
+                cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+            },
+            {
+                id: "startDate",
+                accessorFn: (row) => new Date(`${row.startDate.slice(0, 10)}T00:00:00`).getTime(),
+                header: "Start Date",
+                cell: ({ row }) => formatDate(row.original.startDate),
+            },
+            {
+                id: "endDate",
+                accessorFn: (row) => new Date(`${row.endDate.slice(0, 10)}T00:00:00`).getTime(),
+                header: "End Date",
+                cell: ({ row }) => formatDate(row.original.endDate),
+            },
+            {
+                id: "status",
+                accessorFn: (row) => (row.isActive ? "Active" : "Inactive"),
+                header: "Status",
+                cell: ({ row }) => (
+                    <Badge variant={row.original.isActive ? "default" : "secondary"}>
+                        {row.original.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                ),
+            },
+        ];
+
+        if (hasActions) {
+            tableColumns.push({
+                id: "actions",
+                header: "Actions",
+                enableSorting: false,
+                cell: ({ row }) => {
+                    const holiday = row.original;
+
+                    return (
+                        <div className="sticky right-0 bg-card">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={`Actions for ${holiday.name}`}
+                                        disabled={actionId === holiday.id}
+                                    >
+                                        <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+
+                                <DropdownMenuContent align="end">
+                                    {canEditHoliday && (
+                                        <>
+                                            <DropdownMenuItem
+                                                onClick={() => openEditDialog(holiday)}
+                                            >
+                                                <Pencil className="mr-2 h-4 w-4" />
+                                                Edit
+                                            </DropdownMenuItem>
+
+                                            <DropdownMenuItem
+                                                onClick={() => void handleToggleStatus(holiday)}
+                                            >
+                                                {holiday.isActive ? (
+                                                    <ToggleLeft className="mr-2 h-4 w-4" />
+                                                ) : (
+                                                    <ToggleRight className="mr-2 h-4 w-4" />
+                                                )}
+
+                                                {holiday.isActive ? "Deactivate" : "Activate"}
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
+
+                                    {canDeleteHoliday && (
+                                        <DropdownMenuItem
+                                            className="text-destructive focus:text-destructive"
+                                            onSelect={() => setDeleteHolidayItem(holiday)}
+                                        >
+                                            <Trash2 className="mr-2 h-4 w-4" />
+                                            Delete
+                                        </DropdownMenuItem>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    );
+                },
+            });
+        }
+
+        return tableColumns;
+    }, [
+        hasActions,
+        canEditHoliday,
+        canDeleteHoliday,
+        actionId,
+        openEditDialog,
+        handleToggleStatus,
+    ]);
+
+    // TanStack Table
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: holidays,
+        columns,
+        state: {
+            sorting,
+            pagination,
+        },
+        onSortingChange: setSorting,
+        onPaginationChange: setPagination,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+    });
+
+    // Reset page when company changes
+    useEffect(() => {
+        setPagination((prev) => ({
+            ...prev,
+            pageIndex: 0,
+        }));
+    }, [selectedCompanyId]);
+
+    // Permission Guard
+
     if (!canViewHoliday) return null;
+
+    // Render
 
     return (
         <div className="space-y-5">
@@ -553,7 +701,8 @@ export default function HolidayPage() {
                 </div>
             </div>
 
-            {/* Delete holiday modal */}
+            {/* Delete Confirmation Dialog */}
+
             {canDeleteHoliday && (
                 <Dialog
                     open={Boolean(deleteHolidayItem)}
@@ -599,130 +748,165 @@ export default function HolidayPage() {
                 </Dialog>
             )}
 
+            {/* Holiday Table */}
+
             <div className="rounded-md border">
                 <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Holiday</TableHead>
-                            <TableHead>Start Date</TableHead>
-                            <TableHead>End Date</TableHead>
-                            <TableHead>Status</TableHead>
-
-                            {hasActions && <TableHead className="text-right">Actions</TableHead>}
-                        </TableRow>
+                    <TableHeader className="bg-muted">
+                        {table.getHeaderGroups().map((headerGroup) => (
+                            <TableRow key={headerGroup.id}>
+                                {headerGroup.headers.map((header) => (
+                                    <TableHead
+                                        key={header.id}
+                                        className={
+                                            header.column.id === "actions"
+                                                ? "sticky right-0 z-10 bg-muted text-right"
+                                                : ""
+                                        }
+                                    >
+                                        {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                                            <Button
+                                                variant="ghost"
+                                                className="-ml-3 h-8 cursor-pointer"
+                                                onClick={header.column.getToggleSortingHandler()}
+                                            >
+                                                {flexRender(
+                                                    header.column.columnDef.header,
+                                                    header.getContext(),
+                                                )}
+                                                <ArrowUpDown className="ml-2 h-4 w-4" />
+                                            </Button>
+                                        ) : (
+                                            flexRender(
+                                                header.column.columnDef.header,
+                                                header.getContext(),
+                                            )
+                                        )}
+                                    </TableHead>
+                                ))}
+                            </TableRow>
+                        ))}
                     </TableHeader>
 
                     <TableBody>
                         {loading ? (
                             <TableRow>
                                 <TableCell
-                                    colSpan={hasActions ? 5 : 4}
+                                    colSpan={table.getVisibleLeafColumns().length}
                                     className="h-24 text-center text-muted-foreground"
                                 >
-                                    Loading holidays...
+                                    <div className="flex items-center justify-center gap-2">
+                                        <RefreshCw className="h-4 w-4 animate-spin" />
+                                        Loading holidays...
+                                    </div>
                                 </TableCell>
                             </TableRow>
                         ) : isSuperAdmin && !selectedCompanyId ? (
                             <TableRow>
                                 <TableCell
-                                    colSpan={hasActions ? 5 : 4}
+                                    colSpan={table.getVisibleLeafColumns().length}
                                     className="h-24 text-center text-muted-foreground"
                                 >
                                     Select a company to view its holidays.
                                 </TableCell>
                             </TableRow>
-                        ) : holidays.length === 0 ? (
+                        ) : table.getRowModel().rows.length > 0 ? (
+                            table.getRowModel().rows.map((row) => (
+                                <TableRow key={row.id}>
+                                    {row.getVisibleCells().map((cell) => (
+                                        <TableCell
+                                            key={cell.id}
+                                            className={
+                                                cell.column.id === "actions"
+                                                    ? "sticky right-0 bg-card text-right"
+                                                    : ""
+                                            }
+                                        >
+                                            {flexRender(
+                                                cell.column.columnDef.cell,
+                                                cell.getContext(),
+                                            )}
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+                            ))
+                        ) : (
                             <TableRow>
                                 <TableCell
-                                    colSpan={hasActions ? 5 : 4}
+                                    colSpan={table.getVisibleLeafColumns().length}
                                     className="h-24 text-center text-muted-foreground"
                                 >
                                     <CalendarDays className="mx-auto mb-2 h-5 w-5" />
                                     No holidays found.
                                 </TableCell>
                             </TableRow>
-                        ) : (
-                            holidays.map((holiday) => (
-                                <TableRow key={holiday.id}>
-                                    <TableCell className="font-medium">{holiday.name}</TableCell>
-
-                                    <TableCell>{formatDate(holiday.startDate)}</TableCell>
-
-                                    <TableCell>{formatDate(holiday.endDate)}</TableCell>
-
-                                    <TableCell>
-                                        <Badge variant={holiday.isActive ? "default" : "secondary"}>
-                                            {holiday.isActive ? "Active" : "Inactive"}
-                                        </Badge>
-                                    </TableCell>
-
-                                    {hasActions && (
-                                        <TableCell className="text-right">
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        aria-label={`Actions for ${holiday.name}`}
-                                                        disabled={actionId === holiday.id}
-                                                    >
-                                                        <MoreHorizontal className="h-4 w-4" />
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-
-                                                <DropdownMenuContent align="end">
-                                                    {canEditHoliday && (
-                                                        <>
-                                                            <DropdownMenuItem
-                                                                onClick={() =>
-                                                                    openEditDialog(holiday)
-                                                                }
-                                                            >
-                                                                <Pencil className="mr-2 h-4 w-4" />
-                                                                Edit
-                                                            </DropdownMenuItem>
-
-                                                            <DropdownMenuItem
-                                                                onClick={() =>
-                                                                    void handleToggleStatus(holiday)
-                                                                }
-                                                            >
-                                                                {holiday.isActive ? (
-                                                                    <ToggleLeft className="mr-2 h-4 w-4" />
-                                                                ) : (
-                                                                    <ToggleRight className="mr-2 h-4 w-4" />
-                                                                )}
-
-                                                                {holiday.isActive
-                                                                    ? "Deactivate"
-                                                                    : "Activate"}
-                                                            </DropdownMenuItem>
-                                                        </>
-                                                    )}
-
-                                                    {canDeleteHoliday && (
-                                                        <DropdownMenuItem
-                                                            className="text-destructive focus:text-destructive"
-                                                            onSelect={() =>
-                                                                setDeleteHolidayItem(holiday)
-                                                            }
-                                                        >
-                                                            <Trash2 className="mr-2 h-4 w-4" />
-                                                            Delete
-                                                        </DropdownMenuItem>
-                                                    )}
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                        </TableCell>
-                                    )}
-                                </TableRow>
-                            ))
                         )}
                     </TableBody>
                 </Table>
             </div>
 
+            {/* Pagination */}
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <span>Rows per page</span>
+
+                    <Select
+                        value={String(pagination.pageSize)}
+                        onValueChange={(value) => table.setPageSize(Number(value))}
+                    >
+                        <SelectTrigger className="h-8 w-[75px]">
+                            <SelectValue />
+                        </SelectTrigger>
+
+                        <SelectContent position="popper">
+                            <SelectItem value="10">10</SelectItem>
+                            <SelectItem value="20">20</SelectItem>
+                            <SelectItem value="50">50</SelectItem>
+                        </SelectContent>
+                    </Select>
+
+                    <span>
+                        Showing{" "}
+                        {holidays.length === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1}{" "}
+                        to{" "}
+                        {Math.min(
+                            (pagination.pageIndex + 1) * pagination.pageSize,
+                            holidays.length,
+                        )}{" "}
+                        of {holidays.length}
+                    </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="cursor-pointer"
+                        onClick={() => table.previousPage()}
+                        disabled={!table.getCanPreviousPage()}
+                    >
+                        Previous
+                    </Button>
+
+                    <span className="text-sm text-muted-foreground">
+                        Page {pagination.pageIndex + 1} of {Math.max(table.getPageCount(), 1)}
+                    </span>
+
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="cursor-pointer"
+                        onClick={() => table.nextPage()}
+                        disabled={!table.getCanNextPage()}
+                    >
+                        Next
+                    </Button>
+                </div>
+            </div>
+
             {/* Add / Edit Holiday Dialog */}
+
             {(canCreateHoliday || canEditHoliday) && (
                 <Dialog open={open} onOpenChange={handleOpenChange}>
                     <DialogContent className="sm:max-w-md">
@@ -736,23 +920,22 @@ export default function HolidayPage() {
                             </DialogDescription>
                         </DialogHeader>
 
-                        <form onSubmit={handleSubmit} noValidate>
+                        <form onSubmit={handleSubmit(onSubmit)} noValidate>
                             <div className="space-y-4 py-3">
                                 <div className="space-y-2">
                                     <Label htmlFor="holiday-name">Holiday Name</Label>
 
                                     <Input
                                         id="holiday-name"
-                                        value={form.name}
-                                        onChange={(event) =>
-                                            handleFieldChange("name", event.target.value)
-                                        }
                                         placeholder="Enter holiday name"
                                         aria-invalid={Boolean(errors.name)}
+                                        {...register("name")}
                                     />
 
-                                    {errors.name && (
-                                        <p className="text-sm text-destructive">{errors.name}</p>
+                                    {errors.name?.message && (
+                                        <p className="text-sm text-destructive">
+                                            {errors.name.message}
+                                        </p>
                                     )}
                                 </div>
 
@@ -762,17 +945,21 @@ export default function HolidayPage() {
                                     <Input
                                         id="holiday-start-date"
                                         type="date"
-                                        value={form.startDate}
-                                        max={form.endDate || undefined}
-                                        onChange={(event) =>
-                                            handleFieldChange("startDate", event.target.value)
-                                        }
                                         aria-invalid={Boolean(errors.startDate)}
+                                        {...startDateField}
+                                        onChange={(event) => {
+                                            setValue("startDate", event.target.value, {
+                                                shouldDirty: true,
+                                                shouldValidate: true,
+                                            });
+
+                                            void trigger(["startDate", "endDate"]);
+                                        }}
                                     />
 
-                                    {errors.startDate && (
+                                    {errors.startDate?.message && (
                                         <p className="text-sm text-destructive">
-                                            {errors.startDate}
+                                            {errors.startDate.message}
                                         </p>
                                     )}
                                 </div>
@@ -783,16 +970,22 @@ export default function HolidayPage() {
                                     <Input
                                         id="holiday-end-date"
                                         type="date"
-                                        value={form.endDate}
-                                        min={form.startDate || undefined}
-                                        onChange={(event) =>
-                                            handleFieldChange("endDate", event.target.value)
-                                        }
                                         aria-invalid={Boolean(errors.endDate)}
+                                        {...endDateField}
+                                        onChange={(event) => {
+                                            setValue("endDate", event.target.value, {
+                                                shouldDirty: true,
+                                                shouldValidate: true,
+                                            });
+
+                                            void trigger(["startDate", "endDate"]);
+                                        }}
                                     />
 
-                                    {errors.endDate && (
-                                        <p className="text-sm text-destructive">{errors.endDate}</p>
+                                    {errors.endDate?.message && (
+                                        <p className="text-sm text-destructive">
+                                            {errors.endDate.message}
+                                        </p>
                                     )}
                                 </div>
                             </div>

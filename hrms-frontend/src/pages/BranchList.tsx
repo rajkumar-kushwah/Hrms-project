@@ -1,4 +1,17 @@
 import React from "react";
+import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type PaginationState,
+    type SortingState,
+} from "@tanstack/react-table";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 
 import {
     Table,
@@ -8,12 +21,10 @@ import {
     TableRow,
     TableCell,
 } from "@/components/ui/table";
-
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-
 import {
     Dialog,
     DialogContent,
@@ -21,7 +32,6 @@ import {
     DialogTitle,
     DialogDescription,
 } from "@/components/ui/dialog";
-
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -29,7 +39,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
 import {
     Select,
     SelectContent,
@@ -39,11 +48,17 @@ import {
 } from "@/components/ui/select";
 
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
-
 import "react-phone-number-input/style.css";
 
-import { AlertTriangle, CheckCircle2, MapPin, MoreVertical, Plus, XCircle } from "lucide-react";
-
+import {
+    AlertTriangle,
+    ArrowUpDown,
+    CheckCircle2,
+    MapPin,
+    MoreVertical,
+    Plus,
+    XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuthStore } from "@/store/auth.store";
@@ -52,8 +67,8 @@ import {
     subscribeToCompanyData,
     unsubscribeFromCompanyData,
 } from "@/lib/realtime";
-
 import { socket } from "@/lib/socket";
+
 import type { Branch, CreateBranchPayload, UpdateBranchPayload } from "@/types/branch.types";
 
 import {
@@ -72,18 +87,13 @@ import {
 } from "@/utilis/roleUtils";
 
 import { branchSchema } from "@/validation/branch.validation";
-
 import { CompanySelector } from "@/pages/common/CompanySelector";
 
 const LocationPicker = React.lazy(() => import("@/pages/LocationPicker"));
 
-// --------------------------------------------------
-// TYPES
-// --------------------------------------------------
+type BranchFormValues = z.input<typeof branchSchema>;
 
 type TextFieldKey = "name" | "email" | "city" | "state" | "pincode" | "address" | "managerName";
-
-type BranchErrors = Partial<Record<TextFieldKey | "phone" | "latitude" | "longitude", string>>;
 
 type FormFieldConfig = {
     name: TextFieldKey;
@@ -99,11 +109,7 @@ type PhoneFieldProps = {
     onChange: (value: string) => void;
 };
 
-// --------------------------------------------------
-// INITIAL FORM
-// --------------------------------------------------
-
-const initialForm: CreateBranchPayload = {
+const initialForm: BranchFormValues = {
     name: "",
     address: "",
     phone: "",
@@ -118,10 +124,6 @@ const initialForm: CreateBranchPayload = {
     locationName: "",
 };
 
-// --------------------------------------------------
-// FORM CONFIGURATION
-// --------------------------------------------------
-
 const BASIC_FIELDS: FormFieldConfig[] = [
     {
         name: "name",
@@ -132,16 +134,8 @@ const BASIC_FIELDS: FormFieldConfig[] = [
 ];
 
 const ADDRESS_FIELDS: FormFieldConfig[] = [
-    {
-        name: "city",
-        label: "City",
-        placeholder: "City",
-    },
-    {
-        name: "state",
-        label: "State",
-        placeholder: "State",
-    },
+    { name: "city", label: "City", placeholder: "City" },
+    { name: "state", label: "State", placeholder: "State" },
     {
         name: "pincode",
         label: "Pincode",
@@ -151,11 +145,7 @@ const ADDRESS_FIELDS: FormFieldConfig[] = [
 ];
 
 const DETAILS_FIELDS: FormFieldConfig[] = [
-    {
-        name: "address",
-        label: "Address",
-        placeholder: "Full Address",
-    },
+    { name: "address", label: "Address", placeholder: "Full Address" },
     {
         name: "managerName",
         label: "Manager Name",
@@ -169,18 +159,10 @@ const STATUS_OPTIONS = [
     { label: "Inactive", value: "inactive" },
 ];
 
-// --------------------------------------------------
-// PHONE INPUT CONFIGURATION
-// --------------------------------------------------
-
 const PHONE_COUNTRY_CLASS = "dark:[color-scheme:dark] dark:bg-background dark:text-foreground";
 
 const PHONE_NUMBER_CLASS =
     "h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none placeholder:text-muted-foreground";
-
-// --------------------------------------------------
-// REUSABLE PHONE FIELD
-// --------------------------------------------------
 
 const PhoneField = ({ value, error, onChange }: PhoneFieldProps) => {
     const isValid = !!value && isValidPhoneNumber(value);
@@ -219,28 +201,19 @@ const PhoneField = ({ value, error, onChange }: PhoneFieldProps) => {
     );
 };
 
-// --------------------------------------------------
-// REUSABLE ERROR MESSAGE
-// --------------------------------------------------
-
 const FieldError = ({ error }: { error?: string }) => {
     if (!error) return null;
 
     return <p className="mt-1 text-sm text-red-500">{error}</p>;
 };
 
-// --------------------------------------------------
-// REUSABLE TEXT FIELD
-// --------------------------------------------------
-
 type TextFieldProps = {
     field: FormFieldConfig;
-    value: string;
+    register: ReturnType<typeof useForm<BranchFormValues>>["register"];
     error?: string;
-    onChange: (name: TextFieldKey, value: string) => void;
 };
 
-const TextField = ({ field, value, error, onChange }: TextFieldProps) => (
+const TextField = ({ field, register, error }: TextFieldProps) => (
     <div className="min-w-0">
         <Label>
             {field.label}
@@ -249,10 +222,8 @@ const TextField = ({ field, value, error, onChange }: TextFieldProps) => (
 
         <Input
             type={field.type || "text"}
-            name={field.name}
             placeholder={field.placeholder}
-            value={value}
-            onChange={(e) => onChange(field.name, e.target.value)}
+            {...register(field.name)}
             required={field.required}
             autoComplete="off"
         />
@@ -261,70 +232,72 @@ const TextField = ({ field, value, error, onChange }: TextFieldProps) => (
     </div>
 );
 
-// --------------------------------------------------
-// COMPONENT
-// --------------------------------------------------
-
 const BranchList = () => {
     const { user } = useAuthStore();
 
-    // ----------------------------------------------
     // PERMISSIONS
-    // ----------------------------------------------
-
     const isSuperAdmin = isSuperAdminRole(user);
-
     const canViewBranch = canViewModule(user, "branch");
     const canCreateBranch = canCreateInModule(user, "branch");
     const canEditBranch = canEditInModule(user, "branch");
     const canDeleteBranch = canDeleteInModule(user, "branch");
 
-    // ----------------------------------------------
     // COMPANY SCOPE
-    // ----------------------------------------------
-
     const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
 
     const companyScopeId = isSuperAdmin ? selectedCompanyId || undefined : undefined;
 
-    // ----------------------------------------------
     // STATES
-    // ----------------------------------------------
-
     const [branches, setBranches] = React.useState<Branch[]>([]);
-
     const [open, setOpen] = React.useState(false);
     const [editOpen, setEditOpen] = React.useState(false);
-
     const [statusDialogOpen, setStatusDialogOpen] = React.useState(false);
-
     const [dangerOpen, setDangerOpen] = React.useState(false);
-
     const [createMapOpen, setCreateMapOpen] = React.useState(false);
-
     const [editMapOpen, setEditMapOpen] = React.useState(false);
 
     const [selectedBranch, setSelectedBranch] = React.useState<Branch | null>(null);
 
     const [confirmText, setConfirmText] = React.useState("");
-
     const [searchQuery, setSearchQuery] = React.useState("");
     const [statusFilter, setStatusFilter] = React.useState("all");
-
-    const [errors, setErrors] = React.useState<BranchErrors>({});
-    const [editErrors, setEditErrors] = React.useState<BranchErrors>({});
-
-    const [form, setForm] = React.useState<CreateBranchPayload>({ ...initialForm });
-
-    const [editForm, setEditForm] = React.useState<UpdateBranchPayload>({});
 
     const [isLoading, setIsLoading] = React.useState(false);
     const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-    // ----------------------------------------------
-    // LOAD BRANCHES
-    // ----------------------------------------------
+    // TANSTACK SORTING STATE
+    const [sorting, setSorting] = React.useState<SortingState>([]);
 
+    const [pagination, setPagination] = React.useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+
+    // CREATE FORM
+    const createForm = useForm<BranchFormValues>({
+        resolver: zodResolver(branchSchema),
+        defaultValues: { ...initialForm },
+        mode: "onChange",
+    });
+
+    const createPhone = useWatch({
+        control: createForm.control,
+        name: "phone",
+    });
+
+    // EDIT FORM
+    const editForm = useForm<BranchFormValues>({
+        resolver: zodResolver(branchSchema),
+        defaultValues: { ...initialForm },
+        mode: "onChange",
+    });
+
+    const editPhone = useWatch({
+        control: editForm.control,
+        name: "phone",
+    });
+
+    // LOAD BRANCHES
     const loadBranches = React.useCallback(async () => {
         if (!canViewBranch) {
             setBranches([]);
@@ -341,10 +314,13 @@ const BranchList = () => {
         try {
             const res = await getBranches(companyScopeId);
             setBranches(res.data.data || []);
-        } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message || error?.message || "Failed to load branches",
-            );
+        } catch (error: unknown) {
+            const err = error as {
+                response?: { data?: { message?: string } };
+                message?: string;
+            };
+
+            toast.error(err.response?.data?.message || err.message || "Failed to load branches");
         } finally {
             setIsLoading(false);
         }
@@ -355,19 +331,18 @@ const BranchList = () => {
             void loadBranches();
         });
 
-        return () => {
-            unregister();
-        };
+        return unregister;
     }, [loadBranches]);
 
     React.useEffect(() => {
-        void loadBranches();
+        const timer = window.setTimeout(() => {
+            void loadBranches();
+        }, 0);
+
+        return () => window.clearTimeout(timer);
     }, [loadBranches]);
 
-    React.useEffect(() => {
-        void loadBranches();
-    }, [loadBranches]);
-
+    // REALTIME COMPANY SUBSCRIPTION
     React.useEffect(() => {
         if (!isSuperAdmin) return;
 
@@ -392,13 +367,10 @@ const BranchList = () => {
             unsubscribeFromCompanyData();
         };
     }, [isSuperAdmin, selectedCompanyId]);
-    // ----------------------------------------------
-    // FORM RESET
-    // ----------------------------------------------
 
+    // FORM RESET
     const resetCreateForm = () => {
-        setForm({ ...initialForm });
-        setErrors({});
+        createForm.reset({ ...initialForm });
         setCreateMapOpen(false);
     };
 
@@ -412,104 +384,11 @@ const BranchList = () => {
         setEditMapOpen(false);
         setDangerOpen(false);
         setConfirmText("");
-        setEditErrors({});
         setSelectedBranch(null);
-        setEditForm({});
+        editForm.reset({ ...initialForm });
     };
 
-    // ----------------------------------------------
-    // VALIDATION HELPER
-    // ----------------------------------------------
-
-    const validateField = (
-        name: keyof typeof branchSchema.shape,
-        value: unknown,
-    ): string | undefined => {
-        const fieldSchema = branchSchema.shape[name];
-
-        const result = fieldSchema.safeParse(value);
-
-        return result.success ? undefined : result.error.issues[0]?.message;
-    };
-
-    const getFormErrors = (values: CreateBranchPayload): BranchErrors => {
-        const result = branchSchema.safeParse(values);
-
-        if (result.success) return {};
-
-        const nextErrors: BranchErrors = {};
-
-        result.error.issues.forEach((issue) => {
-            const key = issue.path[0] as keyof BranchErrors;
-
-            if (key && !nextErrors[key]) {
-                nextErrors[key] = issue.message;
-            }
-        });
-
-        return nextErrors;
-    };
-
-    // ----------------------------------------------
-    // CREATE FIELD CHANGE
-    // ----------------------------------------------
-
-    const handleCreateChange = (name: TextFieldKey, value: string) => {
-        setForm((prev) => ({
-            ...prev,
-            [name]: value,
-        }));
-
-        setErrors((prev) => ({
-            ...prev,
-            [name]: validateField(name, value),
-        }));
-    };
-
-    const handleCreatePhoneChange = (phone: string) => {
-        setForm((prev) => ({
-            ...prev,
-            phone,
-        }));
-
-        setErrors((prev) => ({
-            ...prev,
-            phone: validateField("phone", phone),
-        }));
-    };
-
-    // ----------------------------------------------
-    // EDIT FIELD CHANGE
-    // ----------------------------------------------
-
-    const handleEditChange = (name: TextFieldKey, value: string) => {
-        setEditForm((prev) => ({
-            ...prev,
-            [name]: value,
-        }));
-
-        setEditErrors((prev) => ({
-            ...prev,
-            [name]: validateField(name, value),
-        }));
-    };
-
-    const handleEditPhoneChange = (phone: string) => {
-        setEditForm((prev) => ({
-            ...prev,
-            phone,
-        }));
-
-        setEditErrors((prev) => ({
-            ...prev,
-            phone: validateField("phone", phone),
-        }));
-    };
-
-    // ----------------------------------------------
     // FILTER BRANCHES
-    // ----------------------------------------------
-
     const filteredBranches = React.useMemo(() => {
         const search = searchQuery.trim().toLowerCase();
 
@@ -527,11 +406,8 @@ const BranchList = () => {
         });
     }, [branches, searchQuery, statusFilter]);
 
-    // ----------------------------------------------
     // CREATE BRANCH
-    // ----------------------------------------------
-
-    const handleSubmit = async () => {
+    const handleSubmit = createForm.handleSubmit(async (values) => {
         if (!canCreateBranch) {
             toast.error("You don't have permission to create branches.");
             return;
@@ -542,72 +418,62 @@ const BranchList = () => {
             return;
         }
 
-        const result = branchSchema.safeParse(form);
-
-        if (!result.success) {
-            setErrors(getFormErrors(form));
-            toast.error("Please correct the highlighted fields.");
-            return;
-        }
-
         setIsSubmitting(true);
 
         try {
-            const payload = result.data as CreateBranchPayload;
-
+            const payload = values as CreateBranchPayload;
             const res = await createBranch(payload, companyScopeId);
 
             toast.success("Branch created successfully!");
-
             setBranches((prev) => [res.data.data, ...prev]);
 
             closeCreateDialog();
-        } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message || error?.message || "Failed to create branch",
-            );
+        } catch (error: unknown) {
+            const err = error as {
+                response?: { data?: { message?: string } };
+                message?: string;
+            };
+
+            toast.error(err.response?.data?.message || err.message || "Failed to create branch");
         } finally {
             setIsSubmitting(false);
         }
-    };
+    });
 
-    // ----------------------------------------------
     // OPEN EDIT DIALOG
-    // ----------------------------------------------
+    const handleOpenEdit = React.useCallback(
+        (branch: Branch) => {
+            if (!canEditBranch) {
+                toast.error("You don't have permission to edit branches.");
+                return;
+            }
 
-    const handleOpenEdit = (branch: Branch) => {
-        if (!canEditBranch) {
-            toast.error("You don't have permission to edit branches.");
-            return;
-        }
+            setSelectedBranch(branch);
 
-        setSelectedBranch(branch);
+            editForm.reset({
+                name: branch.name,
+                address: branch.address ?? "",
+                phone: branch.phone ?? "",
+                email: branch.email ?? "",
+                city: branch.city ?? "",
+                state: branch.state ?? "",
+                pincode: branch.pincode ?? "",
+                managerName: branch.managerName ?? "",
+                latitude: branch.latitude ?? undefined,
+                longitude: branch.longitude ?? undefined,
+                geoRadius: branch.geoRadius ?? undefined,
+                locationName: branch.locationName ?? "",
+                isActive: branch.isActive,
+            });
 
-        setEditForm({
-            name: branch.name,
-            address: branch.address ?? "",
-            phone: branch.phone ?? "",
-            email: branch.email ?? "",
-            city: branch.city ?? "",
-            state: branch.state ?? "",
-            pincode: branch.pincode ?? "",
-            managerName: branch.managerName ?? "",
-            latitude: branch.latitude,
-            longitude: branch.longitude,
-            geoRadius: branch.geoRadius,
-            locationName: branch.locationName ?? "",
-        });
+            setEditMapOpen(false);
+            setEditOpen(true);
+        },
+        [canEditBranch, editForm],
+    );
 
-        setEditErrors({});
-        setEditMapOpen(false);
-        setEditOpen(true);
-    };
-
-    // ----------------------------------------------
     // UPDATE BRANCH
-    // ----------------------------------------------
-
-    const handleUpdate = async () => {
+    const handleUpdate = editForm.handleSubmit(async (values) => {
         if (!canEditBranch) {
             toast.error("You don't have permission to edit branches.");
             return;
@@ -620,19 +486,10 @@ const BranchList = () => {
             return;
         }
 
-        const result = branchSchema.safeParse(editForm);
-
-        if (!result.success) {
-            setEditErrors(getFormErrors(editForm as CreateBranchPayload));
-
-            toast.error("Please correct the highlighted fields.");
-            return;
-        }
-
         setIsSubmitting(true);
 
         try {
-            const payload = result.data as UpdateBranchPayload;
+            const payload = values as UpdateBranchPayload;
 
             const res = await updateBranch(selectedBranch.id, payload, companyScopeId);
 
@@ -646,21 +503,20 @@ const BranchList = () => {
             );
 
             toast.success("Branch updated successfully!");
-
             closeEditDialog();
-        } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message || error?.message || "Failed to update branch",
-            );
+        } catch (error: unknown) {
+            const err = error as {
+                response?: { data?: { message?: string } };
+                message?: string;
+            };
+
+            toast.error(err.response?.data?.message || err.message || "Failed to update branch");
         } finally {
             setIsSubmitting(false);
         }
-    };
+    });
 
-    // ----------------------------------------------
     // ACTIVATE / DEACTIVATE BRANCH
-    // ----------------------------------------------
-
     const handleToggleStatus = async () => {
         if (!canEditBranch) {
             toast.error("You don't have permission to update branches.");
@@ -679,9 +535,7 @@ const BranchList = () => {
         try {
             const res = await updateBranch(
                 selectedBranch.id,
-                {
-                    isActive: !selectedBranch.isActive,
-                },
+                { isActive: !selectedBranch.isActive },
                 companyScopeId,
             );
 
@@ -697,19 +551,19 @@ const BranchList = () => {
 
             setStatusDialogOpen(false);
             setSelectedBranch(null);
-        } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message || error?.message || "Failed to update branch",
-            );
+        } catch (error: unknown) {
+            const err = error as {
+                response?: { data?: { message?: string } };
+                message?: string;
+            };
+
+            toast.error(err.response?.data?.message || err.message || "Failed to update branch");
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    // ----------------------------------------------
     // PERMANENT DELETE BRANCH
-    // ----------------------------------------------
-
     const handlePermanentDelete = async () => {
         if (!canDeleteBranch) {
             toast.error("You don't have permission to delete branches.");
@@ -739,59 +593,171 @@ const BranchList = () => {
 
             closeEditDialog();
             setStatusDialogOpen(false);
-        } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message || error?.message || "Failed to delete branch",
-            );
+        } catch (error: unknown) {
+            const err = error as {
+                response?: { data?: { message?: string } };
+                message?: string;
+            };
+
+            toast.error(err.response?.data?.message || err.message || "Failed to delete branch");
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    // ----------------------------------------------
-    // TABLE COLUMNS
-    // ----------------------------------------------
+    // TANSTACK TABLE COLUMNS
+    const columns = React.useMemo<ColumnDef<Branch, unknown>[]>(() => {
+        const tableColumns: ColumnDef<Branch, unknown>[] = [
+            {
+                id: "index",
+                header: "#",
+                cell: ({ row }) => row.index + pagination.pageIndex * pagination.pageSize + 1,
+                enableSorting: false,
+            },
+            {
+                accessorKey: "name",
+                header: "Name",
+                cell: ({ row }) => row.original.name,
+            },
+            {
+                accessorKey: "code",
+                header: "Code",
+                cell: ({ row }) => row.original.code,
+            },
+        ];
 
-    const tableColumns = [
-        { key: "index", label: "#" },
-        { key: "name", label: "Name", className: "min-w-37.5" },
-        { key: "code", label: "Code", className: "min-w-25" },
+        if (isSuperAdmin) {
+            tableColumns.push({
+                id: "company",
+                accessorFn: (row) => row.company?.name ?? "—",
+                header: "Company",
+            });
+        }
 
-        ...(isSuperAdmin
-            ? [
-                  {
-                      key: "company",
-                      label: "Company",
-                      className: "min-w-37.5",
-                  },
-              ]
-            : []),
+        tableColumns.push(
+            {
+                id: "phone",
+                accessorFn: (row) => row.phone ?? "—",
+                header: "Phone",
+            },
+            {
+                id: "manager",
+                accessorFn: (row) => row.managerName ?? "—",
+                header: "Manager",
+            },
+            {
+                id: "location",
+                accessorFn: (row) => row.locationName ?? "—",
+                header: "Location",
+            },
+            {
+                id: "status",
+                accessorFn: (row) => (row.isActive ? "Active" : "Inactive"),
+                header: "Status",
+                cell: ({ row }) => (
+                    <Badge
+                        className={
+                            row.original.isActive
+                                ? "bg-green-100 text-green-700 hover:bg-green-100"
+                                : "bg-red-100 text-red-700 hover:bg-red-100"
+                        }
+                    >
+                        {row.original.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                ),
+            },
+            {
+                id: "actions",
+                header: "Actions",
+                enableSorting: false,
+                cell: ({ row }) => {
+                    const branch = row.original;
+                    const hasActions = canEditBranch || canDeleteBranch;
 
-        { key: "phone", label: "Phone", className: "min-w-32" },
-        { key: "manager", label: "Manager", className: "min-w-37.5" },
-        { key: "location", label: "Location", className: "min-w-40" },
-        { key: "status", label: "Status", className: "min-w-24" },
-        {
-            key: "actions",
-            label: "Actions",
-            className: "sticky right-0 bg-muted",
+                    if (!hasActions) return null;
+
+                    return (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" aria-label="Branch actions">
+                                    <MoreVertical className="h-4 w-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuGroup>
+                                    {canEditBranch && (
+                                        <>
+                                            <DropdownMenuItem
+                                                onClick={() => handleOpenEdit(branch)}
+                                            >
+                                                Edit
+                                            </DropdownMenuItem>
+
+                                            <DropdownMenuItem
+                                                variant="destructive"
+                                                onClick={() => {
+                                                    setSelectedBranch(branch);
+                                                    setStatusDialogOpen(true);
+                                                }}
+                                            >
+                                                {branch.isActive ? "Deactivate" : "Activate"}
+                                            </DropdownMenuItem>
+                                        </>
+                                    )}
+
+                                    {canDeleteBranch && (
+                                        <DropdownMenuItem
+                                            variant="destructive"
+                                            onClick={() => {
+                                                setSelectedBranch(branch);
+                                                setConfirmText("");
+                                                setDangerOpen(true);
+                                            }}
+                                        >
+                                            Delete Branch
+                                        </DropdownMenuItem>
+                                    )}
+                                </DropdownMenuGroup>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    );
+                },
+            },
+        );
+
+        return tableColumns;
+    }, [
+        isSuperAdmin,
+        canEditBranch,
+        canDeleteBranch,
+        handleOpenEdit,
+        pagination.pageIndex,
+        pagination.pageSize,
+    ]);
+
+    // TANSTACK TABLE INSTANCE
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: filteredBranches,
+        columns,
+        state: {
+            sorting,
+            pagination,
         },
-    ];
-
-    // ----------------------------------------------
-    // PERMISSION GUARD
-    // ----------------------------------------------
+        onSortingChange: setSorting,
+        onPaginationChange: setPagination,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+        getRowId: (row) => String(row.id),
+    });
 
     if (!canViewBranch) return null;
-
-    // ----------------------------------------------
-    // UI
-    // ----------------------------------------------
 
     return (
         <div className="flex flex-col gap-4">
             {/* HEADER */}
-
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
                     {isSuperAdmin && (
@@ -801,6 +767,7 @@ const BranchList = () => {
                                 setSelectedCompanyId(companyId);
                                 setBranches([]);
                                 setSearchQuery("");
+                                table.setPageIndex(0);
                             }}
                         />
                     )}
@@ -809,12 +776,21 @@ const BranchList = () => {
                         type="search"
                         placeholder="Search branch name or code..."
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onChange={(e) => {
+                            setSearchQuery(e.target.value);
+                            table.setPageIndex(0);
+                        }}
                         className="w-full sm:w-64"
                         autoComplete="off"
                     />
 
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <Select
+                        value={statusFilter}
+                        onValueChange={(value) => {
+                            setStatusFilter(value);
+                            table.setPageIndex(0);
+                        }}
+                    >
                         <SelectTrigger className="w-36">
                             <SelectValue placeholder="Status" />
                         </SelectTrigger>
@@ -844,16 +820,12 @@ const BranchList = () => {
             </div>
 
             {/* CREATE DIALOG */}
-
             {canCreateBranch && (
                 <Dialog
                     open={open}
                     onOpenChange={(value) => {
-                        if (!value) {
-                            closeCreateDialog();
-                        } else {
-                            setOpen(true);
-                        }
+                        if (!value) closeCreateDialog();
+                        else setOpen(true);
                     }}
                 >
                     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -862,26 +834,26 @@ const BranchList = () => {
                             <DialogDescription>Fill in the branch details below.</DialogDescription>
                         </DialogHeader>
 
-                        <div className="space-y-4">
-                            {/* BASIC FIELDS */}
-
+                        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                             {BASIC_FIELDS.map((field) => (
                                 <TextField
                                     key={field.name}
                                     field={field}
-                                    value={form[field.name] ?? ""}
-                                    error={errors[field.name]}
-                                    onChange={handleCreateChange}
+                                    register={createForm.register}
+                                    error={createForm.formState.errors[field.name]?.message}
                                 />
                             ))}
 
-                            {/* PHONE + EMAIL */}
-
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <PhoneField
-                                    value={form.phone ?? ""}
-                                    error={errors.phone}
-                                    onChange={handleCreatePhoneChange}
+                                    value={createPhone ?? ""}
+                                    error={createForm.formState.errors.phone?.message}
+                                    onChange={(phone) =>
+                                        createForm.setValue("phone", phone, {
+                                            shouldValidate: true,
+                                            shouldDirty: true,
+                                        })
+                                    }
                                 />
 
                                 <TextField
@@ -891,40 +863,32 @@ const BranchList = () => {
                                         placeholder: "Email address",
                                         type: "email",
                                     }}
-                                    value={form.email ?? ""}
-                                    error={errors.email}
-                                    onChange={handleCreateChange}
+                                    register={createForm.register}
+                                    error={createForm.formState.errors.email?.message}
                                 />
                             </div>
-
-                            {/* ADDRESS FIELDS */}
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                                 {ADDRESS_FIELDS.map((field) => (
                                     <TextField
                                         key={field.name}
                                         field={field}
-                                        value={form[field.name] ?? ""}
-                                        error={errors[field.name]}
-                                        onChange={handleCreateChange}
+                                        register={createForm.register}
+                                        error={createForm.formState.errors[field.name]?.message}
                                     />
                                 ))}
                             </div>
-
-                            {/* DETAILS */}
 
                             {DETAILS_FIELDS.map((field) => (
                                 <TextField
                                     key={field.name}
                                     field={field}
-                                    value={form[field.name] ?? ""}
-                                    error={errors[field.name]}
-                                    onChange={handleCreateChange}
+                                    register={createForm.register}
+                                    error={createForm.formState.errors[field.name]?.message}
                                 />
                             ))}
 
                             {/* LOCATION */}
-
                             <div className="space-y-2">
                                 <Label>Branch Location</Label>
 
@@ -935,265 +899,273 @@ const BranchList = () => {
                                         onClick={() => setCreateMapOpen(true)}
                                     >
                                         <MapPin className="mr-2 h-4 w-4" />
-                                        {form.latitude != null ? "Update Location" : "Set Location"}
+                                        {createForm.getValues("latitude") != null
+                                            ? "Update Location"
+                                            : "Set Location"}
                                     </Button>
 
-                                    {form.latitude != null && form.longitude != null && (
-                                        <span className="text-xs text-muted-foreground">
-                                            {form.latitude.toFixed(4)}, {form.longitude.toFixed(4)}
-                                            {" — "}
-                                            {form.geoRadius ?? 0} m radius
-                                        </span>
-                                    )}
+                                    {createForm.getValues("latitude") != null &&
+                                        createForm.getValues("longitude") != null && (
+                                            <span className="text-xs text-muted-foreground">
+                                                {createForm.getValues("latitude")!.toFixed(4)},{" "}
+                                                {createForm.getValues("longitude")!.toFixed(4)}
+                                                {" — "}
+                                                {createForm.getValues("geoRadius") ?? 0} m radius
+                                            </span>
+                                        )}
                                 </div>
 
-                                <FieldError error={errors.latitude || errors.longitude} />
+                                <FieldError
+                                    error={
+                                        createForm.formState.errors.latitude?.message ||
+                                        createForm.formState.errors.longitude?.message
+                                    }
+                                />
                             </div>
 
                             <Button
+                                type="submit"
                                 variant="add"
                                 className="w-full"
                                 disabled={isSubmitting}
-                                onClick={handleSubmit}
                             >
                                 {isSubmitting ? "Creating..." : "Create Branch"}
                             </Button>
-                        </div>
+                        </form>
                     </DialogContent>
                 </Dialog>
             )}
 
             {/* CREATE LOCATION PICKER */}
-
             {canCreateBranch && createMapOpen && (
                 <React.Suspense fallback={null}>
                     <LocationPicker
                         open={createMapOpen}
                         onOpenChange={setCreateMapOpen}
-                        initialLat={form.latitude}
-                        initialLng={form.longitude}
-                        initialRadius={form.geoRadius}
-                        initialLocationName={form.locationName}
+                        initialLat={createForm.getValues("latitude")}
+                        initialLng={createForm.getValues("longitude")}
+                        initialRadius={createForm.getValues("geoRadius")}
+                        initialLocationName={
+                            createForm.getValues("locationName") as string | undefined
+                        }
                         onConfirm={(lat, lng, radius, locationName) => {
-                            setForm((prev) => ({
-                                ...prev,
-                                latitude: lat,
-                                longitude: lng,
-                                geoRadius: radius,
-                                locationName,
-                            }));
-
-                            setErrors((prev) => ({
-                                ...prev,
-                                latitude: undefined,
-                                longitude: undefined,
-                            }));
+                            createForm.setValue("latitude", lat, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                            });
+                            createForm.setValue("longitude", lng, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                            });
+                            createForm.setValue("geoRadius", radius, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                            });
+                            createForm.setValue("locationName", locationName, {
+                                shouldDirty: true,
+                            });
                         }}
                     />
                 </React.Suspense>
             )}
 
             {/* EDIT DIALOG */}
-
             {canEditBranch && (
                 <Dialog
                     open={editOpen}
                     onOpenChange={(value) => {
-                        if (!value) {
-                            closeEditDialog();
-                        } else {
-                            setEditOpen(true);
-                        }
+                        if (!value) closeEditDialog();
+                        else setEditOpen(true);
                     }}
                 >
                     <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:w-full">
                         <DialogHeader className="shrink-0 border-b px-5 py-4">
                             <DialogTitle>Edit Branch — {selectedBranch?.name}</DialogTitle>
-
                             <DialogDescription>Update branch details.</DialogDescription>
                         </DialogHeader>
 
-                        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-                            {/* BASIC FIELDS */}
-
-                            {BASIC_FIELDS.map((field) => (
-                                <TextField
-                                    key={field.name}
-                                    field={field}
-                                    value={editForm[field.name] ?? ""}
-                                    error={editErrors[field.name]}
-                                    onChange={handleEditChange}
-                                />
-                            ))}
-
-                            {/* PHONE + EMAIL */}
-
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <PhoneField
-                                    value={editForm.phone ?? ""}
-                                    error={editErrors.phone}
-                                    onChange={handleEditPhoneChange}
-                                />
-
-                                <TextField
-                                    field={{
-                                        name: "email",
-                                        label: "Email",
-                                        placeholder: "Email address",
-                                        type: "email",
-                                    }}
-                                    value={editForm.email ?? ""}
-                                    error={editErrors.email}
-                                    onChange={handleEditChange}
-                                />
-                            </div>
-
-                            {/* ADDRESS */}
-
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                                {ADDRESS_FIELDS.map((field) => (
+                        <form
+                            onSubmit={handleUpdate}
+                            className="flex min-h-0 flex-1 flex-col"
+                            noValidate
+                        >
+                            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                                {BASIC_FIELDS.map((field) => (
                                     <TextField
                                         key={field.name}
                                         field={field}
-                                        value={editForm[field.name] ?? ""}
-                                        error={editErrors[field.name]}
-                                        onChange={handleEditChange}
+                                        register={editForm.register}
+                                        error={editForm.formState.errors[field.name]?.message}
                                     />
                                 ))}
-                            </div>
 
-                            {/* DETAILS */}
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <PhoneField
+                                        value={editPhone ?? ""}
+                                        error={editForm.formState.errors.phone?.message}
+                                        onChange={(phone) =>
+                                            editForm.setValue("phone", phone, {
+                                                shouldValidate: true,
+                                                shouldDirty: true,
+                                            })
+                                        }
+                                    />
 
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                {DETAILS_FIELDS.map((field) => (
                                     <TextField
-                                        key={field.name}
-                                        field={field}
-                                        value={editForm[field.name] ?? ""}
-                                        error={editErrors[field.name]}
-                                        onChange={handleEditChange}
-                                    />
-                                ))}
-                            </div>
-
-                            {/* LOCATION */}
-
-                            <div className="space-y-2">
-                                <Label>Branch Location</Label>
-
-                                <div className="flex flex-wrap items-center gap-3">
-                                    <Button
-                                        variant="outline"
-                                        type="button"
-                                        onClick={() => setEditMapOpen(true)}
-                                    >
-                                        <MapPin className="mr-2 h-4 w-4" />
-                                        {editForm.latitude != null
-                                            ? "Update Location"
-                                            : "Set Location"}
-                                    </Button>
-
-                                    {editForm.latitude != null && editForm.longitude != null && (
-                                        <span className="text-xs text-muted-foreground">
-                                            {editForm.latitude.toFixed(4)},{" "}
-                                            {editForm.longitude.toFixed(4)}
-                                            {" — "}
-                                            {editForm.geoRadius ?? 0} m radius
-                                        </span>
-                                    )}
-                                </div>
-
-                                <FieldError error={editErrors.latitude || editErrors.longitude} />
-                            </div>
-
-                            {/* DANGER ZONE */}
-
-                            {canDeleteBranch && (
-                                <div className="rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/20">
-                                    <h4 className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-400">
-                                        <AlertTriangle className="h-4 w-4" />
-                                        Danger Zone
-                                    </h4>
-
-                                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">
-                                        Permanently delete this branch. This action cannot be
-                                        undone. Branches with assigned employees or categories
-                                        cannot be deleted.
-                                    </p>
-
-                                    <Button
-                                        type="button"
-                                        variant="destructive"
-                                        size="sm"
-                                        className="mt-3"
-                                        onClick={() => {
-                                            setConfirmText("");
-                                            setDangerOpen(true);
+                                        field={{
+                                            name: "email",
+                                            label: "Email",
+                                            placeholder: "Email address",
+                                            type: "email",
                                         }}
-                                    >
-                                        Delete Branch
-                                    </Button>
+                                        register={editForm.register}
+                                        error={editForm.formState.errors.email?.message}
+                                    />
                                 </div>
-                            )}
-                        </div>
 
-                        {/* EDIT FOOTER */}
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                    {ADDRESS_FIELDS.map((field) => (
+                                        <TextField
+                                            key={field.name}
+                                            field={field}
+                                            register={editForm.register}
+                                            error={editForm.formState.errors[field.name]?.message}
+                                        />
+                                    ))}
+                                </div>
 
-                        <div className="flex shrink-0 justify-end border-t bg-background px-5 py-3">
-                            <Button
-                                variant="add"
-                                className="w-full sm:w-auto"
-                                disabled={isSubmitting}
-                                onClick={handleUpdate}
-                            >
-                                {isSubmitting ? "Updating..." : "Update Branch"}
-                            </Button>
-                        </div>
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    {DETAILS_FIELDS.map((field) => (
+                                        <TextField
+                                            key={field.name}
+                                            field={field}
+                                            register={editForm.register}
+                                            error={editForm.formState.errors[field.name]?.message}
+                                        />
+                                    ))}
+                                </div>
+
+                                {/* LOCATION */}
+                                <div className="space-y-2">
+                                    <Label>Branch Location</Label>
+
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <Button
+                                            variant="outline"
+                                            type="button"
+                                            onClick={() => setEditMapOpen(true)}
+                                        >
+                                            <MapPin className="mr-2 h-4 w-4" />
+                                            {editForm.getValues("latitude") != null
+                                                ? "Update Location"
+                                                : "Set Location"}
+                                        </Button>
+
+                                        {editForm.getValues("latitude") != null &&
+                                            editForm.getValues("longitude") != null && (
+                                                <span className="text-xs text-muted-foreground">
+                                                    {editForm.getValues("latitude")!.toFixed(4)},{" "}
+                                                    {editForm.getValues("longitude")!.toFixed(4)}
+                                                    {" — "}
+                                                    {editForm.getValues("geoRadius") ?? 0} m radius
+                                                </span>
+                                            )}
+                                    </div>
+
+                                    <FieldError
+                                        error={
+                                            editForm.formState.errors.latitude?.message ||
+                                            editForm.formState.errors.longitude?.message
+                                        }
+                                    />
+                                </div>
+
+                                {/* DANGER ZONE */}
+                                {canDeleteBranch && (
+                                    <div className="rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/20">
+                                        <h4 className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-400">
+                                            <AlertTriangle className="h-4 w-4" />
+                                            Danger Zone
+                                        </h4>
+
+                                        <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                                            Permanently delete this branch. This action cannot be
+                                            undone. Branches with assigned employees or categories
+                                            cannot be deleted.
+                                        </p>
+
+                                        <Button
+                                            type="button"
+                                            variant="destructive"
+                                            size="sm"
+                                            className="mt-3"
+                                            onClick={() => {
+                                                setConfirmText("");
+                                                setDangerOpen(true);
+                                            }}
+                                        >
+                                            Delete Branch
+                                        </Button>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="flex shrink-0 justify-end border-t bg-background px-5 py-3">
+                                <Button
+                                    type="submit"
+                                    variant="add"
+                                    className="w-full sm:w-auto"
+                                    disabled={isSubmitting}
+                                >
+                                    {isSubmitting ? "Updating..." : "Update Branch"}
+                                </Button>
+                            </div>
+                        </form>
                     </DialogContent>
                 </Dialog>
             )}
 
             {/* EDIT LOCATION PICKER */}
-
             {canEditBranch && editMapOpen && (
                 <React.Suspense fallback={null}>
                     <LocationPicker
                         open={editMapOpen}
                         onOpenChange={setEditMapOpen}
-                        initialLat={editForm.latitude}
-                        initialLng={editForm.longitude}
-                        initialRadius={editForm.geoRadius}
-                        initialLocationName={editForm.locationName}
+                        initialLat={editForm.getValues("latitude")}
+                        initialLng={editForm.getValues("longitude")}
+                        initialRadius={editForm.getValues("geoRadius")}
+                        initialLocationName={
+                            editForm.getValues("locationName") as string | undefined
+                        }
                         onConfirm={(lat, lng, radius, locationName) => {
-                            setEditForm((prev) => ({
-                                ...prev,
-                                latitude: lat,
-                                longitude: lng,
-                                geoRadius: radius,
-                                locationName,
-                            }));
-
-                            setEditErrors((prev) => ({
-                                ...prev,
-                                latitude: undefined,
-                                longitude: undefined,
-                            }));
+                            editForm.setValue("latitude", lat, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                            });
+                            editForm.setValue("longitude", lng, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                            });
+                            editForm.setValue("geoRadius", radius, {
+                                shouldValidate: true,
+                                shouldDirty: true,
+                            });
+                            editForm.setValue("locationName", locationName, {
+                                shouldDirty: true,
+                            });
                         }}
                     />
                 </React.Suspense>
             )}
 
-            {/* DELETE BRANCH CONFIRMATION DIALOG */}
-
+            {/* DELETE CONFIRMATION DIALOG */}
             {canDeleteBranch && (
                 <Dialog
                     open={dangerOpen}
                     onOpenChange={(value) => {
                         setDangerOpen(value);
 
-                        if (!value) {
-                            setConfirmText("");
-                        }
+                        if (!value) setConfirmText("");
                     }}
                 >
                     <DialogContent className="w-[calc(100vw-1rem)] max-w-md">
@@ -1250,16 +1222,13 @@ const BranchList = () => {
             )}
 
             {/* STATUS DIALOG */}
-
             {canEditBranch && (
                 <Dialog
                     open={statusDialogOpen}
                     onOpenChange={(value) => {
                         setStatusDialogOpen(value);
 
-                        if (!value) {
-                            setSelectedBranch(null);
-                        }
+                        if (!value) setSelectedBranch(null);
                     }}
                 >
                     <DialogContent>
@@ -1304,136 +1273,168 @@ const BranchList = () => {
             )}
 
             {/* BRANCH TABLE */}
-
             <div className="grid w-full grid-cols-1 overflow-x-auto rounded-lg border bg-card">
                 <div className="h-full overflow-auto">
                     <Table>
                         <TableHeader className="sticky top-0 z-10 bg-muted">
-                            <TableRow>
-                                {tableColumns.map((column) => (
-                                    <TableHead key={column.key} className={column.className}>
-                                        {column.label}
-                                    </TableHead>
-                                ))}
-                            </TableRow>
+                            {table.getHeaderGroups().map((headerGroup) => (
+                                <TableRow key={headerGroup.id}>
+                                    {headerGroup.headers.map((header) => (
+                                        <TableHead
+                                            key={header.id}
+                                            className={
+                                                header.id === "actions"
+                                                    ? "sticky right-0 min-w-24 bg-muted"
+                                                    : header.id === "name"
+                                                      ? "min-w-37.5"
+                                                      : header.id === "code"
+                                                        ? "min-w-25"
+                                                        : header.id === "company"
+                                                          ? "min-w-37.5"
+                                                          : header.id === "phone"
+                                                            ? "min-w-32"
+                                                            : header.id === "manager"
+                                                              ? "min-w-37.5"
+                                                              : header.id === "location"
+                                                                ? "min-w-40"
+                                                                : header.id === "status"
+                                                                  ? "min-w-24"
+                                                                  : ""
+                                            }
+                                        >
+                                            {header.isPlaceholder ? null : (
+                                                <div className="flex items-center">
+                                                    {header.column.getCanSort() ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="-ml-3 h-8"
+                                                            onClick={header.column.getToggleSortingHandler()}
+                                                        >
+                                                            {flexRender(
+                                                                header.column.columnDef.header,
+                                                                header.getContext(),
+                                                            )}
+
+                                                            <ArrowUpDown className="ml-2 h-3.5 w-3.5" />
+                                                        </Button>
+                                                    ) : (
+                                                        flexRender(
+                                                            header.column.columnDef.header,
+                                                            header.getContext(),
+                                                        )
+                                                    )}
+                                                </div>
+                                            )}
+                                        </TableHead>
+                                    ))}
+                                </TableRow>
+                            ))}
                         </TableHeader>
 
                         <TableBody>
-                            {filteredBranches.map((branch, index) => {
-                                const hasActions = canEditBranch || canDeleteBranch;
-
-                                const cells: React.ReactNode[] = [
-                                    index + 1,
-                                    branch.name,
-                                    branch.code,
-
-                                    ...(isSuperAdmin ? [branch.company?.name ?? "—"] : []),
-
-                                    branch.phone ?? "—",
-                                    branch.managerName ?? "—",
-                                    branch.locationName ?? "—",
-
-                                    <Badge
-                                        className={
-                                            branch.isActive
-                                                ? "bg-green-100 text-green-700 hover:bg-green-100"
-                                                : "bg-red-100 text-red-700 hover:bg-red-100"
-                                        }
-                                    >
-                                        {branch.isActive ? "Active" : "Inactive"}
-                                    </Badge>,
-                                ];
-
-                                return (
-                                    <TableRow key={branch.id}>
-                                        {cells.map((cell, cellIndex) => (
-                                            <TableCell key={tableColumns[cellIndex].key}>
-                                                {cell}
-                                            </TableCell>
-                                        ))}
-
-                                        <TableCell className="sticky right-0 bg-card">
-                                            {hasActions && (
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            aria-label="Branch actions"
-                                                        >
-                                                            <MoreVertical className="h-4 w-4" />
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuGroup>
-                                                            {canEditBranch && (
-                                                                <>
-                                                                    <DropdownMenuItem
-                                                                        onClick={() =>
-                                                                            handleOpenEdit(branch)
-                                                                        }
-                                                                    >
-                                                                        Edit
-                                                                    </DropdownMenuItem>
-
-                                                                    <DropdownMenuItem
-                                                                        variant="destructive"
-                                                                        onClick={() => {
-                                                                            setSelectedBranch(
-                                                                                branch,
-                                                                            );
-                                                                            setStatusDialogOpen(
-                                                                                true,
-                                                                            );
-                                                                        }}
-                                                                    >
-                                                                        {branch.isActive
-                                                                            ? "Deactivate"
-                                                                            : "Activate"}
-                                                                    </DropdownMenuItem>
-                                                                </>
-                                                            )}
-
-                                                            {canDeleteBranch && (
-                                                                <DropdownMenuItem
-                                                                    variant="destructive"
-                                                                    onClick={() => {
-                                                                        setSelectedBranch(branch);
-                                                                        setConfirmText("");
-                                                                        setDangerOpen(true);
-                                                                    }}
-                                                                >
-                                                                    Delete Branch
-                                                                </DropdownMenuItem>
-                                                            )}
-                                                        </DropdownMenuGroup>
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
-                                            )}
-                                        </TableCell>
-                                    </TableRow>
-                                );
-                            })}
-
-                            {/* EMPTY / LOADING STATE */}
-
-                            {filteredBranches.length === 0 && (
+                            {isLoading ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={tableColumns.length}
+                                        colSpan={columns.length}
                                         className="py-8 text-center text-muted-foreground"
                                     >
-                                        {isLoading
-                                            ? "Loading branches..."
-                                            : isSuperAdmin && !companyScopeId
-                                              ? "Select a company to view branches."
-                                              : "No branches found."}
+                                        Loading branches...
+                                    </TableCell>
+                                </TableRow>
+                            ) : table.getRowModel().rows.length > 0 ? (
+                                table.getRowModel().rows.map((row) => (
+                                    <TableRow key={row.id}>
+                                        {row.getVisibleCells().map((cell) => (
+                                            <TableCell
+                                                key={cell.id}
+                                                className={
+                                                    cell.column.id === "actions"
+                                                        ? "sticky right-0 bg-card"
+                                                        : ""
+                                                }
+                                            >
+                                                {flexRender(
+                                                    cell.column.columnDef.cell,
+                                                    cell.getContext(),
+                                                )}
+                                            </TableCell>
+                                        ))}
+                                    </TableRow>
+                                ))
+                            ) : (
+                                <TableRow>
+                                    <TableCell
+                                        colSpan={columns.length}
+                                        className="py-8 text-center text-muted-foreground"
+                                    >
+                                        {isSuperAdmin && !companyScopeId
+                                            ? "Select a company to view branches."
+                                            : "No branches found."}
                                     </TableCell>
                                 </TableRow>
                             )}
                         </TableBody>
                     </Table>
+                </div>
+
+                {/* PAGINATION */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <span>Rows per page</span>
+
+                        <Select
+                            value={String(table.getState().pagination.pageSize)}
+                            onValueChange={(value) => table.setPageSize(Number(value))}
+                        >
+                            <SelectTrigger className="h-8 w-20">
+                                <SelectValue />
+                            </SelectTrigger>
+
+                            <SelectContent position="popper">
+                                {[10, 20, 50].map((size) => (
+                                    <SelectItem key={size} value={String(size)}>
+                                        {size}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <span>
+                            {filteredBranches.length === 0
+                                ? "0 results"
+                                : `${table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1}-${Math.min(
+                                      (table.getState().pagination.pageIndex + 1) *
+                                          table.getState().pagination.pageSize,
+                                      filteredBranches.length,
+                                  )} of ${filteredBranches.length}`}
+                        </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => table.previousPage()}
+                            disabled={!table.getCanPreviousPage()}
+                        >
+                            Previous
+                        </Button>
+
+                        <span className="text-sm text-muted-foreground">
+                            Page {table.getState().pagination.pageIndex + 1} of{" "}
+                            {Math.max(table.getPageCount(), 1)}
+                        </span>
+
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => table.nextPage()}
+                            disabled={!table.getCanNextPage()}
+                        >
+                            Next
+                        </Button>
+                    </div>
                 </div>
             </div>
         </div>

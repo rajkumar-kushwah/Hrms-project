@@ -1,7 +1,18 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { ArrowUpDown, Loader2 } from "lucide-react";
+
+import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type PaginationState,
+    type SortingState,
+} from "@tanstack/react-table";
 
 import { Input } from "@/components/ui/input";
 import {
@@ -72,6 +83,16 @@ interface ApiError {
     message?: string;
 }
 
+interface AttendanceTotals {
+    present: number;
+    halfDay: number;
+    absent: number;
+    weekOff: number;
+    paidLeave: number;
+    unpaidLeave: number;
+    unpaidDays: number;
+}
+
 // --------------------------------------------------
 // Constants
 // --------------------------------------------------
@@ -136,6 +157,17 @@ const MONTHS = [
 
 const WEEKDAY_LETTER = ["S", "M", "T", "W", "T", "F", "S"];
 
+const STATUS_MAP: Record<string, DayStatus> = {
+    Present: "Present",
+    Late: "Late",
+    "Half-day": "Half-day",
+    Absent: "Absent",
+    "Week Off": "Week Off",
+    Holiday: "Holiday",
+    "Paid Leave": "Paid Leave",
+    "Unpaid Leave": "Unpaid Leave",
+};
+
 // --------------------------------------------------
 // Helpers
 // --------------------------------------------------
@@ -146,7 +178,7 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
     return apiError.response?.data?.message ?? apiError.message ?? fallback;
 };
 
-const summarize = (days: DayStatus[]) => {
+const summarize = (days: DayStatus[]): AttendanceTotals => {
     const count = (status: DayStatus) => days.filter((day) => day === status).length;
 
     const halfDay = count("Half-day");
@@ -164,6 +196,19 @@ const summarize = (days: DayStatus[]) => {
     };
 };
 
+const getInitialMyAttendanceDays = (month: number, year: number): DayStatus[] => {
+    const daysInMonth = new Date(year, month, 0).getDate();
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    return Array.from({ length: daysInMonth }, (_, index) => {
+        const currentDate = new Date(year, month - 1, index + 1);
+
+        return currentDate > today ? "Future" : "Absent";
+    });
+};
+
 // --------------------------------------------------
 // Component
 // --------------------------------------------------
@@ -178,25 +223,33 @@ const MonthlySheet = () => {
     const canViewAttendance = canViewModule(user, MODULE_NAME);
     const isSuperAdmin = isSuperAdminRole(user);
 
+    // Filters
     const [month, setMonth] = React.useState(today.getMonth() + 1);
-
     const [year, setYear] = React.useState(today.getFullYear());
-
     const [search, setSearch] = React.useState("");
 
+    // Company
     const [companies, setCompanies] = React.useState<CompanyOption[]>([]);
-
     const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
-
     const [companiesLoading, setCompaniesLoading] = React.useState(false);
 
+    // Attendance
     const [data, setData] = React.useState<SheetResponse | MyAttendanceRecord[] | null>(null);
 
     const [loading, setLoading] = React.useState(true);
 
-    // ----------------------------------------------
+    // Sorting
+    const [sorting, setSorting] = React.useState<SortingState>([]);
+
+    // Pagination
+    const [pagination, setPagination] = React.useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+
+    // --------------------------------------------------
     // Fetch companies for Super Admin
-    // ----------------------------------------------
+    // --------------------------------------------------
 
     React.useEffect(() => {
         if (!canViewAttendance || !isSuperAdmin) {
@@ -241,9 +294,9 @@ const MonthlySheet = () => {
         };
     }, [canViewAttendance, isSuperAdmin]);
 
-    // ----------------------------------------------
+    // --------------------------------------------------
     // Fetch monthly attendance
-    // ----------------------------------------------
+    // --------------------------------------------------
 
     React.useEffect(() => {
         let cancelled = false;
@@ -255,7 +308,6 @@ const MonthlySheet = () => {
                 return;
             }
 
-            // Super Admin must select a company first.
             if (isSuperAdmin && !selectedCompanyId) {
                 setData(null);
                 setLoading(false);
@@ -302,45 +354,28 @@ const MonthlySheet = () => {
         };
     }, [canViewAttendance, month, year, isSuperAdmin, selectedCompanyId, companiesLoading]);
 
-    // ----------------------------------------------
-    // Prepare days
-    // ----------------------------------------------
+    // --------------------------------------------------
+    // Reset pagination on filter changes
+    // --------------------------------------------------
 
-    const daysInMonth = new Date(year, month, 0).getDate();
+    React.useEffect(() => {
+        setPagination((previous) => ({
+            ...previous,
+            pageIndex: 0,
+        }));
+    }, [search, month, year, selectedCompanyId]);
 
-    const dayNumbers = Array.from({ length: daysInMonth }, (_, index) => index + 1);
-
-    // ----------------------------------------------
-    // Prepare employee rows
-    // ----------------------------------------------
+    // --------------------------------------------------
+    // Prepare employees
+    // --------------------------------------------------
 
     const employees = React.useMemo<SheetEmployee[]>(() => {
-        const query = search.trim().toLowerCase();
-
         let list: SheetEmployee[] = [];
 
         if (Array.isArray(data)) {
             const records = data as MyAttendanceRecord[];
 
-            const days: DayStatus[] = Array.from({ length: daysInMonth }, (_, index) => {
-                const currentDate = new Date(year, month - 1, index + 1);
-
-                const currentDay = new Date();
-                currentDay.setHours(0, 0, 0, 0);
-
-                return currentDate > currentDay ? "Future" : "Absent";
-            });
-
-            const statusMap: Record<string, DayStatus> = {
-                Present: "Present",
-                Late: "Late",
-                "Half-day": "Half-day",
-                Absent: "Absent",
-                "Week Off": "Week Off",
-                Holiday: "Holiday",
-                "Paid Leave": "Paid Leave",
-                "Unpaid Leave": "Unpaid Leave",
-            };
+            const days = getInitialMyAttendanceDays(month, year);
 
             for (const record of records) {
                 const recordDate = new Date(record.date);
@@ -352,7 +387,7 @@ const MonthlySheet = () => {
                 const dayIndex = recordDate.getDate() - 1;
 
                 if (dayIndex >= 0 && dayIndex < days.length) {
-                    days[dayIndex] = statusMap[record.status] ?? "Absent";
+                    days[dayIndex] = STATUS_MAP[record.status] ?? "Absent";
                 }
             }
 
@@ -376,26 +411,230 @@ const MonthlySheet = () => {
             list = data?.employees ?? [];
         }
 
+        const query = search.trim().toLowerCase();
+
         if (!query) return list;
 
         return list.filter(
             (employee) =>
                 employee.name.toLowerCase().includes(query) ||
-                (employee.employeeCode ?? "").toLowerCase().includes(query),
+                (employee.employeeCode ?? "").toLowerCase().includes(query) ||
+                (employee.branchName ?? "").toLowerCase().includes(query),
         );
-    }, [data, search, daysInMonth, month, year]);
+    }, [data, search, month, year]);
 
-    // ----------------------------------------------
+    // --------------------------------------------------
+    // Dynamic day numbers
+    // --------------------------------------------------
+
+    const daysInMonth = new Date(year, month, 0).getDate();
+
+    const dayNumbers = React.useMemo(
+        () => Array.from({ length: daysInMonth }, (_, index) => index + 1),
+        [daysInMonth],
+    );
+
+    // --------------------------------------------------
+    // Dynamic columns
+    // --------------------------------------------------
+
+    const columns = React.useMemo<ColumnDef<SheetEmployee>[]>(() => {
+        const employeeColumn: ColumnDef<SheetEmployee> = {
+            id: "employee",
+            accessorFn: (row) => row.name,
+            header: ({ column }) => (
+                <button
+                    type="button"
+                    className="flex items-center gap-1 font-medium"
+                    onClick={column.getToggleSortingHandler()}
+                >
+                    Employee
+                    <ArrowUpDown className="h-3.5 w-3.5" />
+                </button>
+            ),
+            cell: ({ row }) => {
+                const employee = row.original;
+
+                return (
+                    <div className="flex min-w-48 items-center gap-2">
+                        <UserAvatar user={employee} size="sm" />
+
+                        <div className="min-w-0">
+                            <p className="truncate font-medium">{employee.name}</p>
+
+                            <p className="truncate text-xs text-muted-foreground">
+                                {employee.employeeCode ?? "—"}
+                                {employee.branchName ? ` · ${employee.branchName}` : ""}
+                            </p>
+                        </div>
+                    </div>
+                );
+            },
+            enableSorting: true,
+        };
+
+        const employeeCodeColumn: ColumnDef<SheetEmployee> = {
+            id: "employeeCode",
+            accessorFn: (row) => row.employeeCode ?? "",
+            header: ({ column }) => (
+                <button
+                    type="button"
+                    className="flex items-center justify-center gap-1"
+                    onClick={column.getToggleSortingHandler()}
+                >
+                    Code
+                    <ArrowUpDown className="h-3 w-3" />
+                </button>
+            ),
+            enableSorting: true,
+        };
+
+        const branchColumn: ColumnDef<SheetEmployee> = {
+            id: "branchName",
+            accessorFn: (row) => row.branchName ?? "",
+            header: ({ column }) => (
+                <button
+                    type="button"
+                    className="flex items-center justify-center gap-1"
+                    onClick={column.getToggleSortingHandler()}
+                >
+                    Branch
+                    <ArrowUpDown className="h-3 w-3" />
+                </button>
+            ),
+            enableSorting: true,
+        };
+
+        const dailyColumns: ColumnDef<SheetEmployee>[] = dayNumbers.map((day) => ({
+            id: `day-${day}`,
+            accessorFn: (row) => row.days[day - 1] ?? "Future",
+            header: () => (
+                <div className="text-center">
+                    <div>{day}</div>
+                    <div className="text-[10px] font-normal">
+                        {WEEKDAY_LETTER[new Date(year, month - 1, day).getDay()]}
+                    </div>
+                </div>
+            ),
+            cell: ({ row }) => {
+                const status = row.original.days[day - 1] ?? "Future";
+
+                const cell = CELL[status];
+
+                return (
+                    <div
+                        title={`${day} ${MONTHS[month - 1]} · ${status}`}
+                        className={`mx-auto flex h-7 w-7 items-center justify-center rounded text-[11px] font-medium ${cell.cls}`}
+                    >
+                        {cell.code}
+                    </div>
+                );
+            },
+            enableSorting: false,
+        }));
+
+        const totalColumns: {
+            id: string;
+            title: string;
+            accessor: (totals: AttendanceTotals) => number;
+            className?: string;
+        }[] = [
+            {
+                id: "present",
+                title: "P",
+                accessor: (totals) => totals.present,
+            },
+            {
+                id: "halfDay",
+                title: "HD",
+                accessor: (totals) => totals.halfDay,
+            },
+            {
+                id: "absent",
+                title: "A",
+                accessor: (totals) => totals.absent,
+            },
+            {
+                id: "paidLeave",
+                title: "PL",
+                accessor: (totals) => totals.paidLeave,
+            },
+            {
+                id: "unpaidLeave",
+                title: "UL",
+                accessor: (totals) => totals.unpaidLeave,
+            },
+            {
+                id: "weekOff",
+                title: "WO",
+                accessor: (totals) => totals.weekOff,
+            },
+            {
+                id: "unpaidDays",
+                title: "Unpaid",
+                accessor: (totals) => totals.unpaidDays,
+                className: "font-semibold text-red-600",
+            },
+        ];
+
+        const summaryColumns: ColumnDef<SheetEmployee>[] = totalColumns.map((item) => ({
+            id: item.id,
+            accessorFn: (row) => item.accessor(summarize(row.days)),
+            header: ({ column }) => (
+                <button
+                    type="button"
+                    title={item.title}
+                    className="flex items-center justify-center gap-1 whitespace-nowrap font-medium"
+                    onClick={column.getToggleSortingHandler()}
+                >
+                    {item.title}
+                    <ArrowUpDown className="h-3 w-3" />
+                </button>
+            ),
+            cell: ({ getValue }) => (
+                <span className={item.className ?? ""}>{getValue<number>()}</span>
+            ),
+            enableSorting: true,
+        }));
+
+        return [
+            employeeColumn,
+            employeeCodeColumn,
+            branchColumn,
+            ...dailyColumns,
+            ...summaryColumns,
+        ];
+    }, [dayNumbers, month, year]);
+
+    // --------------------------------------------------
+    // TanStack Table
+    // --------------------------------------------------
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: employees,
+        columns,
+        state: {
+            sorting,
+            pagination,
+        },
+        onSortingChange: setSorting,
+        onPaginationChange: setPagination,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+    });
+
+    // --------------------------------------------------
     // Permission check
-    // ----------------------------------------------
+    // --------------------------------------------------
 
     if (!canViewAttendance) {
         return null;
     }
 
-    // ----------------------------------------------
+    // --------------------------------------------------
     // Render
-    // ----------------------------------------------
+    // --------------------------------------------------
 
     return (
         <div className="flex flex-col gap-4">
@@ -492,142 +731,141 @@ const MonthlySheet = () => {
                         No employees found
                     </div>
                 ) : (
-                    <table className="border-separate border-spacing-1 text-sm">
+                    <table className="w-full border-separate border-spacing-1 text-sm">
                         <thead>
-                            <tr>
-                                <th className="sticky left-0 z-10 min-w-52 bg-card px-3 py-2 text-left text-xs font-medium text-muted-foreground">
-                                    Employee
-                                </th>
-
-                                {dayNumbers.map((day) => (
-                                    <th
-                                        key={day}
-                                        className="min-w-8 text-center text-xs font-medium text-muted-foreground"
-                                    >
-                                        <div>{day}</div>
-                                        <div className="text-[10px] font-normal">
-                                            {
-                                                WEEKDAY_LETTER[
-                                                    new Date(year, month - 1, day).getDay()
-                                                ]
+                            {table.getHeaderGroups().map((headerGroup) => (
+                                <tr key={headerGroup.id}>
+                                    {headerGroup.headers.map((header) => (
+                                        <th
+                                            key={header.id}
+                                            className={
+                                                header.id === "employee"
+                                                    ? "sticky left-0 z-20 min-w-52 bg-card px-3 py-2 text-left text-xs text-muted-foreground"
+                                                    : header.id.startsWith("day-")
+                                                      ? "min-w-8 text-center text-xs text-muted-foreground"
+                                                      : "whitespace-nowrap px-2 text-center text-xs text-muted-foreground"
                                             }
-                                        </div>
-                                    </th>
-                                ))}
-
-                                <th
-                                    className="px-2 text-center text-xs font-medium text-muted-foreground"
-                                    title="Present including late"
-                                >
-                                    P
-                                </th>
-                                <th
-                                    className="px-2 text-center text-xs font-medium text-muted-foreground"
-                                    title="Half-day"
-                                >
-                                    HD
-                                </th>
-                                <th
-                                    className="px-2 text-center text-xs font-medium text-muted-foreground"
-                                    title="Absent"
-                                >
-                                    A
-                                </th>
-                                <th
-                                    className="px-2 text-center text-xs font-medium text-muted-foreground"
-                                    title="Paid leave"
-                                >
-                                    PL
-                                </th>
-                                <th
-                                    className="px-2 text-center text-xs font-medium text-muted-foreground"
-                                    title="Unpaid leave"
-                                >
-                                    UL
-                                </th>
-                                <th
-                                    className="px-2 text-center text-xs font-medium text-muted-foreground"
-                                    title="Weekly Off"
-                                >
-                                    WO
-                                </th>
-                                <th
-                                    className="px-2 text-center text-xs font-medium text-muted-foreground"
-                                    title="Absent + unpaid leave + half-day x 0.5"
-                                >
-                                    Unpaid
-                                </th>
-                            </tr>
+                                        >
+                                            {header.isPlaceholder
+                                                ? null
+                                                : flexRender(
+                                                      header.column.columnDef.header,
+                                                      header.getContext(),
+                                                  )}
+                                        </th>
+                                    ))}
+                                </tr>
+                            ))}
                         </thead>
 
                         <tbody>
-                            {employees.map((employee) => {
-                                const totals = summarize(employee.days);
-
-                                return (
-                                    <tr
-                                        key={employee.userId}
-                                        className="cursor-pointer hover:bg-muted/50"
-                                        onClick={() =>
-                                            navigate(`/attendance/employee/${employee.userId}`, {
-                                                state: {
-                                                    companyId: isSuperAdmin
-                                                        ? selectedCompanyId
-                                                        : undefined,
-                                                },
-                                            })
-                                        }
-                                    >
-                                        <td className="sticky left-0 z-10 bg-card px-3 py-2">
-                                            <div className="flex items-center gap-2">
-                                                <UserAvatar user={employee} size="sm" />
-
-                                                <div>
-                                                    <p className="font-medium">{employee.name}</p>
-
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {employee.employeeCode ?? "—"}
-                                                        {employee.branchName
-                                                            ? ` · ${employee.branchName}`
-                                                            : ""}
-                                                    </p>
-                                                </div>
-                                            </div>
+                            {table.getRowModel().rows.map((row) => (
+                                <tr
+                                    key={row.id}
+                                    className="cursor-pointer hover:bg-muted/50"
+                                    onClick={() =>
+                                        navigate(`/attendance/employee/${row.original.userId}`, {
+                                            state: {
+                                                companyId: isSuperAdmin
+                                                    ? selectedCompanyId
+                                                    : undefined,
+                                            },
+                                        })
+                                    }
+                                >
+                                    {row.getVisibleCells().map((cell) => (
+                                        <td
+                                            key={cell.id}
+                                            className={
+                                                cell.column.id === "employee"
+                                                    ? "sticky left-0 z-10 bg-card px-3 py-2"
+                                                    : cell.column.id.startsWith("day-")
+                                                      ? "text-center"
+                                                      : "px-2 text-center"
+                                            }
+                                        >
+                                            {flexRender(
+                                                cell.column.columnDef.cell,
+                                                cell.getContext(),
+                                            )}
                                         </td>
-
-                                        {dayNumbers.map((day) => {
-                                            const status = employee.days[day - 1] ?? "Future";
-
-                                            const cell = CELL[status];
-
-                                            return (
-                                                <td key={day} className="text-center">
-                                                    <div
-                                                        title={`${day} ${MONTHS[month - 1]} · ${status}`}
-                                                        className={`mx-auto flex h-7 w-7 items-center justify-center rounded text-[11px] font-medium ${cell.cls}`}
-                                                    >
-                                                        {cell.code}
-                                                    </div>
-                                                </td>
-                                            );
-                                        })}
-
-                                        <td className="px-2 text-center">{totals.present}</td>
-                                        <td className="px-2 text-center">{totals.halfDay}</td>
-                                        <td className="px-2 text-center">{totals.absent}</td>
-                                        <td className="px-2 text-center">{totals.paidLeave}</td>
-                                        <td className="px-2 text-center">{totals.unpaidLeave}</td>
-                                        <td className="px-2 text-center">{totals.weekOff}</td>
-                                        <td className="px-2 text-center font-semibold text-red-600">
-                                            {totals.unpaidDays}
-                                        </td>
-                                    </tr>
-                                );
-                            })}
+                                    ))}
+                                </tr>
+                            ))}
                         </tbody>
                     </table>
                 )}
             </div>
+
+            {/* PAGINATION */}
+            {!loading && employees.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                        <span>Rows per page</span>
+
+                        <Select
+                            value={String(pagination.pageSize)}
+                            onValueChange={(value) => table.setPageSize(Number(value))}
+                        >
+                            <SelectTrigger className="h-8 w-20">
+                                <SelectValue />
+                            </SelectTrigger>
+
+                            <SelectContent position="popper">
+                                {[10, 20, 50].map((size) => (
+                                    <SelectItem key={size} value={String(size)}>
+                                        {size}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <span>
+                            {table.getState().pagination.pageIndex + 1} of{" "}
+                            {Math.max(table.getPageCount(), 1)} pages
+                        </span>
+
+                        <span>({employees.length} employees)</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => table.previousPage()}
+                            disabled={!table.getCanPreviousPage()}
+                            className="rounded-md border px-3 py-1.5 text-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Previous
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => table.nextPage()}
+                            disabled={!table.getCanNextPage()}
+                            className="rounded-md border px-3 py-1.5 text-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Next
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* SORTING INFO */}
+            {sorting.length > 0 && (
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>
+                        Sorted by: {sorting[0].id} ({sorting[0].desc ? "Descending" : "Ascending"})
+                    </span>
+
+                    <button
+                        type="button"
+                        className="text-primary hover:underline"
+                        onClick={() => setSorting([])}
+                    >
+                        Clear sorting
+                    </button>
+                </div>
+            )}
         </div>
     );
 };

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -9,6 +9,14 @@ import AttendanceSettings from "./settings/AttendanceSettings";
 import GeneralSettings from "./settings/GeneralSettings";
 import OnboardingSettings from "./settings/Onboardingchecklistsettings";
 
+const SETTINGS_ROUTES = {
+    general: "/settings/general",
+    attendance: "/settings/attendance",
+    onboardingchecklist: "/settings/onboarding-checklist",
+} as const;
+
+type SettingsTab = keyof typeof SETTINGS_ROUTES;
+
 function Settings() {
     const location = useLocation();
     const navigate = useNavigate();
@@ -16,67 +24,61 @@ function Settings() {
 
     const currentPath = location.pathname.replace(/\/+$/, "");
 
+    // PBAC permissions
     const canViewGeneral = canViewModule(user, "settings");
     const canViewAttendance = canViewModule(user, "attendance");
     const canViewOnboarding = canViewModule(user, "onboarding");
 
-    const allowedRoutes: Record<string, boolean> = {
-        "/settings/general": canViewGeneral,
-        "/settings/attendance": canViewAttendance,
-        "/settings/onboarding-checklist": canViewOnboarding,
-    };
+    const allowedRoutes = useMemo<Record<string, boolean>>(
+        () => ({
+            [SETTINGS_ROUTES.general]: canViewGeneral,
+            [SETTINGS_ROUTES.attendance]: canViewAttendance,
+            [SETTINGS_ROUTES.onboardingchecklist]: canViewOnboarding,
+        }),
+        [canViewGeneral, canViewAttendance, canViewOnboarding],
+    );
 
     const firstAllowedRoute = canViewGeneral
-        ? "/settings/general"
+        ? SETTINGS_ROUTES.general
         : canViewAttendance
-          ? "/settings/attendance"
-          : canViewOnboarding
-            ? "/settings/onboarding-checklist"
-            : null;
+            ? SETTINGS_ROUTES.attendance
+            : canViewOnboarding
+                ? SETTINGS_ROUTES.onboardingchecklist
+                : null;
 
-    const activeTab =
-        currentPath === "/settings/attendance"
+    const activeTab: SettingsTab =
+        currentPath === SETTINGS_ROUTES.attendance
             ? "attendance"
-            : currentPath === "/settings/onboarding-checklist"
-              ? "onboardingchecklist"
-              : "general";
+            : currentPath === SETTINGS_ROUTES.onboardingchecklist
+                ? "onboardingchecklist"
+                : "general";
 
+    // Redirect to the first permitted settings tab
     useEffect(() => {
         if (!firstAllowedRoute) return;
 
         if (!allowedRoutes[currentPath]) {
             navigate(firstAllowedRoute, { replace: true });
         }
-    }, [
-        currentPath,
-        firstAllowedRoute,
-        canViewGeneral,
-        canViewAttendance,
-        canViewOnboarding,
-        navigate,
-    ]);
+    }, [currentPath, firstAllowedRoute, allowedRoutes, navigate]);
 
     const handleTabChange = (value: string) => {
-        const routes: Record<string, string> = {
-            general: "/settings/general",
-            attendance: "/settings/attendance",
-            onboardingchecklist: "/settings/onboarding-checklist",
-        };
-
-        const route = routes[value];
+        const route = SETTINGS_ROUTES[value as SettingsTab];
 
         if (route && allowedRoutes[route]) {
             navigate(route);
         }
     };
 
+    // No settings access
     if (!firstAllowedRoute) return null;
 
+    // Wait for route redirect
     if (!allowedRoutes[currentPath]) return null;
 
     return (
-        <div>
-            <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <div className="w-full min-w-0">
+            <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
                 <TabsList>
                     {canViewGeneral && <TabsTrigger value="general">General</TabsTrigger>}
 

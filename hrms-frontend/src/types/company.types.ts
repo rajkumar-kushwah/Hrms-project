@@ -1,3 +1,11 @@
+export interface CompanyUser {
+    id: string;
+    name: string;
+    email: string;
+    isActive?: boolean;
+    role?: string;
+}
+
 export interface Company {
     id: string;
     name: string;
@@ -14,7 +22,7 @@ export interface Company {
     isActive: boolean;
     createdAt: string;
     updatedAt: string;
-    users?: any[];
+    users?: CompanyUser[];
 }
 
 export interface CreateCompanyPayload {

@@ -28,9 +28,8 @@ export interface UserObject {
         role?: RoleObject | null;
     } | null;
 
-    [key: string]: any;
+    [key: string]: unknown;
 }
-
 export type RoleInput =
     string | RoleObject | UserObject | { role?: RoleObject | null } | null | undefined;
 
@@ -113,8 +112,10 @@ export const isEmployeeRole = (input: RoleInput): boolean => {
 };
 
 // get company name profile me
-export const getCreatedByRole = (user: UserObject | null | undefined): string => {
-    return formatRole(user?.createdByUser?.role);
+export const getCreatedByRole = (
+    user: { createdByUser?: { id: string; name: string } | null } | null | undefined,
+): string => {
+    return user?.createdByUser ? "Created By" : "—";
 };
 
 // ─────────────────────────────────────────────

@@ -1,5 +1,16 @@
-import { useEffect, useState } from "react";
-import type { ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type PaginationState,
+    type SortingState,
+} from "@tanstack/react-table";
 
 import {
     Table,
@@ -34,7 +45,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { AlertTriangle, MoreVertical, PlusIcon } from "lucide-react";
+import { AlertTriangle, ArrowUpDown, MoreVertical, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuthStore } from "@/store/auth.store";
@@ -62,13 +73,13 @@ import {
 } from "@/utilis/roleUtils";
 
 import { CompanySelector } from "@/pages/common/CompanySelector";
-import { createCategorySchema, updateCategorySchema } from "@/validation/category.validation";
 
-type CategoryField = "name" | "description" | "branchId";
-type EditField = "name" | "description";
-
-type FormErrors = Partial<Record<CategoryField, string>>;
-type EditErrors = Partial<Record<EditField, string>>;
+import {
+    createCategorySchema,
+    updateCategorySchema,
+    type CreateCategoryInput,
+    type UpdateCategoryInput,
+} from "@/validation/category.validation";
 
 const NAME_MAX_LENGTH = 100;
 const DESCRIPTION_MAX_LENGTH = 500;
@@ -88,22 +99,6 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
     };
 
     return err.response?.data?.message || err.message || fallback;
-};
-
-const validateName = (value: string, mode: "create" | "update" = "create"): string => {
-    const schema =
-        mode === "create" ? createCategorySchema.shape.name : updateCategorySchema.shape.name;
-
-    const result = schema.safeParse(value);
-
-    return result.success ? "" : (result.error.issues[0]?.message ?? "Invalid category name.");
-};
-const validateDescription = (value: string): string => {
-    if (value.length > DESCRIPTION_MAX_LENGTH) {
-        return `Description cannot exceed ${DESCRIPTION_MAX_LENGTH} characters.`;
-    }
-
-    return "";
 };
 
 const CategoryList = () => {
@@ -139,30 +134,76 @@ const CategoryList = () => {
     const [statusFilter, setStatusFilter] = useState("all");
     const [branchFilter, setBranchFilter] = useState("all");
 
-    const [form, setForm] = useState<CreateCategoryPayload>({
-        name: "",
-        description: "",
-        branchId: "",
+    // TanStack Table sorting and pagination.
+    const [sorting, setSorting] = useState<SortingState>([]);
+
+    const [pagination, setPagination] = useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
     });
 
-    const [editForm, setEditForm] = useState<UpdateCategoryPayload>({});
-    const [formErrors, setFormErrors] = useState<FormErrors>({});
-    const [editErrors, setEditErrors] = useState<EditErrors>({});
+    // Create form: React Hook Form + Zod.
+    const createForm = useForm<CreateCategoryInput>({
+        resolver: zodResolver(createCategorySchema),
+        mode: "onBlur",
+        defaultValues: {
+            name: "",
+            description: "",
+            branchId: "",
+        },
+    });
 
-    const [touched, setTouched] = useState<Partial<Record<CategoryField, boolean>>>({});
+    // Edit form: React Hook Form + Zod.
+    const editForm = useForm<UpdateCategoryInput>({
+        resolver: zodResolver(updateCategorySchema),
+        mode: "onBlur",
+        defaultValues: {
+            name: "",
+            description: "",
+        },
+    });
 
-    const [editTouched, setEditTouched] = useState<Partial<Record<EditField, boolean>>>({});
+    // Subscribe to individual form fields using useWatch.
+    const createName = useWatch({
+        control: createForm.control,
+        name: "name",
+    });
+
+    const createDescription = useWatch({
+        control: createForm.control,
+        name: "description",
+    });
+
+    const createBranchId = useWatch({
+        control: createForm.control,
+        name: "branchId",
+    });
+
+    const editName = useWatch({
+        control: editForm.control,
+        name: "name",
+    });
+
+    const editDescription = useWatch({
+        control: editForm.control,
+        name: "description",
+    });
 
     const companyReady = !isSuperAdmin || Boolean(selectedCompanyId);
 
     const resetCreateForm = () => {
-        setForm({
+        createForm.reset({
             name: "",
             description: "",
             branchId: "",
         });
-        setFormErrors({});
-        setTouched({});
+    };
+
+    const resetEditForm = () => {
+        editForm.reset({
+            name: "",
+            description: "",
+        });
     };
 
     const handleCompanyChange = (companyId: string) => {
@@ -172,11 +213,11 @@ const CategoryList = () => {
         setCategories([]);
         setBranches([]);
         setBranchFilter("all");
+        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+        setSorting([]);
 
         resetCreateForm();
-        setEditForm({});
-        setEditErrors({});
-        setEditTouched({});
+        resetEditForm();
 
         setOpen(false);
         setEditOpen(false);
@@ -236,135 +277,8 @@ const CategoryList = () => {
         };
     }, [selectedCompanyId, isSuperAdmin, companyReady, canViewCategory]);
 
-    const handleCreateChange = (event: ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = event.target;
-
-        if (name === "name") {
-            setForm((prev) => ({ ...prev, name: value }));
-
-            if (touched.name) {
-                setFormErrors((prev) => ({
-                    ...prev,
-                    name: validateName(value) || undefined,
-                }));
-            }
-
-            return;
-        }
-
-        if (name === "description") {
-            setForm((prev) => ({ ...prev, description: value }));
-
-            if (touched.description) {
-                setFormErrors((prev) => ({
-                    ...prev,
-                    description: validateDescription(value) || undefined,
-                }));
-            }
-        }
-    };
-
-    const handleBranchChange = (branchId: string) => {
-        setForm((prev) => ({ ...prev, branchId }));
-
-        if (touched.branchId) {
-            setFormErrors((prev) => ({
-                ...prev,
-                branchId: branchId ? undefined : "Please select a branch.",
-            }));
-        }
-    };
-
-    const handleCreateBlur = (field: CategoryField) => {
-        setTouched((prev) => ({ ...prev, [field]: true }));
-
-        const error =
-            field === "name"
-                ? validateName(form.name)
-                : field === "description"
-                  ? validateDescription(form.description ?? "")
-                  : form.branchId
-                    ? ""
-                    : "Please select a branch.";
-
-        setFormErrors((prev) => ({
-            ...prev,
-            [field]: error || undefined,
-        }));
-    };
-
-    const validateCreateForm = (): boolean => {
-        const errors: FormErrors = {
-            name: validateName(form.name) || undefined,
-            description: validateDescription(form.description ?? "") || undefined,
-            branchId: form.branchId ? undefined : "Please select a branch.",
-        };
-
-        setFormErrors(errors);
-        setTouched({
-            name: true,
-            description: true,
-            branchId: true,
-        });
-
-        return !Object.values(errors).some(Boolean);
-    };
-
-    const handleEditChange = (event: ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = event.target;
-
-        if (name === "name") {
-            setEditForm((prev) => ({ ...prev, name: value }));
-
-            if (editTouched.name) {
-                setEditErrors((prev) => ({
-                    ...prev,
-                    name: validateName(value, "update") || undefined,
-                }));
-            }
-
-            return;
-        }
-
-        if (name === "description") {
-            setEditForm((prev) => ({ ...prev, description: value }));
-
-            if (editTouched.description) {
-                setEditErrors((prev) => ({
-                    ...prev,
-                    description: validateDescription(value) || undefined,
-                }));
-            }
-        }
-    };
-
-    const handleEditBlur = (field: EditField) => {
-        setEditTouched((prev) => ({ ...prev, [field]: true }));
-
-        const value =
-            field === "name" ? String(editForm.name ?? "") : String(editForm.description ?? "");
-
-        const error = field === "name" ? validateName(value, "update") : validateDescription(value);
-
-        setEditErrors((prev) => ({
-            ...prev,
-            [field]: error || undefined,
-        }));
-    };
-
-    const validateEditForm = (): boolean => {
-        const errors: EditErrors = {
-            name: validateName(String(editForm.name ?? ""), "update") || undefined,
-            description: validateDescription(String(editForm.description ?? "")) || undefined,
-        };
-
-        setEditErrors(errors);
-        setEditTouched({ name: true, description: true });
-
-        return !Object.values(errors).some(Boolean);
-    };
-
-    const handleCreate = async () => {
+    // Create category.
+    const handleCreate = async (values: CreateCategoryInput) => {
         if (!canCreateCategory) {
             toast.error("You do not have permission to create categories.");
             return;
@@ -375,18 +289,13 @@ const CategoryList = () => {
             return;
         }
 
-        if (!validateCreateForm()) {
-            toast.error("Please fix the validation errors.");
-            return;
-        }
-
         setSubmitting(true);
 
         try {
             const payload: CreateCategoryPayload = {
-                name: form.name.trim(),
-                description: (form.description ?? "").trim(),
-                branchId: form.branchId,
+                name: values.name.trim(),
+                description: (values.description ?? "").trim(),
+                branchId: values.branchId,
             };
 
             const response = await createCategory(payload);
@@ -397,6 +306,7 @@ const CategoryList = () => {
 
             setOpen(false);
             resetCreateForm();
+            setPagination((prev) => ({ ...prev, pageIndex: 0 }));
         } catch (error: unknown) {
             toast.error(getErrorMessage(error, "Failed to create category."));
         } finally {
@@ -404,7 +314,8 @@ const CategoryList = () => {
         }
     };
 
-    const handleUpdate = async () => {
+    // Update category.
+    const handleUpdate = async (values: UpdateCategoryInput) => {
         if (!canEditCategory) {
             toast.error("You do not have permission to edit categories.");
             return;
@@ -412,17 +323,12 @@ const CategoryList = () => {
 
         if (!selectedCategory) return;
 
-        if (!validateEditForm()) {
-            toast.error("Please fix the validation errors.");
-            return;
-        }
-
         setUpdating(true);
 
         try {
             const payload: UpdateCategoryPayload = {
-                name: String(editForm.name ?? "").trim(),
-                description: String(editForm.description ?? "").trim(),
+                name: String(values.name ?? "").trim(),
+                description: String(values.description ?? "").trim(),
             };
 
             const response = await updateCategory(selectedCategory.id, payload);
@@ -446,9 +352,7 @@ const CategoryList = () => {
 
             setEditOpen(false);
             setSelectedCategory(null);
-            setEditForm({});
-            setEditErrors({});
-            setEditTouched({});
+            resetEditForm();
         } catch (error: unknown) {
             toast.error(getErrorMessage(error, "Failed to update category."));
         } finally {
@@ -456,6 +360,7 @@ const CategoryList = () => {
         }
     };
 
+    // Activate / deactivate category.
     const handleToggleStatus = async () => {
         if (!canEditCategory) {
             toast.error("You do not have permission to edit categories.");
@@ -492,6 +397,7 @@ const CategoryList = () => {
         }
     };
 
+    // Permanently delete category.
     const handlePermanentDelete = async () => {
         if (!canDeleteCategory) {
             toast.error("You do not have permission to delete categories.");
@@ -518,6 +424,7 @@ const CategoryList = () => {
             setEditOpen(false);
             setSelectedCategory(null);
             setConfirmText("");
+            resetEditForm();
         } catch (error: unknown) {
             toast.error(getErrorMessage(error, "Failed to permanently delete category."));
         } finally {
@@ -525,34 +432,199 @@ const CategoryList = () => {
         }
     };
 
-    const openEditDialog = (category: Category) => {
-        if (!canEditCategory && !canDeleteCategory) {
-            toast.error("You do not have permission to manage categories.");
-            return;
+    // Open edit / manage dialog.
+    const openEditDialog = useCallback(
+        (category: Category) => {
+            if (!canEditCategory && !canDeleteCategory) {
+                toast.error("You do not have permission to manage categories.");
+                return;
+            }
+
+            setSelectedCategory(category);
+
+            editForm.reset({
+                name: category.name,
+                description: category.description ?? "",
+            });
+
+            setEditOpen(true);
+        },
+        [canEditCategory, canDeleteCategory, editForm],
+    );
+
+    // Search and filters.
+    const filteredCategories = useMemo(() => {
+        return categories.filter((category) => {
+            const matchSearch = category.name
+                .toLowerCase()
+                .includes(searchQuery.trim().toLowerCase());
+
+            const matchStatus =
+                statusFilter === "all" ||
+                (statusFilter === "active" ? category.isActive : !category.isActive);
+
+            const matchBranch = branchFilter === "all" || category.branch?.id === branchFilter;
+
+            return matchSearch && matchStatus && matchBranch;
+        });
+    }, [categories, searchQuery, statusFilter, branchFilter]);
+
+    const hasActions = canEditCategory || canDeleteCategory;
+
+    // TanStack Table columns.
+    const columns = useMemo<ColumnDef<Category, unknown>[]>(() => {
+        const tableColumns: ColumnDef<Category, unknown>[] = [
+            {
+                id: "index",
+                header: "#",
+                cell: ({ row }) => row.index + pagination.pageIndex * pagination.pageSize + 1,
+                enableSorting: false,
+            },
+            {
+                accessorKey: "name",
+                header: ({ column }) => (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+                    >
+                        Name
+                        <ArrowUpDown className="ml-2 h-4 w-4" />
+                    </Button>
+                ),
+                cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+            },
+            {
+                id: "branch",
+                accessorFn: (row) => row.branch?.name ?? "—",
+                header: ({ column }) => (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+                    >
+                        Branch
+                        <ArrowUpDown className="ml-2 h-4 w-4" />
+                    </Button>
+                ),
+            },
+        ];
+
+        if (isSuperAdmin) {
+            tableColumns.push({
+                id: "company",
+                accessorFn: (row) => row.company?.name ?? "—",
+                header: "Company",
+            });
         }
 
-        setSelectedCategory(category);
+        tableColumns.push(
+            {
+                accessorKey: "description",
+                header: "Description",
+                cell: ({ row }) => (
+                    <div className="max-w-64 whitespace-normal break-words">
+                        {row.original.description || "—"}
+                    </div>
+                ),
+            },
+            {
+                id: "status",
+                accessorFn: (row) => (row.isActive ? "Active" : "Inactive"),
+                header: "Status",
+                cell: ({ row }) => (
+                    <Badge
+                        className={
+                            row.original.isActive
+                                ? "border border-green-200 bg-green-100 text-green-700 hover:bg-green-100"
+                                : "border border-red-200 bg-red-100 text-red-700 hover:bg-red-100"
+                        }
+                    >
+                        {row.original.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                ),
+            },
+        );
 
-        setEditForm({
-            name: category.name,
-            description: category.description ?? "",
-        });
+        if (hasActions) {
+            tableColumns.push({
+                id: "actions",
+                header: () => <div className="text-right">Actions</div>,
+                enableSorting: false,
+                cell: ({ row }) => {
+                    const category = row.original;
 
-        setEditErrors({});
-        setEditTouched({});
-        setEditOpen(true);
-    };
+                    return (
+                        <div className="text-right">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label={`Actions for ${category.name}`}
+                                    >
+                                        <MoreVertical className="h-4 w-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
 
-    const filteredCategories = categories.filter((category) => {
-        const matchSearch = category.name.toLowerCase().includes(searchQuery.trim().toLowerCase());
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuGroup>
+                                        {(canEditCategory || canDeleteCategory) && (
+                                            <DropdownMenuItem
+                                                onClick={() => openEditDialog(category)}
+                                            >
+                                                {canEditCategory ? "Edit" : "Manage"}
+                                            </DropdownMenuItem>
+                                        )}
 
-        const matchStatus =
-            statusFilter === "all" ||
-            (statusFilter === "active" ? category.isActive : !category.isActive);
+                                        {canEditCategory && (
+                                            <DropdownMenuItem
+                                                variant="destructive"
+                                                onClick={() => {
+                                                    setSelectedCategory(category);
+                                                    setStatusDialogOpen(true);
+                                                }}
+                                            >
+                                                {category.isActive ? "Deactivate" : "Activate"}
+                                            </DropdownMenuItem>
+                                        )}
+                                    </DropdownMenuGroup>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    );
+                },
+            });
+        }
 
-        const matchBranch = branchFilter === "all" || category.branch?.id === branchFilter;
+        return tableColumns;
+    }, [
+        isSuperAdmin,
+        hasActions,
+        canEditCategory,
+        canDeleteCategory,
+        openEditDialog,
+        pagination.pageIndex,
+        pagination.pageSize,
+    ]);
 
-        return matchSearch && matchStatus && matchBranch;
+    const tableColSpan = 5 + (isSuperAdmin ? 1 : 0) + (hasActions ? 1 : 0);
+
+    // TanStack Table instance.
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: filteredCategories,
+        columns,
+        state: {
+            sorting,
+            pagination,
+        },
+        onSortingChange: setSorting,
+        onPaginationChange: setPagination,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+        getRowId: (row) => String(row.id),
     });
 
     const fieldClass = (hasError: boolean) =>
@@ -563,14 +635,10 @@ const CategoryList = () => {
         return null;
     }
 
-    const hasActions = canEditCategory || canDeleteCategory;
-
-    const tableColSpan = 6 + (isSuperAdmin ? 1 : 0) + (hasActions ? 1 : 0);
-
     return (
         <div className="flex min-w-0 flex-col gap-4">
             {/* Header and Filters */}
-            <div className="flex flex-col gap-3  ">
+            <div className="flex flex-col gap-3">
                 {canCreateCategory && (
                     <Button
                         size="sm"
@@ -586,6 +654,7 @@ const CategoryList = () => {
                         Add Category
                     </Button>
                 )}
+
                 {/* Search + Filters */}
                 <div className="flex flex-wrap gap-3 sm:flex-row sm:items-center">
                     {isSuperAdmin && (
@@ -597,21 +666,28 @@ const CategoryList = () => {
                         </div>
                     )}
 
-                    <div className="flex md:flex-row gap-3 sm:flex-row sm:items-end sm:justify-between">
-                        {/* Company + Add Button */}
-
+                    <div className="flex gap-3 sm:flex-row sm:items-end sm:justify-between">
                         <Input
                             type="search"
                             name="category-search"
                             autoComplete="off"
                             placeholder="Search category name..."
                             value={searchQuery}
-                            onChange={(event) => setSearchQuery(event.target.value)}
+                            onChange={(event) => {
+                                setSearchQuery(event.target.value);
+                                table.setPageIndex(0);
+                            }}
                             className="h-9 w-full sm:max-w-60"
                         />
 
                         <div className="flex gap-2">
-                            <Select value={statusFilter} onValueChange={setStatusFilter}>
+                            <Select
+                                value={statusFilter}
+                                onValueChange={(value) => {
+                                    setStatusFilter(value);
+                                    table.setPageIndex(0);
+                                }}
+                            >
                                 <SelectTrigger className="h-9 sm:w-36 sm:shrink-0">
                                     <SelectValue placeholder="Status" />
                                 </SelectTrigger>
@@ -623,7 +699,13 @@ const CategoryList = () => {
                                 </SelectContent>
                             </Select>
 
-                            <Select value={branchFilter} onValueChange={setBranchFilter}>
+                            <Select
+                                value={branchFilter}
+                                onValueChange={(value) => {
+                                    setBranchFilter(value);
+                                    table.setPageIndex(0);
+                                }}
+                            >
                                 <SelectTrigger className="h-9 sm:w-44 sm:shrink-0">
                                     <SelectValue placeholder="All Branches" />
                                 </SelectTrigger>
@@ -667,25 +749,36 @@ const CategoryList = () => {
                             <DialogDescription>Enter the category details below.</DialogDescription>
                         </DialogHeader>
 
-                        <div className="flex flex-col gap-4">
+                        <form
+                            onSubmit={createForm.handleSubmit(handleCreate)}
+                            className="flex flex-col gap-4"
+                        >
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="category-branch">
                                     Branch <span className="text-destructive">*</span>
                                 </Label>
 
                                 <Select
-                                    value={form.branchId}
-                                    onValueChange={handleBranchChange}
+                                    value={createBranchId ?? ""}
+                                    onValueChange={(branchId) => {
+                                        createForm.setValue("branchId", branchId, {
+                                            shouldValidate: true,
+                                            shouldDirty: true,
+                                            shouldTouch: true,
+                                        });
+                                    }}
                                     disabled={!companyReady || branches.length === 0}
                                 >
                                     <SelectTrigger
                                         id="category-branch"
                                         className={`h-10 w-full ${
-                                            formErrors.branchId
+                                            createForm.formState.errors.branchId
                                                 ? "border-destructive focus:ring-destructive"
                                                 : ""
                                         }`}
-                                        onBlur={() => handleCreateBlur("branchId")}
+                                        onBlur={() => {
+                                            void createForm.trigger("branchId");
+                                        }}
                                     >
                                         <SelectValue
                                             placeholder={
@@ -707,9 +800,9 @@ const CategoryList = () => {
                                     </SelectContent>
                                 </Select>
 
-                                {formErrors.branchId && (
+                                {createForm.formState.errors.branchId && (
                                     <p className="text-xs text-destructive">
-                                        {formErrors.branchId}
+                                        {createForm.formState.errors.branchId.message}
                                     </p>
                                 )}
                             </div>
@@ -721,24 +814,25 @@ const CategoryList = () => {
                                     </Label>
 
                                     <span className="text-xs text-muted-foreground">
-                                        {form.name.length}/{NAME_MAX_LENGTH}
+                                        {(createName ?? "").length}/{NAME_MAX_LENGTH}
                                     </span>
                                 </div>
 
                                 <Input
                                     id="category-name"
-                                    name="name"
                                     placeholder="e.g. Sales Team"
-                                    value={form.name}
                                     maxLength={NAME_MAX_LENGTH}
-                                    onChange={handleCreateChange}
-                                    onBlur={() => handleCreateBlur("name")}
-                                    aria-invalid={Boolean(formErrors.name)}
-                                    className={fieldClass(Boolean(formErrors.name))}
+                                    aria-invalid={Boolean(createForm.formState.errors.name)}
+                                    className={fieldClass(
+                                        Boolean(createForm.formState.errors.name),
+                                    )}
+                                    {...createForm.register("name")}
                                 />
 
-                                {formErrors.name && (
-                                    <p className="text-xs text-destructive">{formErrors.name}</p>
+                                {createForm.formState.errors.name && (
+                                    <p className="text-xs text-destructive">
+                                        {createForm.formState.errors.name.message}
+                                    </p>
                                 )}
                             </div>
 
@@ -747,31 +841,31 @@ const CategoryList = () => {
                                     <Label htmlFor="category-description">Description</Label>
 
                                     <span className="text-xs text-muted-foreground">
-                                        {(form.description ?? "").length}/{DESCRIPTION_MAX_LENGTH}
+                                        {(createDescription ?? "").length}/{DESCRIPTION_MAX_LENGTH}
                                     </span>
                                 </div>
 
                                 <Input
                                     id="category-description"
-                                    name="description"
                                     placeholder="Description (optional)"
-                                    value={form.description ?? ""}
                                     maxLength={DESCRIPTION_MAX_LENGTH}
-                                    onChange={handleCreateChange}
-                                    onBlur={() => handleCreateBlur("description")}
-                                    aria-invalid={Boolean(formErrors.description)}
-                                    className={fieldClass(Boolean(formErrors.description))}
+                                    aria-invalid={Boolean(createForm.formState.errors.description)}
+                                    className={fieldClass(
+                                        Boolean(createForm.formState.errors.description),
+                                    )}
+                                    {...createForm.register("description")}
                                 />
 
-                                {formErrors.description && (
+                                {createForm.formState.errors.description && (
                                     <p className="text-xs text-destructive">
-                                        {formErrors.description}
+                                        {createForm.formState.errors.description.message}
                                     </p>
                                 )}
                             </div>
 
                             <div className="flex justify-end gap-2 pt-1">
                                 <Button
+                                    type="button"
                                     variant="outline"
                                     onClick={() => setOpen(false)}
                                     disabled={submitting}
@@ -780,14 +874,14 @@ const CategoryList = () => {
                                 </Button>
 
                                 <Button
+                                    type="submit"
                                     variant="add"
-                                    onClick={handleCreate}
                                     disabled={submitting || !companyReady}
                                 >
                                     {submitting ? "Creating..." : "Create Category"}
                                 </Button>
                             </div>
-                        </div>
+                        </form>
                     </DialogContent>
                 </Dialog>
             )}
@@ -802,6 +896,7 @@ const CategoryList = () => {
                         if (!nextOpen) {
                             setDangerOpen(false);
                             setConfirmText("");
+                            resetEditForm();
                         }
                     }}
                 >
@@ -820,7 +915,10 @@ const CategoryList = () => {
                         </DialogHeader>
 
                         {canEditCategory && (
-                            <div className="flex flex-col gap-4">
+                            <form
+                                onSubmit={editForm.handleSubmit(handleUpdate)}
+                                className="flex flex-col gap-4"
+                            >
                                 <div className="flex flex-col gap-2">
                                     <div className="flex items-center justify-between gap-2">
                                         <Label htmlFor="edit-category-name">
@@ -829,24 +927,23 @@ const CategoryList = () => {
                                         </Label>
 
                                         <span className="text-xs text-muted-foreground">
-                                            {String(editForm.name ?? "").length}/{NAME_MAX_LENGTH}
+                                            {(editName ?? "").length}/{NAME_MAX_LENGTH}
                                         </span>
                                     </div>
 
                                     <Input
                                         id="edit-category-name"
-                                        name="name"
-                                        value={String(editForm.name ?? "")}
-                                        maxLength={NAME_MAX_LENGTH + 1}
-                                        onChange={handleEditChange}
-                                        onBlur={() => handleEditBlur("name")}
-                                        aria-invalid={Boolean(editErrors.name)}
-                                        className={fieldClass(Boolean(editErrors.name))}
+                                        maxLength={NAME_MAX_LENGTH}
+                                        aria-invalid={Boolean(editForm.formState.errors.name)}
+                                        className={fieldClass(
+                                            Boolean(editForm.formState.errors.name),
+                                        )}
+                                        {...editForm.register("name")}
                                     />
 
-                                    {editErrors.name && (
+                                    {editForm.formState.errors.name && (
                                         <p className="text-xs text-destructive">
-                                            {editErrors.name}
+                                            {editForm.formState.errors.name.message}
                                         </p>
                                     )}
                                 </div>
@@ -858,31 +955,33 @@ const CategoryList = () => {
                                         </Label>
 
                                         <span className="text-xs text-muted-foreground">
-                                            {String(editForm.description ?? "").length}/
+                                            {(editDescription ?? "").length}/
                                             {DESCRIPTION_MAX_LENGTH}
                                         </span>
                                     </div>
 
                                     <Input
                                         id="edit-category-description"
-                                        name="description"
-                                        value={String(editForm.description ?? "")}
-                                        maxLength={DESCRIPTION_MAX_LENGTH + 1}
-                                        onChange={handleEditChange}
-                                        onBlur={() => handleEditBlur("description")}
-                                        aria-invalid={Boolean(editErrors.description)}
-                                        className={fieldClass(Boolean(editErrors.description))}
+                                        maxLength={DESCRIPTION_MAX_LENGTH}
+                                        aria-invalid={Boolean(
+                                            editForm.formState.errors.description,
+                                        )}
+                                        className={fieldClass(
+                                            Boolean(editForm.formState.errors.description),
+                                        )}
+                                        {...editForm.register("description")}
                                     />
 
-                                    {editErrors.description && (
+                                    {editForm.formState.errors.description && (
                                         <p className="text-xs text-destructive">
-                                            {editErrors.description}
+                                            {editForm.formState.errors.description.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex justify-end gap-2">
                                     <Button
+                                        type="button"
                                         variant="outline"
                                         onClick={() => setEditOpen(false)}
                                         disabled={updating}
@@ -890,15 +989,11 @@ const CategoryList = () => {
                                         Cancel
                                     </Button>
 
-                                    <Button
-                                        variant="add"
-                                        onClick={handleUpdate}
-                                        disabled={updating}
-                                    >
+                                    <Button type="submit" variant="add" disabled={updating}>
                                         {updating ? "Updating..." : "Update Category"}
                                     </Button>
                                 </div>
-                            </div>
+                            </form>
                         )}
 
                         {/* Permanent Delete - canDelete permission */}
@@ -915,6 +1010,7 @@ const CategoryList = () => {
                                 </p>
 
                                 <Button
+                                    type="button"
                                     variant="destructive"
                                     size="sm"
                                     className="mt-3 cursor-pointer"
@@ -967,6 +1063,7 @@ const CategoryList = () => {
 
                         <div className="flex flex-wrap justify-end gap-2">
                             <Button
+                                type="button"
                                 variant="outline"
                                 onClick={() => setDangerOpen(false)}
                                 disabled={deleting}
@@ -975,6 +1072,7 @@ const CategoryList = () => {
                             </Button>
 
                             <Button
+                                type="button"
                                 variant="destructive"
                                 disabled={deleting || confirmText !== selectedCategory?.name}
                                 onClick={handlePermanentDelete}
@@ -1007,6 +1105,7 @@ const CategoryList = () => {
 
                         <div className="flex justify-end gap-2">
                             <Button
+                                type="button"
                                 variant="outline"
                                 onClick={() => setStatusDialogOpen(false)}
                                 disabled={updating}
@@ -1015,6 +1114,7 @@ const CategoryList = () => {
                             </Button>
 
                             <Button
+                                type="button"
                                 variant={selectedCategory?.isActive ? "add" : "destructive"}
                                 onClick={handleToggleStatus}
                                 disabled={updating}
@@ -1035,27 +1135,27 @@ const CategoryList = () => {
                 <div className="w-full overflow-x-auto">
                     <Table>
                         <TableHeader className="sticky top-0 z-10 bg-muted">
-                            <TableRow>
-                                <TableHead className="w-14">#</TableHead>
-
-                                <TableHead className="min-w-36">Name</TableHead>
-
-                                <TableHead className="min-w-36">Branch</TableHead>
-
-                                {isSuperAdmin && (
-                                    <TableHead className="min-w-36">Company</TableHead>
-                                )}
-
-                                <TableHead className="min-w-48">Description</TableHead>
-
-                                <TableHead className="min-w-24">Status</TableHead>
-
-                                {hasActions && (
-                                    <TableHead className="sticky right-0 z-10 min-w-20 bg-muted text-right">
-                                        Actions
-                                    </TableHead>
-                                )}
-                            </TableRow>
+                            {table.getHeaderGroups().map((headerGroup) => (
+                                <TableRow key={headerGroup.id}>
+                                    {headerGroup.headers.map((header) => (
+                                        <TableHead
+                                            key={header.id}
+                                            className={
+                                                header.id === "actions"
+                                                    ? "sticky right-0 z-10 min-w-20 bg-muted text-right"
+                                                    : "min-w-32"
+                                            }
+                                        >
+                                            {header.isPlaceholder
+                                                ? null
+                                                : flexRender(
+                                                      header.column.columnDef.header,
+                                                      header.getContext(),
+                                                  )}
+                                        </TableHead>
+                                    ))}
+                                </TableRow>
+                            ))}
                         </TableHeader>
 
                         <TableBody>
@@ -1077,7 +1177,7 @@ const CategoryList = () => {
                                         Select a company to view categories.
                                     </TableCell>
                                 </TableRow>
-                            ) : filteredCategories.length === 0 ? (
+                            ) : table.getRowModel().rows.length === 0 ? (
                                 <TableRow>
                                     <TableCell
                                         colSpan={tableColSpan}
@@ -1089,90 +1189,75 @@ const CategoryList = () => {
                                     </TableCell>
                                 </TableRow>
                             ) : (
-                                filteredCategories.map((category, index) => (
-                                    <TableRow key={category.id}>
-                                        <TableCell>{index + 1}</TableCell>
-
-                                        <TableCell className="font-medium">
-                                            {category.name}
-                                        </TableCell>
-
-                                        <TableCell>{category.branch?.name ?? "—"}</TableCell>
-
-                                        {isSuperAdmin && (
-                                            <TableCell>{category.company?.name ?? "—"}</TableCell>
-                                        )}
-
-                                        <TableCell className="max-w-64 whitespace-normal break-words">
-                                            {category.description || "—"}
-                                        </TableCell>
-
-                                        <TableCell>
-                                            <Badge
+                                table.getRowModel().rows.map((row) => (
+                                    <TableRow key={row.id}>
+                                        {row.getVisibleCells().map((cell) => (
+                                            <TableCell
+                                                key={cell.id}
                                                 className={
-                                                    category.isActive
-                                                        ? "border border-green-200 bg-green-100 text-green-700 hover:bg-green-100"
-                                                        : "border border-red-200 bg-red-100 text-red-700 hover:bg-red-100"
+                                                    cell.column.id === "actions"
+                                                        ? "sticky right-0 bg-card text-right"
+                                                        : ""
                                                 }
                                             >
-                                                {category.isActive ? "Active" : "Inactive"}
-                                            </Badge>
-                                        </TableCell>
-
-                                        {hasActions && (
-                                            <TableCell className="sticky right-0 bg-card text-right">
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            aria-label={`Actions for ${category.name}`}
-                                                        >
-                                                            <MoreVertical className="h-4 w-4" />
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-
-                                                    <DropdownMenuContent align="end">
-                                                        <DropdownMenuGroup>
-                                                            {(canEditCategory ||
-                                                                canDeleteCategory) && (
-                                                                <DropdownMenuItem
-                                                                    onClick={() =>
-                                                                        openEditDialog(category)
-                                                                    }
-                                                                >
-                                                                    {canEditCategory
-                                                                        ? "Edit"
-                                                                        : "Manage"}
-                                                                </DropdownMenuItem>
-                                                            )}
-
-                                                            {canEditCategory && (
-                                                                <DropdownMenuItem
-                                                                    variant="destructive"
-                                                                    onClick={() => {
-                                                                        setSelectedCategory(
-                                                                            category,
-                                                                        );
-
-                                                                        setStatusDialogOpen(true);
-                                                                    }}
-                                                                >
-                                                                    {category.isActive
-                                                                        ? "Deactivate"
-                                                                        : "Activate"}
-                                                                </DropdownMenuItem>
-                                                            )}
-                                                        </DropdownMenuGroup>
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
+                                                {flexRender(
+                                                    cell.column.columnDef.cell,
+                                                    cell.getContext(),
+                                                )}
                                             </TableCell>
-                                        )}
+                                        ))}
                                     </TableRow>
                                 ))
                             )}
                         </TableBody>
                     </Table>
+                </div>
+            </div>
+
+            {/* Pagination */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">Rows per page</span>
+
+                    <Select
+                        value={String(pagination.pageSize)}
+                        onValueChange={(value) => table.setPageSize(Number(value))}
+                    >
+                        <SelectTrigger className="h-8 w-20">
+                            <SelectValue />
+                        </SelectTrigger>
+
+                        <SelectContent position="popper">
+                            <SelectItem value="10">10</SelectItem>
+                            <SelectItem value="20">20</SelectItem>
+                            <SelectItem value="50">50</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">
+                        Page {table.getState().pagination.pageIndex + 1} of{" "}
+                        {Math.max(table.getPageCount(), 1)}
+                    </span>
+
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!table.getCanPreviousPage()}
+                        onClick={() => table.previousPage()}
+                    >
+                        Previous
+                    </Button>
+
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!table.getCanNextPage()}
+                        onClick={() => table.nextPage()}
+                    >
+                        Next
+                    </Button>
                 </div>
             </div>
         </div>

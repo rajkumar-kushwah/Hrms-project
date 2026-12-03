@@ -1,6 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CalendarDays, CheckCircle2, Clock, Download, RefreshCw, XCircle, X } from "lucide-react";
+import {
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
+    CalendarDays,
+    CheckCircle2,
+    Clock,
+    Download,
+    RefreshCw,
+    X,
+    XCircle,
+} from "lucide-react";
+import {
+    flexRender,
+    getCoreRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type SortingState,
+} from "@tanstack/react-table";
 
 import { useAuthStore } from "@/store/auth.store";
 import { getCompanies } from "@/services/company.service";
@@ -42,23 +61,43 @@ import {
     PaginationNext,
     PaginationPrevious,
 } from "@/components/ui/pagination";
+
 import UserAvatar from "../common/UserAvatar";
+
+// TYPES
 
 interface Company {
     id: string;
     name: string;
 }
 
+interface SummaryCard {
+    title: string;
+    value: number;
+    icon: typeof CalendarDays;
+}
+
+// CONSTANTS
+
 const PAGE_LIMIT = 10;
 const MODULE_NAME = "leave_report";
 
-const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString("en-IN", {
+const EMPTY_SUMMARY = {
+    total: 0,
+    approved: 0,
+    pending: 0,
+    rejected: 0,
+    cancelled: 0,
+};
+
+// HELPERS
+
+const formatDate = (date: string): string =>
+    new Date(date).toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "short",
         year: "numeric",
     });
-};
 
 const getStatusVariant = (status: string): "default" | "secondary" | "destructive" | "outline" => {
     switch (status.toLowerCase()) {
@@ -74,7 +113,25 @@ const getStatusVariant = (status: string): "default" | "secondary" | "destructiv
     }
 };
 
-// CSV Export
+const getCompanyList = (payload: unknown): Company[] => {
+    if (Array.isArray(payload)) {
+        return payload as Company[];
+    }
+
+    if (
+        typeof payload === "object" &&
+        payload !== null &&
+        "companies" in payload &&
+        Array.isArray(payload.companies)
+    ) {
+        return payload.companies as Company[];
+    }
+
+    return [];
+};
+
+// CSV EXPORT
+
 const downloadCSV = (items: LeaveReportItem[]) => {
     if (!items.length) {
         toast.error("No data available to export.");
@@ -110,7 +167,7 @@ const downloadCSV = (items: LeaveReportItem[]) => {
     ]);
 
     const csvContent = [headers, ...rows]
-        .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(","))
+        .map((row) => row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(","))
         .join("\n");
 
     const blob = new Blob(["\uFEFF" + csvContent], {
@@ -122,45 +179,137 @@ const downloadCSV = (items: LeaveReportItem[]) => {
 
     link.href = url;
     link.download = "leave-report.csv";
+    document.body.appendChild(link);
     link.click();
+    link.remove();
 
     URL.revokeObjectURL(url);
 };
 
+// TABLE COLUMNS
+
+const TABLE_COLUMNS: ColumnDef<LeaveReportItem>[] = [
+    {
+        id: "employee",
+        accessorFn: (row) => getUserName(row.user, "N/A"),
+        header: "Employee",
+        cell: ({ row }) => {
+            const item = row.original;
+
+            return (
+                <div className="flex items-center gap-2">
+                    <UserAvatar user={item.user} size="sm" />
+
+                    <div>
+                        <div className="font-medium">{getUserName(item.user, "N/A")}</div>
+
+                        <div className="text-xs text-muted-foreground">{item.user.email}</div>
+                    </div>
+                </div>
+            );
+        },
+    },
+    {
+        id: "employeeCode",
+        accessorFn: (row) => row.user.employeeCode ?? "",
+        header: "Code",
+        cell: ({ row }) => row.original.user.employeeCode ?? "—",
+    },
+    {
+        id: "branch",
+        accessorFn: (row) => row.user.branch?.name ?? "",
+        header: "Branch",
+        cell: ({ row }) => row.original.user.branch?.name ?? "—",
+    },
+    {
+        id: "category",
+        accessorFn: (row) => row.user.category?.name ?? "",
+        header: "Category",
+        cell: ({ row }) => row.original.user.category?.name ?? "—",
+    },
+    {
+        id: "leaveType",
+        accessorFn: (row) => row.leaveType.name,
+        header: "Leave Type",
+        cell: ({ row }) => row.original.leaveType.name,
+    },
+    {
+        id: "startDate",
+        accessorFn: (row) => new Date(row.startDate).getTime(),
+        header: "From",
+        cell: ({ row }) => formatDate(row.original.startDate),
+    },
+    {
+        id: "endDate",
+        accessorFn: (row) => new Date(row.endDate).getTime(),
+        header: "To",
+        cell: ({ row }) => formatDate(row.original.endDate),
+    },
+    {
+        accessorKey: "totalDays",
+        header: "Days",
+        cell: ({ row }) => row.original.totalDays,
+    },
+    {
+        accessorKey: "status",
+        header: "Status",
+        cell: ({ row }) => (
+            <Badge variant={getStatusVariant(row.original.status)}>{row.original.status}</Badge>
+        ),
+    },
+    {
+        id: "createdAt",
+        accessorFn: (row) => new Date(row.createdAt).getTime(),
+        header: "Applied On",
+        cell: ({ row }) => formatDate(row.original.createdAt),
+    },
+];
+
+// PAGE
+
 const LeaveReport = () => {
     const user = useAuthStore((state) => state.user);
 
-    // Permissions
+    // PERMISSIONS
+
     const canViewLeaveReport = canViewModule(user, MODULE_NAME);
     const isSuperAdmin = isSuperAdminRole(user);
 
-    // Company
+    // COMPANY STATES
+
     const [companies, setCompanies] = useState<Company[]>([]);
     const [selectedCompanyId, setSelectedCompanyId] = useState("");
     const [companiesLoading, setCompaniesLoading] = useState(false);
 
-    // Report
+    // REPORT STATES
+
     const [report, setReport] = useState<LeaveReportResponse | null>(null);
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
 
-    // Filters
+    // FILTER STATES
+
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("all");
     const [startDate, setStartDate] = useState("");
     const [endDate, setEndDate] = useState("");
 
-    // Pagination
+    // PAGINATION
+
     const [page, setPage] = useState(1);
 
-    // Load companies
+    // TABLE SORTING
+
+    const [sorting, setSorting] = useState<SortingState>([]);
+
+    // REQUEST TRACKING
+
+    const requestIdRef = useRef(0);
+
+    // LOAD COMPANIES
+
     useEffect(() => {
-        if (!canViewLeaveReport || !isSuperAdmin) {
-            setCompanies([]);
-            setSelectedCompanyId("");
-            setCompaniesLoading(false);
-            return;
-        }
+        if (!canViewLeaveReport || !isSuperAdmin) return;
 
         let cancelled = false;
 
@@ -169,25 +318,25 @@ const LeaveReport = () => {
 
             try {
                 const response = await getCompanies();
-                const companyList: Company[] = response.data.data ?? [];
+                const companyList = getCompanyList(response.data.data);
 
-                if (!cancelled) {
-                    setCompanies(companyList);
+                if (cancelled) return;
 
-                    setSelectedCompanyId((current) => {
-                        if (current && companyList.some((company) => company.id === current)) {
-                            return current;
-                        }
+                setCompanies(companyList);
 
-                        return "";
-                    });
-                }
+                setSelectedCompanyId((current) => {
+                    if (current && companyList.some((company) => company.id === current)) {
+                        return current;
+                    }
+
+                    return companyList.length === 1 ? companyList[0].id : "";
+                });
             } catch {
-                if (!cancelled) {
-                    toast.error("Failed to load companies.");
-                    setCompanies([]);
-                    setSelectedCompanyId("");
-                }
+                if (cancelled) return;
+
+                toast.error("Failed to load companies.");
+                setCompanies([]);
+                setSelectedCompanyId("");
             } finally {
                 if (!cancelled) {
                     setCompaniesLoading(false);
@@ -202,9 +351,12 @@ const LeaveReport = () => {
         };
     }, [canViewLeaveReport, isSuperAdmin]);
 
-    // Fetch report
+    // FETCH REPORT
+
     const fetchReport = useCallback(
         async (isRefresh = false) => {
+            const requestId = ++requestIdRef.current;
+
             if (!canViewLeaveReport) {
                 setReport(null);
                 setLoading(false);
@@ -240,13 +392,19 @@ const LeaveReport = () => {
                     isSuperAdmin ? selectedCompanyId : undefined,
                 );
 
+                if (requestId !== requestIdRef.current) return;
+
                 setReport(result);
             } catch {
+                if (requestId !== requestIdRef.current) return;
+
                 setReport(null);
                 toast.error("Failed to fetch leave report.");
             } finally {
-                setLoading(false);
-                setRefreshing(false);
+                if (requestId === requestIdRef.current) {
+                    setLoading(false);
+                    setRefreshing(false);
+                }
             }
         },
         [
@@ -261,21 +419,74 @@ const LeaveReport = () => {
         ],
     );
 
-    // Report effect
+    // AUTOMATIC REPORT FETCH
+
     useEffect(() => {
         if (!canViewLeaveReport) return;
 
         void fetchReport();
+
+        return () => {
+            requestIdRef.current += 1;
+        };
     }, [canViewLeaveReport, fetchReport]);
 
-    // Company selection
+    // TABLE
+
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: report?.data ?? [],
+        columns: TABLE_COLUMNS,
+        state: {
+            sorting,
+        },
+        onSortingChange: setSorting,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        manualPagination: true,
+    });
+
+    // SUMMARY CARDS
+
+    const summaryCards = useMemo<SummaryCard[]>(
+        () => [
+            {
+                title: "Total Leaves",
+                value: report?.summary?.total ?? EMPTY_SUMMARY.total,
+                icon: CalendarDays,
+            },
+            {
+                title: "Approved",
+                value: report?.summary?.approved ?? EMPTY_SUMMARY.approved,
+                icon: CheckCircle2,
+            },
+            {
+                title: "Pending",
+                value: report?.summary?.pending ?? EMPTY_SUMMARY.pending,
+                icon: Clock,
+            },
+            {
+                title: "Rejected",
+                value: report?.summary?.rejected ?? EMPTY_SUMMARY.rejected,
+                icon: XCircle,
+            },
+            {
+                title: "Cancelled",
+                value: report?.summary?.cancelled ?? EMPTY_SUMMARY.cancelled,
+                icon: X,
+            },
+        ],
+        [report?.summary],
+    );
+
+    // FILTER HANDLERS
+
     const handleCompanyChange = (value: string) => {
         setSelectedCompanyId(value);
         setPage(1);
         setReport(null);
     };
 
-    // Clear filters
     const handleClearFilters = () => {
         setSearch("");
         setStatus("all");
@@ -284,60 +495,30 @@ const LeaveReport = () => {
         setPage(1);
     };
 
-    // CSV Export
     const handleExport = () => {
         if (!canViewLeaveReport) return;
 
         downloadCSV(report?.data ?? []);
     };
 
-    const summary = report?.summary;
+    // PERMISSION CHECK
 
-    const summaryCards = [
-        {
-            title: "Total Leaves",
-            value: summary?.total ?? 0,
-            icon: CalendarDays,
-        },
-        {
-            title: "Approved",
-            value: summary?.approved ?? 0,
-            icon: CheckCircle2,
-        },
-        {
-            title: "Pending",
-            value: summary?.pending ?? 0,
-            icon: Clock,
-        },
-        {
-            title: "Rejected",
-            value: summary?.rejected ?? 0,
-            icon: XCircle,
-        },
-        {
-            title: "Cancelled",
-            value: summary?.cancelled ?? 0,
-            icon: X,
-        },
-    ];
-
-    // Hide page without View permission
     if (!canViewLeaveReport) {
         return null;
     }
 
+    // UI
+
     return (
         <div className="space-y-4">
-            {/* Header */}
+            {/* HEADER */}
+
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <p className="text-sm text-muted-foreground">
-                        View and manage employee leave reports.
-                    </p>
-                </div>
+                <p className="text-sm text-muted-foreground">
+                    View and manage employee leave reports.
+                </p>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {/* Company Dropdown */}
                     {isSuperAdmin && (
                         <Select
                             value={selectedCompanyId}
@@ -384,13 +565,14 @@ const LeaveReport = () => {
                         onClick={() => void fetchReport(true)}
                         disabled={loading || refreshing || (isSuperAdmin && !selectedCompanyId)}
                     >
-                        <RefreshCw className={`${refreshing ? "animate-spin" : ""}`} />
-                        <span>Refresh</span>
+                        <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+                        Refresh
                     </Button>
                 </div>
             </div>
 
-            {/* Filters */}
+            {/* FILTERS */}
+
             <Card>
                 <CardContent className="p-4">
                     <div className="flex flex-wrap items-center gap-2">
@@ -408,6 +590,7 @@ const LeaveReport = () => {
                         <Input
                             type="date"
                             value={startDate}
+                            max={endDate || undefined}
                             onChange={(event) => {
                                 setStartDate(event.target.value);
                                 setPage(1);
@@ -418,6 +601,7 @@ const LeaveReport = () => {
                         <Input
                             type="date"
                             value={endDate}
+                            min={startDate || undefined}
                             onChange={(event) => {
                                 setEndDate(event.target.value);
                                 setPage(1);
@@ -458,7 +642,8 @@ const LeaveReport = () => {
                 </CardContent>
             </Card>
 
-            {/* Summary Cards */}
+            {/* SUMMARY CARDS */}
+
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
                 {summaryCards.map((item) => {
                     const Icon = item.icon;
@@ -479,100 +664,92 @@ const LeaveReport = () => {
                 })}
             </div>
 
-            {/* Employee Leave Table */}
+            {/* LEAVE TABLE */}
+
             <Card>
                 <CardContent className="p-0">
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader>
-                                <TableRow>
-                                    <TableHead>Employee</TableHead>
-                                    <TableHead>Code</TableHead>
-                                    <TableHead>Branch</TableHead>
-                                    <TableHead>Category</TableHead>
-                                    <TableHead>Leave Type</TableHead>
-                                    <TableHead>From</TableHead>
-                                    <TableHead>To</TableHead>
-                                    <TableHead>Days</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead>Applied On</TableHead>
-                                </TableRow>
+                                {table.getHeaderGroups().map((headerGroup) => (
+                                    <TableRow key={headerGroup.id}>
+                                        {headerGroup.headers.map((header) => {
+                                            const sorted = header.column.getIsSorted();
+
+                                            return (
+                                                <TableHead key={header.id}>
+                                                    {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={header.column.getToggleSortingHandler()}
+                                                            className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium"
+                                                        >
+                                                            {flexRender(
+                                                                header.column.columnDef.header,
+                                                                header.getContext(),
+                                                            )}
+
+                                                            {sorted === "asc" ? (
+                                                                <ArrowUp className="h-3.5 w-3.5" />
+                                                            ) : sorted === "desc" ? (
+                                                                <ArrowDown className="h-3.5 w-3.5" />
+                                                            ) : (
+                                                                <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+                                                            )}
+                                                        </button>
+                                                    ) : (
+                                                        flexRender(
+                                                            header.column.columnDef.header,
+                                                            header.getContext(),
+                                                        )
+                                                    )}
+                                                </TableHead>
+                                            );
+                                        })}
+                                    </TableRow>
+                                ))}
                             </TableHeader>
 
                             <TableBody>
                                 {isSuperAdmin && !selectedCompanyId ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={10}
+                                            colSpan={TABLE_COLUMNS.length}
                                             className="h-28 text-center text-muted-foreground"
                                         >
                                             Please select a company.
                                         </TableCell>
                                     </TableRow>
-                                ) : loading ? (
+                                ) : loading && !report?.data.length ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={10}
+                                            colSpan={TABLE_COLUMNS.length}
                                             className="h-28 text-center text-muted-foreground"
                                         >
                                             <RefreshCw className="mr-2 inline h-4 w-4 animate-spin" />
                                             Loading leave report...
                                         </TableCell>
                                     </TableRow>
-                                ) : !report?.data.length ? (
+                                ) : table.getRowModel().rows.length === 0 ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={10}
+                                            colSpan={TABLE_COLUMNS.length}
                                             className="h-28 text-center text-muted-foreground"
                                         >
                                             No leave records found.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    report.data.map((item) => (
-                                        <TableRow key={item.id}>
-                                            {/* Employee */}
-                                            <TableCell>
-                                                <div className="flex items-center gap-2">
-                                                    <UserAvatar user={item.user} size="sm" />
-
-                                                    <div>
-                                                        <div className="font-medium">
-                                                            {getUserName(item.user, "N/A")}
-                                                        </div>
-
-                                                        <div className="text-xs text-muted-foreground">
-                                                            {item.user.email}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </TableCell>
-
-                                            {/* Employee Code */}
-                                            <TableCell>{item.user.employeeCode ?? "—"}</TableCell>
-
-                                            {/* Branch */}
-                                            <TableCell>{item.user.branch?.name ?? "—"}</TableCell>
-
-                                            {/* Category */}
-                                            <TableCell>{item.user.category?.name ?? "—"}</TableCell>
-
-                                            {/* Leave Type */}
-                                            <TableCell>{item.leaveType.name}</TableCell>
-
-                                            <TableCell>{formatDate(item.startDate)}</TableCell>
-
-                                            <TableCell>{formatDate(item.endDate)}</TableCell>
-
-                                            <TableCell>{item.totalDays}</TableCell>
-
-                                            <TableCell>
-                                                <Badge variant={getStatusVariant(item.status)}>
-                                                    {item.status}
-                                                </Badge>
-                                            </TableCell>
-
-                                            <TableCell>{formatDate(item.createdAt)}</TableCell>
+                                    table.getRowModel().rows.map((row) => (
+                                        <TableRow key={row.id}>
+                                            {row.getVisibleCells().map((cell) => (
+                                                <TableCell key={cell.id}>
+                                                    {flexRender(
+                                                        cell.column.columnDef.cell,
+                                                        cell.getContext(),
+                                                    )}
+                                                </TableCell>
+                                            ))}
                                         </TableRow>
                                     ))
                                 )}
@@ -580,7 +757,8 @@ const LeaveReport = () => {
                         </Table>
                     </div>
 
-                    {/* Pagination */}
+                    {/* PAGINATION */}
+
                     {report && report.pagination.totalPages > 1 && (
                         <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
                             <p className="text-sm text-muted-foreground">
@@ -596,7 +774,7 @@ const LeaveReport = () => {
                                                 setPage((current) => Math.max(1, current - 1))
                                             }
                                             className={
-                                                page <= 1
+                                                page <= 1 || loading
                                                     ? "pointer-events-none opacity-50"
                                                     : "cursor-pointer"
                                             }
@@ -604,7 +782,9 @@ const LeaveReport = () => {
                                     </PaginationItem>
 
                                     <PaginationItem>
-                                        <PaginationLink isActive>{page}</PaginationLink>
+                                        <PaginationLink isActive>
+                                            {report.pagination.page}
+                                        </PaginationLink>
                                     </PaginationItem>
 
                                     <PaginationItem>
@@ -618,7 +798,7 @@ const LeaveReport = () => {
                                                 )
                                             }
                                             className={
-                                                page >= report.pagination.totalPages
+                                                page >= report.pagination.totalPages || loading
                                                     ? "pointer-events-none opacity-50"
                                                     : "cursor-pointer"
                                             }

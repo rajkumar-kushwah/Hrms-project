@@ -112,9 +112,15 @@ export const employeeSchema = z.object({
     esiNumber: z.string(),
 });
 
-export const updateEmployeeSchema = employeeSchema.omit({ password: true }).partial().extend({
-    name: employeeSchema.shape.name,
-    email: employeeSchema.shape.email,
-    roleId: employeeSchema.shape.roleId,
-});
+export const updateEmployeeSchema = employeeSchema
+    .omit({
+        password: true,
+        grossSalary: true,
+    })
+    .partial()
+    .extend({
+        name: employeeSchema.shape.name,
+        email: employeeSchema.shape.email,
+        roleId: employeeSchema.shape.roleId,
+    });
 export const passwordSchema = employeeSchema.shape.password;

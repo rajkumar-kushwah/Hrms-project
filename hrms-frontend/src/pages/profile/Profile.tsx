@@ -44,6 +44,31 @@ import { updateProfileSchema } from "@/validation/profile.validation";
 import { formatRole, getCreatedByRole, getUserName } from "@/utilis/roleUtils";
 import UserAvatar from "@/pages/common/UserAvatar";
 
+const getErrorMessage = (error: unknown, fallback: string): string => {
+    if (typeof error === "object" && error !== null && "response" in error) {
+        const response = error.response;
+
+        if (typeof response === "object" && response !== null && "data" in response) {
+            const data = response.data;
+
+            if (
+                typeof data === "object" &&
+                data !== null &&
+                "message" in data &&
+                typeof data.message === "string"
+            ) {
+                return data.message;
+            }
+        }
+    }
+
+    if (error instanceof Error && error.message) {
+        return error.message;
+    }
+
+    return fallback;
+};
+
 const Profile = () => {
     const { user, setUser } = useAuthStore();
 
@@ -67,14 +92,12 @@ const Profile = () => {
         setProfileError(result.success ? "" : result.error.issues[0].message);
     };
 
-    // Open edit dialog
     const handleEditOpen = () => {
         setName(getUserName(user, ""));
         setProfileError("");
         setEditOpen(true);
     };
 
-    // Upload profile photo
     const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
 
@@ -101,8 +124,8 @@ const Profile = () => {
             });
 
             toast.success("Profile photo updated successfully");
-        } catch (error: any) {
-            toast.error(error?.response?.data?.message || "Failed to upload profile photo");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to upload profile photo"));
         } finally {
             setUploadingPhoto(false);
 
@@ -112,7 +135,6 @@ const Profile = () => {
         }
     };
 
-    // Remove profile photo
     const handleRemoveProfilePhoto = async () => {
         if (!user?.profilePhoto && !user?.profilePhotoId) {
             toast.error("No profile photo found");
@@ -133,14 +155,13 @@ const Profile = () => {
             setRemoveOpen(false);
 
             toast.success(res.data.message || "Profile photo removed successfully");
-        } catch (error: any) {
-            toast.error(error?.response?.data?.message || "Failed to remove profile photo");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to remove profile photo"));
         } finally {
             setRemovingPhoto(false);
         }
     };
 
-    // Update profile name
     const handleUpdateProfile = async () => {
         const result = updateProfileSchema.safeParse({
             name: name.trim(),
@@ -168,8 +189,8 @@ const Profile = () => {
 
             setEditOpen(false);
             setSuccessOpen(true);
-        } catch (error: any) {
-            toast.error(error?.response?.data?.message || "Failed to update profile");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to update profile"));
         } finally {
             setUpdating(false);
         }
@@ -222,11 +243,9 @@ const Profile = () => {
     return (
         <div className="mx-auto w-full max-w-2xl px-2 sm:px-4">
             <Card className="overflow-hidden rounded-xl border-border shadow-none">
-                {/* Profile Header */}
                 <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
                     <div>
                         <CardTitle className="text-lg font-semibold">My Profile</CardTitle>
-
                         <p className="mt-0.5 text-xs text-muted-foreground">
                             Manage your personal information
                         </p>
@@ -239,16 +258,11 @@ const Profile = () => {
                 </CardHeader>
 
                 <CardContent className="space-y-5 p-4 sm:p-5">
-                    {/* Profile Information */}
-
-                    {/* Profile Information */}
                     <div className="flex items-center gap-4 rounded-xl border border-border bg-muted/20 px-4 py-4 sm:px-5">
-                        {/* Profile Avatar */}
                         <div className="shrink-0">
                             {user && <UserAvatar user={user} size="lg" />}
                         </div>
 
-                        {/* Employee Details */}
                         <div className="min-w-0 flex-1">
                             <h2 className="truncate text-base font-semibold text-foreground">
                                 {getUserName(user)}
@@ -267,7 +281,6 @@ const Profile = () => {
                             )}
                         </div>
 
-                        {/* Company Details */}
                         {user?.company && (
                             <div className="hidden shrink-0 items-center gap-2 border-l border-border pl-4 sm:flex">
                                 <Building2 className="h-4 w-4 text-muted-foreground" />
@@ -284,7 +297,6 @@ const Profile = () => {
                         )}
                     </div>
 
-                    {/* Account Information */}
                     <div className="space-y-3">
                         <h3 className="text-sm font-semibold">Account Information</h3>
 
@@ -313,7 +325,6 @@ const Profile = () => {
                         </div>
                     </div>
 
-                    {/* Account Activity */}
                     <div className="space-y-3 border-t border-border pt-4">
                         <h3 className="text-sm font-semibold">Account Activity</h3>
 
@@ -345,7 +356,6 @@ const Profile = () => {
                 </CardContent>
             </Card>
 
-            {/* Edit Profile Dialog */}
             <Dialog
                 open={editOpen}
                 onOpenChange={(open) => {
@@ -360,17 +370,14 @@ const Profile = () => {
                 }}
             >
                 <DialogContent className="gap-0 overflow-hidden p-0 shadow-none sm:max-w-xl">
-                    {/* Dialog Header */}
                     <DialogHeader className="border-b border-border px-5 py-4 sm:px-6">
                         <DialogTitle className="text-lg font-semibold">Edit Profile</DialogTitle>
-
                         <DialogDescription className="text-sm">
                             Update your profile information and photo.
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="px-5 sm:px-6">
-                        {/* Profile Photo Section */}
                         <div className="flex items-center gap-4 border-b border-border py-6">
                             <div className="h-[86px] w-[86px] shrink-0 overflow-hidden rounded-full">
                                 {user && <UserAvatar user={user} size="lg" />}
@@ -378,7 +385,6 @@ const Profile = () => {
 
                             <div className="min-w-0 flex-1">
                                 <h3 className="text-base font-semibold">Profile Photo</h3>
-
                                 <p className="mt-1 text-sm text-muted-foreground">
                                     Upload or remove your photo
                                 </p>
@@ -419,7 +425,6 @@ const Profile = () => {
                             </div>
                         </div>
 
-                        {/* Full Name Section */}
                         <div className="space-y-3 border-b border-border py-7">
                             <Label htmlFor="profile-name" className="text-base font-semibold">
                                 Full Name
@@ -430,7 +435,7 @@ const Profile = () => {
                                 value={name}
                                 onChange={(e) => handleNameChange(e.target.value)}
                                 placeholder="Enter your name"
-                                className="px-3 "
+                                className="px-3"
                             />
 
                             {profileError && (
@@ -439,12 +444,11 @@ const Profile = () => {
                         </div>
                     </div>
 
-                    {/* Dialog Footer */}
                     <div className="flex justify-end gap-2 px-5 py-4 sm:px-6">
                         <Button
                             type="button"
                             variant="outline"
-                            className="h-9 rounded-full px-4 cursor-pointer"
+                            className="h-9 cursor-pointer rounded-full px-4"
                             onClick={() => {
                                 setEditOpen(false);
                                 setName(getUserName(user, ""));
@@ -458,7 +462,7 @@ const Profile = () => {
                         <Button
                             type="button"
                             variant="add"
-                            className="h-9 rounded-full px-4 cursor-pointer"
+                            className="h-9 cursor-pointer rounded-full px-4"
                             onClick={handleUpdateProfile}
                             disabled={updating || uploadingPhoto || removingPhoto}
                         >
@@ -468,7 +472,6 @@ const Profile = () => {
                 </DialogContent>
             </Dialog>
 
-            {/* Remove Photo Confirmation */}
             <AlertDialog
                 open={removeOpen}
                 onOpenChange={(open) => {
@@ -509,7 +512,6 @@ const Profile = () => {
                 </AlertDialogContent>
             </AlertDialog>
 
-            {/* Profile Success Popup */}
             <Dialog open={successOpen} onOpenChange={setSuccessOpen}>
                 <DialogContent className="shadow-none sm:max-w-sm">
                     <div className="flex flex-col items-center gap-4 py-4 text-center">
@@ -519,7 +521,6 @@ const Profile = () => {
 
                         <DialogHeader className="items-center gap-2">
                             <DialogTitle className="text-xl">Profile Updated</DialogTitle>
-
                             <DialogDescription className="text-sm">
                                 Profile successfully updated.
                             </DialogDescription>

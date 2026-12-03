@@ -25,6 +25,31 @@ type PasswordErrors = {
     confirmPassword?: string;
 };
 
+const getErrorMessage = (error: unknown): string => {
+    if (typeof error === "object" && error !== null && "response" in error) {
+        const response = error.response;
+
+        if (typeof response === "object" && response !== null && "data" in response) {
+            const data = response.data;
+
+            if (
+                typeof data === "object" &&
+                data !== null &&
+                "message" in data &&
+                typeof data.message === "string"
+            ) {
+                return data.message;
+            }
+        }
+    }
+
+    if (error instanceof Error && error.message) {
+        return error.message;
+    }
+
+    return "Failed to change password";
+};
+
 const ChangePassword = () => {
     const navigate = useNavigate();
     const { user } = useAuthStore();
@@ -88,10 +113,8 @@ const ChangePassword = () => {
 
             resetForm();
             setSuccessOpen(true);
-        } catch (error: any) {
-            toast.error(
-                error?.response?.data?.message || error?.message || "Failed to change password",
-            );
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error));
         } finally {
             setLoading(false);
         }
@@ -157,8 +180,7 @@ const ChangePassword = () => {
 
     return (
         <div className="mx-auto w-full max-w-lg px-2 sm:px-4">
-            <Card className="overflow-hidden rounded-lg ">
-                {/* Header */}
+            <Card className="overflow-hidden rounded-lg">
                 <CardHeader className="space-y-3 px-4 py-3 sm:px-5">
                     <Button
                         type="button"
@@ -178,7 +200,6 @@ const ChangePassword = () => {
 
                         <div>
                             <CardTitle className="text-lg font-semibold">Change Password</CardTitle>
-
                             <CardDescription className="mt-0.5 text-xs">
                                 Update your account password securely.
                             </CardDescription>
@@ -186,17 +207,15 @@ const ChangePassword = () => {
                     </div>
                 </CardHeader>
 
-                {/* Form */}
                 <CardContent className="p-4 sm:p-5">
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
-                            handleSubmit();
+                            void handleSubmit();
                         }}
                         autoComplete="on"
                         className="space-y-4"
                     >
-                        {/* Account */}
                         <div className="space-y-1.5">
                             <Label htmlFor="account-email" className="text-xs font-medium">
                                 Account
@@ -217,7 +236,6 @@ const ChangePassword = () => {
                             </div>
                         </div>
 
-                        {/* Password Fields */}
                         {passwordFields.map((field) => (
                             <div className="space-y-1.5" key={field.name}>
                                 <Label htmlFor={field.name} className="text-xs font-medium">
@@ -258,7 +276,6 @@ const ChangePassword = () => {
                             </div>
                         ))}
 
-                        {/* Actions */}
                         <div className="flex flex-col-reverse gap-2 pt-3 sm:flex-row sm:justify-end">
                             <Button
                                 className="cursor-pointer"
@@ -285,7 +302,6 @@ const ChangePassword = () => {
                 </CardContent>
             </Card>
 
-            {/* Success Popup */}
             <Dialog open={successOpen} onOpenChange={setSuccessOpen}>
                 <DialogContent className="border-0 shadow-none sm:max-w-sm">
                     <div className="flex flex-col items-center gap-4 py-3 text-center">
@@ -295,7 +311,6 @@ const ChangePassword = () => {
 
                         <DialogHeader className="items-center gap-1.5">
                             <DialogTitle className="text-xl">Password Changed</DialogTitle>
-
                             <DialogDescription className="text-sm">
                                 Your password has been changed successfully.
                             </DialogDescription>

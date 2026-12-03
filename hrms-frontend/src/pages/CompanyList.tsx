@@ -2,6 +2,16 @@ import React from "react";
 import type { Company, CreateCompanyPayload, UpdateCompanyPayload } from "@/types/company.types";
 
 import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+} from "@tanstack/react-table";
+
+import type { ColumnDef, PaginationState, SortingState } from "@tanstack/react-table";
+
+import {
     Table,
     TableHeader,
     TableBody,
@@ -185,37 +195,58 @@ const STATUS_OPTIONS = [
     { label: "Inactive", value: "inactive" },
 ];
 
-const TABLE_COLUMNS = [
-    "Logo",
-    "Name",
-    "Code",
-    "Email",
-    "Phone",
-    "GST Number",
-    "Website",
-    "Address",
-    "Status",
-    "Actions",
-];
+// Error Helper
+
+const getErrorMessage = (error: unknown): string => {
+    if (typeof error === "object" && error !== null && "response" in error) {
+        const response = error.response;
+
+        if (typeof response === "object" && response !== null && "data" in response) {
+            const data = response.data;
+
+            if (
+                typeof data === "object" &&
+                data !== null &&
+                "message" in data &&
+                typeof data.message === "string"
+            ) {
+                return data.message;
+            }
+        }
+    }
+
+    return error instanceof Error ? error.message : "Something went wrong. Please try again.";
+};
 
 // Component
 
 function CompanyList() {
-    const { user } = useAuthStore();
+    const user = useAuthStore((state) => state.user);
 
     const isSuperAdmin = isSuperAdminRole(user);
     const isCompanyAdmin = !isSuperAdmin && isCompanyAdminRole(user);
 
     // Main data
+
     const [companies, setCompanies] = React.useState<Company[]>([]);
     const [isLoading, setIsLoading] = React.useState(true);
     const [isSpinning, setIsSpinning] = React.useState(false);
 
     // Filters
+
     const [searchQuery, setSearchQuery] = React.useState("");
     const [statusFilter, setStatusFilter] = React.useState("all");
 
+    // Table state
+
+    const [sorting, setSorting] = React.useState<SortingState>([]);
+    const [pagination, setPagination] = React.useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+
     // Dialog states
+
     const [open, setOpen] = React.useState(false);
     const [assignOpen, setAssignOpen] = React.useState(false);
     const [editOpen, setEditOpen] = React.useState(false);
@@ -223,30 +254,37 @@ function CompanyList() {
     const [dangerOpen, setDangerOpen] = React.useState(false);
 
     // Selected company
+
     const [selectedCompany, setSelectedCompany] = React.useState<Company | null>(null);
     const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
 
     // Forms
+
     const [form, setForm] = React.useState<CreateCompanyPayload>(initialForm);
     const [editForm, setEditForm] = React.useState<UpdateCompanyPayload>(initialEditForm);
     const [adminForm, setAdminForm] = React.useState(initialAdminForm);
 
     // Validation
+
     const [errors, setErrors] = React.useState<CompanyErrors>({});
     const [editErrors, setEditErrors] = React.useState<CompanyErrors>({});
     const [adminErrors, setAdminErrors] = React.useState<AdminErrors>({});
 
     // Phone validation
+
     const [isPhoneValid, setIsPhoneValid] = React.useState(false);
     const [isEditPhoneValid, setIsEditPhoneValid] = React.useState(false);
 
     // Other states
+
     const [showAdminPassword, setShowAdminPassword] = React.useState(false);
     const [confirmText, setConfirmText] = React.useState("");
 
     // Load Companies
 
-    const loadCompanies = async () => {
+    const loadCompanies = React.useCallback(async () => {
+        await Promise.resolve();
+
         setIsLoading(true);
 
         try {
@@ -259,24 +297,74 @@ function CompanyList() {
             } else {
                 setCompanies([]);
             }
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to load companies");
+
+            setPagination((prev) => ({
+                ...prev,
+                pageIndex: 0,
+            }));
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error));
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [isSuperAdmin, isCompanyAdmin]);
 
     React.useEffect(() => {
-        loadCompanies();
+        let cancelled = false;
+
+        const fetchCompanies = async () => {
+            await Promise.resolve();
+
+            if (cancelled) return;
+
+            setIsLoading(true);
+
+            try {
+                if (isSuperAdmin) {
+                    const res = await getCompanies();
+
+                    if (!cancelled) {
+                        setCompanies(res.data.data);
+                    }
+                } else if (isCompanyAdmin) {
+                    const res = await getMyCompany();
+
+                    if (!cancelled) {
+                        setCompanies([res.data.data]);
+                    }
+                } else {
+                    setCompanies([]);
+                }
+            } catch (error: unknown) {
+                if (!cancelled) {
+                    toast.error(getErrorMessage(error));
+                }
+            } finally {
+                if (!cancelled) {
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        void fetchCompanies();
+
+        return () => {
+            cancelled = true;
+        };
     }, [isSuperAdmin, isCompanyAdmin]);
 
     const handleRefresh = async () => {
         setIsSpinning(true);
 
-        const minSpin = new Promise((resolve) => setTimeout(resolve, 1000));
+        try {
+            const minSpin = new Promise<void>((resolve) => {
+                setTimeout(resolve, 1000);
+            });
 
-        await Promise.all([loadCompanies(), minSpin]);
-        setIsSpinning(false);
+            await Promise.all([loadCompanies(), minSpin]);
+        } finally {
+            setIsSpinning(false);
+        }
     };
 
     // Validation Helpers
@@ -289,7 +377,6 @@ function CompanyList() {
 
     const getCompanyFieldError = (name: CompanyFieldName, value: string) => {
         const fieldSchema = companySchema.shape[name];
-
         const result = fieldSchema.safeParse(value);
 
         return result.success ? undefined : result.error.issues[0]?.message;
@@ -342,6 +429,14 @@ function CompanyList() {
             return;
         }
 
+        if (form.phone && !isPhoneValid) {
+            setErrors((prev) => ({
+                ...prev,
+                phone: "Please enter a valid phone number",
+            }));
+            return;
+        }
+
         setErrors({});
 
         try {
@@ -351,11 +446,16 @@ function CompanyList() {
 
             setCompanies((prev) => [...prev, res.data.data]);
 
+            setPagination((prev) => ({
+                ...prev,
+                pageIndex: 0,
+            }));
+
             setForm({ ...initialForm });
             setIsPhoneValid(false);
             setOpen(false);
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to create company");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error));
         }
     };
 
@@ -411,8 +511,8 @@ function CompanyList() {
             toast.success("Company Admin assigned successfully!");
 
             handleAssignClose();
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to assign admin");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error));
         }
     };
 
@@ -472,6 +572,14 @@ function CompanyList() {
             return;
         }
 
+        if (editForm.phone && !isEditPhoneValid) {
+            setEditErrors((prev) => ({
+                ...prev,
+                phone: "Please enter a valid phone number",
+            }));
+            return;
+        }
+
         setEditErrors({});
 
         try {
@@ -488,12 +596,12 @@ function CompanyList() {
             setEditOpen(false);
             setSelectedCompany(null);
             setIsEditPhoneValid(false);
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to update company");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error));
         }
     };
 
-    const openEditDialog = (company: Company) => {
+    const openEditDialog = React.useCallback((company: Company) => {
         setSelectedCompany(company);
 
         setEditForm({
@@ -510,7 +618,7 @@ function CompanyList() {
         setIsEditPhoneValid(!!company.phone && isValidPhoneNumber(company.phone));
 
         setEditOpen(true);
-    };
+    }, []);
 
     // Activate / Deactivate Company
 
@@ -532,8 +640,8 @@ function CompanyList() {
             setSelectedCompany(null);
 
             await loadCompanies();
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to update company status");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error));
         }
     };
 
@@ -558,30 +666,192 @@ function CompanyList() {
             setEditOpen(false);
             setConfirmText("");
             setSelectedCompany(null);
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to delete company");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error));
         }
     };
 
     // Filter Companies
 
-    const filteredCompanies = companies.filter((company) => {
-        const query = searchQuery.trim().toLowerCase();
+    const filteredCompanies = React.useMemo(() => {
+        return companies.filter((company) => {
+            const query = searchQuery.trim().toLowerCase();
 
-        const matchSearch = query
-            ? company.name.toLowerCase().includes(query) ||
-              company.code.toLowerCase().includes(query) ||
-              (company.email ?? "").toLowerCase().includes(query)
-            : true;
+            const matchSearch = query
+                ? company.name.toLowerCase().includes(query) ||
+                  company.code.toLowerCase().includes(query) ||
+                  (company.email ?? "").toLowerCase().includes(query)
+                : true;
 
-        const matchStatus =
-            statusFilter === "all"
-                ? true
-                : statusFilter === "active"
-                  ? company.isActive
-                  : !company.isActive;
+            const matchStatus =
+                statusFilter === "all"
+                    ? true
+                    : statusFilter === "active"
+                      ? company.isActive
+                      : !company.isActive;
 
-        return matchSearch && matchStatus;
+            return matchSearch && matchStatus;
+        });
+    }, [companies, searchQuery, statusFilter]);
+
+    // Table Columns
+
+    const columns = React.useMemo<ColumnDef<Company>[]>(
+        () => [
+            {
+                id: "logo",
+                header: "Logo",
+                enableSorting: false,
+                cell: ({ row }) => {
+                    const company = row.original;
+
+                    return company.logo ? (
+                        <img
+                            src={company.logo}
+                            alt={`${company.name} logo`}
+                            className="h-8 w-8 rounded object-cover"
+                        />
+                    ) : (
+                        "—"
+                    );
+                },
+            },
+            {
+                accessorKey: "name",
+                header: "Name",
+            },
+            {
+                accessorKey: "code",
+                header: "Code",
+            },
+            {
+                accessorKey: "email",
+                header: "Email",
+                cell: ({ row }) => row.original.email ?? "—",
+            },
+            {
+                accessorKey: "phone",
+                header: "Phone",
+                cell: ({ row }) => row.original.phone ?? "—",
+            },
+            {
+                accessorKey: "gstNumber",
+                header: "GST Number",
+                cell: ({ row }) => row.original.gstNumber ?? "—",
+            },
+            {
+                accessorKey: "website",
+                header: "Website",
+                cell: ({ row }) => row.original.website ?? "—",
+            },
+            {
+                accessorKey: "address",
+                header: "Address",
+                cell: ({ row }) => row.original.address ?? "—",
+            },
+            {
+                accessorKey: "isActive",
+                header: "Status",
+                cell: ({ row }) => {
+                    const company = row.original;
+
+                    return (
+                        <Badge
+                            className={
+                                company.isActive
+                                    ? "bg-green-100 text-green-700"
+                                    : "bg-red-100 text-red-700"
+                            }
+                        >
+                            {company.isActive ? "Active" : "Inactive"}
+                        </Badge>
+                    );
+                },
+            },
+            {
+                id: "actions",
+                header: "Actions",
+                enableSorting: false,
+                cell: ({ row }) => {
+                    const company = row.original;
+
+                    return (
+                        <div className="sticky right-0 bg-card">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        className="shrink-0 p-2 hover:bg-[var(--themePrimary)]/5 hover:text-white"
+                                    >
+                                        <MoreVertical className="h-4 w-4 text-[var(--themePrimary)]" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuGroup>
+                                        <DropdownMenuItem
+                                            className="cursor-pointer"
+                                            onClick={() => openEditDialog(company)}
+                                        >
+                                            Edit
+                                        </DropdownMenuItem>
+
+                                        {!isCompanyAdmin && (
+                                            <DropdownMenuItem
+                                                onClick={() => {
+                                                    setSelectedCompanyId(company.id);
+                                                    setSelectedCompany(company);
+                                                    setAdminForm({
+                                                        ...initialAdminForm,
+                                                    });
+                                                    setAdminErrors({});
+                                                    setShowAdminPassword(false);
+                                                    setAssignOpen(true);
+                                                }}
+                                            >
+                                                Assign Admin
+                                            </DropdownMenuItem>
+                                        )}
+
+                                        {isSuperAdmin && (
+                                            <DropdownMenuItem
+                                                variant={
+                                                    company.isActive ? "destructive" : "default"
+                                                }
+                                                onClick={() => {
+                                                    setSelectedCompany(company);
+                                                    setDeleteConfirmOpen(true);
+                                                }}
+                                            >
+                                                {company.isActive ? "Deactivate" : "Activate"}
+                                            </DropdownMenuItem>
+                                        )}
+                                    </DropdownMenuGroup>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    );
+                },
+            },
+        ],
+        [isCompanyAdmin, isSuperAdmin, openEditDialog],
+    );
+
+    // TanStack Table
+
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: filteredCompanies,
+        columns,
+        state: {
+            sorting,
+            pagination,
+        },
+        onSortingChange: setSorting,
+        onPaginationChange: setPagination,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
     });
 
     // Reusable Form Field
@@ -626,13 +896,20 @@ function CompanyList() {
     return (
         <div className="flex w-full min-w-0 flex-col gap-4">
             {/* Header / Filters */}
+
             <div className="flex flex-wrap gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex justify-between items-center mb-2 gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="mb-2 flex items-center justify-between gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                     <div className="relative w-full sm:w-64">
                         <Input
                             placeholder="Search by company name, code or email..."
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setPagination((prev) => ({
+                                    ...prev,
+                                    pageIndex: 0,
+                                }));
+                            }}
                             className="pr-8"
                             autoComplete="off"
                         />
@@ -640,7 +917,13 @@ function CompanyList() {
                         {searchQuery && (
                             <button
                                 type="button"
-                                onClick={() => setSearchQuery("")}
+                                onClick={() => {
+                                    setSearchQuery("");
+                                    setPagination((prev) => ({
+                                        ...prev,
+                                        pageIndex: 0,
+                                    }));
+                                }}
                                 aria-label="Clear search"
                                 className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
                             >
@@ -649,8 +932,17 @@ function CompanyList() {
                         )}
                     </div>
 
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
-                        <SelectTrigger className="">
+                    <Select
+                        value={statusFilter}
+                        onValueChange={(value) => {
+                            setStatusFilter(value);
+                            setPagination((prev) => ({
+                                ...prev,
+                                pageIndex: 0,
+                            }));
+                        }}
+                    >
+                        <SelectTrigger>
                             <SelectValue placeholder="Status" />
                         </SelectTrigger>
 
@@ -664,13 +956,13 @@ function CompanyList() {
                     </Select>
                 </div>
 
-                <div className="flex w-full items-center gap-2 sm:w-auto justify-between">
+                <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
                     <Button
                         variant="add"
                         size="sm"
                         onClick={handleRefresh}
                         disabled={isSpinning}
-                        className=" cursor-pointer sm:flex-none"
+                        className="cursor-pointer sm:flex-none"
                         aria-label="Refresh"
                     >
                         <RefreshCw className={`h-4 w-4 ${isSpinning ? "animate-spin" : ""}`} />
@@ -743,6 +1035,11 @@ function CompanyList() {
                                                     setIsPhoneValid(
                                                         !!phone && isValidPhoneNumber(phone),
                                                     );
+
+                                                    setErrors((prev) => ({
+                                                        ...prev,
+                                                        phone: undefined,
+                                                    }));
                                                 }}
                                                 placeholder="Enter phone number"
                                                 defaultCountry="IN"
@@ -770,25 +1067,8 @@ function CompanyList() {
                                         </div>
                                     </div>
 
-                                    {renderCompanyField(
-                                        COMPANY_FIELDS[2],
-                                        form,
-                                        errors,
-                                        handleChange,
-                                    )}
-
-                                    {renderCompanyField(
-                                        COMPANY_FIELDS[3],
-                                        form,
-                                        errors,
-                                        handleChange,
-                                    )}
-
-                                    {renderCompanyField(
-                                        COMPANY_FIELDS[4],
-                                        form,
-                                        errors,
-                                        handleChange,
+                                    {COMPANY_FIELDS.slice(2).map((field) =>
+                                        renderCompanyField(field, form, errors, handleChange),
                                     )}
 
                                     <div className="flex justify-end border-t pt-4">
@@ -808,6 +1088,7 @@ function CompanyList() {
             </div>
 
             {/* Assign Admin Dialog */}
+
             <Dialog
                 open={assignOpen}
                 onOpenChange={(value) => {
@@ -894,6 +1175,7 @@ function CompanyList() {
             </Dialog>
 
             {/* Edit Company Dialog */}
+
             <Dialog
                 open={editOpen}
                 onOpenChange={(value) => {
@@ -948,6 +1230,11 @@ function CompanyList() {
                                             setIsEditPhoneValid(
                                                 !!phone && isValidPhoneNumber(phone),
                                             );
+
+                                            setEditErrors((prev) => ({
+                                                ...prev,
+                                                phone: undefined,
+                                            }));
                                         }}
                                         placeholder="Enter phone number"
                                         defaultCountry="IN"
@@ -1019,7 +1306,7 @@ function CompanyList() {
                             type="submit"
                             form="edit-company-form"
                             variant="add"
-                            className="w-full sm:ml-auto sm:w-auto cursor-pointer"
+                            className="w-full cursor-pointer sm:ml-auto sm:w-auto"
                         >
                             Update Company
                         </Button>
@@ -1028,6 +1315,7 @@ function CompanyList() {
             </Dialog>
 
             {/* Activate / Deactivate Confirmation */}
+
             <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
                 <DialogContent className="w-[calc(100%-1rem)] max-w-md">
                     <DialogHeader>
@@ -1069,6 +1357,7 @@ function CompanyList() {
             </Dialog>
 
             {/* Permanent Delete Confirmation */}
+
             <Dialog open={dangerOpen} onOpenChange={setDangerOpen}>
                 <DialogContent className="w-[calc(100%-1rem)] max-w-md">
                     <DialogHeader>
@@ -1113,152 +1402,156 @@ function CompanyList() {
             </Dialog>
 
             {/* Companies Table */}
+
             <div className="grid w-full min-w-0 grid-cols-1 overflow-x-auto rounded border bg-card">
                 <Table className="min-w-[1000px] table-auto">
                     <TableHeader className="rounded-lg bg-muted">
-                        <TableRow>
-                            {TABLE_COLUMNS.map((column) => (
-                                <TableHead
-                                    key={column}
-                                    className={
-                                        column === "Actions" ? "sticky right-0 z-10 bg-muted" : ""
-                                    }
-                                >
-                                    {column}
-                                </TableHead>
-                            ))}
-                        </TableRow>
+                        {table.getHeaderGroups().map((headerGroup) => (
+                            <TableRow key={headerGroup.id}>
+                                {headerGroup.headers.map((header) => (
+                                    <TableHead
+                                        key={header.id}
+                                        className={
+                                            header.id === "actions"
+                                                ? "sticky right-0 z-10 bg-muted"
+                                                : ""
+                                        }
+                                    >
+                                        {header.isPlaceholder ? null : (
+                                            <button
+                                                type="button"
+                                                disabled={!header.column.getCanSort()}
+                                                onClick={header.column.getToggleSortingHandler()}
+                                                className={
+                                                    header.column.getCanSort()
+                                                        ? "flex cursor-pointer select-none items-center gap-1"
+                                                        : ""
+                                                }
+                                            >
+                                                {flexRender(
+                                                    header.column.columnDef.header,
+                                                    header.getContext(),
+                                                )}
+
+                                                {{
+                                                    asc: " ↑",
+                                                    desc: " ↓",
+                                                }[header.column.getIsSorted() as "asc" | "desc"] ??
+                                                    ""}
+                                            </button>
+                                        )}
+                                    </TableHead>
+                                ))}
+                            </TableRow>
+                        ))}
                     </TableHeader>
 
                     <TableBody>
                         {isLoading ? (
                             <TableRow>
-                                <TableCell
-                                    colSpan={TABLE_COLUMNS.length}
-                                    className="py-8 text-center"
-                                >
+                                <TableCell colSpan={columns.length} className="py-8 text-center">
                                     <div className="flex items-center justify-center gap-2 text-muted-foreground">
                                         <RefreshCw className="h-4 w-4 animate-spin" />
                                         Loading companies...
                                     </div>
                                 </TableCell>
                             </TableRow>
-                        ) : (
-                            <>
-                                {filteredCompanies.map((company) => (
-                                    <TableRow key={company.id}>
-                                        <TableCell>
-                                            {company.logo ? (
-                                                <img
-                                                    src={company.logo}
-                                                    alt={`${company.name} logo`}
-                                                    className="h-8 w-8 rounded object-cover"
-                                                />
-                                            ) : (
-                                                "—"
+                        ) : table.getRowModel().rows.length > 0 ? (
+                            table.getRowModel().rows.map((row) => (
+                                <TableRow key={row.id}>
+                                    {row.getVisibleCells().map((cell) => (
+                                        <TableCell
+                                            key={cell.id}
+                                            className={
+                                                cell.column.id === "actions"
+                                                    ? "sticky right-0 bg-card"
+                                                    : ""
+                                            }
+                                        >
+                                            {flexRender(
+                                                cell.column.columnDef.cell,
+                                                cell.getContext(),
                                             )}
                                         </TableCell>
-
-                                        <TableCell>{company.name}</TableCell>
-                                        <TableCell>{company.code}</TableCell>
-                                        <TableCell>{company.email ?? "—"}</TableCell>
-                                        <TableCell>{company.phone ?? "—"}</TableCell>
-                                        <TableCell>{company.gstNumber ?? "—"}</TableCell>
-                                        <TableCell>{company.website ?? "—"}</TableCell>
-                                        <TableCell>{company.address ?? "—"}</TableCell>
-
-                                        <TableCell>
-                                            <Badge
-                                                className={
-                                                    company.isActive
-                                                        ? "bg-green-100 text-green-700"
-                                                        : "bg-red-100 text-red-700"
-                                                }
-                                            >
-                                                {company.isActive ? "Active" : "Inactive"}
-                                            </Badge>
-                                        </TableCell>
-
-                                        <TableCell className="sticky right-0 bg-card">
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild>
-                                                    <Button
-                                                        variant="ghost"
-                                                        className="shrink-0 p-2 hover:bg-[var(--themePrimary)]/5 hover:text-white"
-                                                    >
-                                                        <MoreVertical className="h-4 w-4 text-[var(--themePrimary)]" />
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-
-                                                <DropdownMenuContent align="end">
-                                                    <DropdownMenuGroup>
-                                                        <DropdownMenuItem
-                                                            className="cursor-pointer"
-                                                            onClick={() => openEditDialog(company)}
-                                                        >
-                                                            Edit
-                                                        </DropdownMenuItem>
-
-                                                        {!isCompanyAdmin && (
-                                                            <DropdownMenuItem
-                                                                onClick={() => {
-                                                                    setSelectedCompanyId(
-                                                                        company.id,
-                                                                    );
-                                                                    setSelectedCompany(company);
-                                                                    setAdminForm({
-                                                                        ...initialAdminForm,
-                                                                    });
-                                                                    setAdminErrors({});
-                                                                    setShowAdminPassword(false);
-                                                                    setAssignOpen(true);
-                                                                }}
-                                                            >
-                                                                Assign Admin
-                                                            </DropdownMenuItem>
-                                                        )}
-
-                                                        {isSuperAdmin && (
-                                                            <DropdownMenuItem
-                                                                variant={
-                                                                    company.isActive
-                                                                        ? "destructive"
-                                                                        : "default"
-                                                                }
-                                                                onClick={() => {
-                                                                    setSelectedCompany(company);
-                                                                    setDeleteConfirmOpen(true);
-                                                                }}
-                                                            >
-                                                                {company.isActive
-                                                                    ? "Deactivate"
-                                                                    : "Activate"}
-                                                            </DropdownMenuItem>
-                                                        )}
-                                                    </DropdownMenuGroup>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-
-                                {filteredCompanies.length === 0 && (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={TABLE_COLUMNS.length}
-                                            className="py-8 text-center text-muted-foreground"
-                                        >
-                                            {searchQuery.trim() || statusFilter !== "all"
-                                                ? "No matching records found"
-                                                : "No company records found"}
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </>
+                                    ))}
+                                </TableRow>
+                            ))
+                        ) : (
+                            <TableRow>
+                                <TableCell
+                                    colSpan={columns.length}
+                                    className="py-8 text-center text-muted-foreground"
+                                >
+                                    {searchQuery.trim() || statusFilter !== "all"
+                                        ? "No matching records found"
+                                        : "No company records found"}
+                                </TableCell>
+                            </TableRow>
                         )}
                     </TableBody>
                 </Table>
             </div>
+
+            {/* Pagination */}
+
+            {!isLoading && filteredCompanies.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-sm text-muted-foreground">
+                        Showing {pagination.pageIndex * pagination.pageSize + 1} to{" "}
+                        {Math.min(
+                            (pagination.pageIndex + 1) * pagination.pageSize,
+                            filteredCompanies.length,
+                        )}{" "}
+                        of {filteredCompanies.length} companies
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Select
+                            value={String(pagination.pageSize)}
+                            onValueChange={(value) => {
+                                setPagination({
+                                    pageIndex: 0,
+                                    pageSize: Number(value),
+                                });
+                            }}
+                        >
+                            <SelectTrigger className="h-8 w-[75px]">
+                                <SelectValue />
+                            </SelectTrigger>
+
+                            <SelectContent position="popper">
+                                {[10, 20, 50].map((size) => (
+                                    <SelectItem key={size} value={String(size)}>
+                                        {size}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => table.previousPage()}
+                            disabled={!table.getCanPreviousPage()}
+                        >
+                            Previous
+                        </Button>
+
+                        <span className="whitespace-nowrap text-sm">
+                            Page {pagination.pageIndex + 1} of {Math.max(table.getPageCount(), 1)}
+                        </span>
+
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => table.nextPage()}
+                            disabled={!table.getCanNextPage()}
+                        >
+                            Next
+                        </Button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

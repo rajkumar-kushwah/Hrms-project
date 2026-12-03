@@ -9,15 +9,12 @@ import type { EmployeeDetail } from "@/types/employee.types";
 import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { formatRole, getRoleName } from "@/utilis/roleUtils";
 import UserAvatar from "./common/UserAvatar";
 
-// --------------------------------------------------
-// Constants & Configurations
-// --------------------------------------------------
+// Constants
 
 const EMPLOYEE_TABS = [
     { value: "overview", label: "Overview" },
@@ -28,36 +25,46 @@ const EMPLOYEE_TABS = [
 
 const TAB_CONTENT_CLASS = "bg-card border rounded-xl p-6 mt-3";
 
-// const getInitials = (name?: string | null) => {
-//     if (!name) return "NA";
+// Helpers
 
-//     return name
-//         .trim()
-//         .split(/\s+/)
-//         .map((part) => part[0])
-//         .join("")
-//         .toUpperCase();
-// };
-
-const formatDate = (date?: string | null) => {
+const formatDate = (date?: string | null): string => {
     if (!date) return "—";
 
     const parsedDate = new Date(date);
 
-    if (Number.isNaN(parsedDate.getTime())) return "—";
-
-    return parsedDate.toLocaleDateString();
+    return Number.isNaN(parsedDate.getTime()) ? "—" : parsedDate.toLocaleDateString("en-IN");
 };
 
-const formatSalary = (salary?: number | null) => {
-    if (salary === null || salary === undefined) return "—";
+const formatSalary = (salary?: number | null): string => {
+    if (salary == null) return "—";
 
     return `₹${salary.toLocaleString("en-IN")}`;
 };
 
-// --------------------------------------------------
+const getErrorMessage = (error: unknown): string => {
+    if (error instanceof Error) return error.message;
+
+    if (typeof error === "object" && error !== null && "response" in error) {
+        const response = error.response;
+
+        if (typeof response === "object" && response !== null && "data" in response) {
+            const data = response.data;
+
+            if (
+                typeof data === "object" &&
+                data !== null &&
+                "message" in data &&
+                typeof data.message === "string"
+            ) {
+                return data.message;
+            }
+        }
+    }
+
+    return "Failed to load employee details";
+};
+
 // Types
-// --------------------------------------------------
 
 interface InfoItemProps {
     icon?: React.ReactNode;
@@ -66,9 +73,14 @@ interface InfoItemProps {
     className?: string;
 }
 
-// --------------------------------------------------
-// Info Item Component
-// --------------------------------------------------
+interface DetailItem {
+    label: string;
+    value?: string | number | null;
+    icon?: React.ReactNode;
+    className?: string;
+}
+
+// Reusable Components
 
 const InfoItem = ({ icon, label, value, className }: InfoItemProps) => (
     <div className={className}>
@@ -81,39 +93,53 @@ const InfoItem = ({ icon, label, value, className }: InfoItemProps) => (
     </div>
 );
 
-// --------------------------------------------------
+interface DetailGridProps {
+    items: DetailItem[];
+    showIcons?: boolean;
+}
+
+const DetailGrid = ({ items, showIcons = true }: DetailGridProps) => (
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {items.map((item) => (
+            <InfoItem
+                key={item.label}
+                icon={showIcons ? item.icon : undefined}
+                label={item.label}
+                value={item.value}
+                className={item.className}
+            />
+        ))}
+    </div>
+);
+
 // Employee View
-// --------------------------------------------------
 
 const EmployeeView = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
-
     const [searchParams] = useSearchParams();
 
     const companyId = searchParams.get("companyId") ?? undefined;
 
     const [employee, setEmployee] = React.useState<EmployeeDetail | null>(null);
-
     const [loading, setLoading] = React.useState(true);
 
-    // --------------------------------------------------
     // Load Employee
-    // --------------------------------------------------
 
     React.useEffect(() => {
         let isMounted = true;
 
-        if (!id) {
-            setEmployee(null);
-            setLoading(false);
-            return;
-        }
-
         const loadEmployee = async () => {
-            try {
-                setLoading(true);
+            if (!id) {
+                setEmployee(null);
+                setLoading(false);
+                return;
+            }
 
+            setLoading(true);
+            setEmployee(null);
+
+            try {
                 const response = await getEmployeeById(id, companyId);
 
                 if (isMounted) {
@@ -123,19 +149,7 @@ const EmployeeView = () => {
                 if (!isMounted) return;
 
                 setEmployee(null);
-
-                const responseMessage = (
-                    error as {
-                        response?: { data?: { message?: string } };
-                    }
-                )?.response?.data?.message;
-
-                toast.error(
-                    responseMessage ||
-                        (error instanceof Error
-                            ? error.message
-                            : "Failed to load employee details"),
-                );
+                toast.error(getErrorMessage(error));
             } finally {
                 if (isMounted) {
                     setLoading(false);
@@ -150,9 +164,7 @@ const EmployeeView = () => {
         };
     }, [id, companyId]);
 
-    // --------------------------------------------------
     // Loading State
-    // --------------------------------------------------
 
     if (loading) {
         return (
@@ -162,9 +174,7 @@ const EmployeeView = () => {
         );
     }
 
-    // --------------------------------------------------
     // Not Found State
-    // --------------------------------------------------
 
     if (!employee) {
         return (
@@ -179,11 +189,9 @@ const EmployeeView = () => {
         );
     }
 
-    // --------------------------------------------------
-    // Employee Information Configurations
-    // --------------------------------------------------
+    // Employee Details
 
-    const overviewDetails = [
+    const overviewDetails: DetailItem[] = [
         {
             label: "Branch",
             value: employee.branch?.name,
@@ -206,23 +214,11 @@ const EmployeeView = () => {
         },
     ];
 
-    const personalDetails = [
-        {
-            label: "Date of Birth",
-            value: formatDate(employee.dateOfBirth),
-        },
-        {
-            label: "Gender",
-            value: employee.gender,
-        },
-        {
-            label: "Blood Group",
-            value: employee.bloodGroup,
-        },
-        {
-            label: "Marital Status",
-            value: employee.maritalStatus,
-        },
+    const personalDetails: DetailItem[] = [
+        { label: "Date of Birth", value: formatDate(employee.dateOfBirth) },
+        { label: "Gender", value: employee.gender },
+        { label: "Blood Group", value: employee.bloodGroup },
+        { label: "Marital Status", value: employee.maritalStatus },
         {
             label: "Current Address",
             value: employee.currentAddress,
@@ -245,15 +241,9 @@ const EmployeeView = () => {
         },
     ];
 
-    const employmentDetails = [
-        {
-            label: "Employment Type",
-            value: employee.employmentType,
-        },
-        {
-            label: "Work Shift",
-            value: employee.workShift,
-        },
+    const employmentDetails: DetailItem[] = [
+        { label: "Employment Type", value: employee.employmentType },
+        { label: "Work Shift", value: employee.workShift },
         {
             label: "Reporting Manager",
             value: employee.reportingManager?.name,
@@ -264,44 +254,20 @@ const EmployeeView = () => {
         },
     ];
 
-    const bankDetails = [
-        {
-            label: "PAN Number",
-            value: employee.panNumber,
-        },
-        {
-            label: "Aadhar Number",
-            value: employee.aadharNumber,
-        },
-        {
-            label: "Bank Name",
-            value: employee.bankName,
-        },
-        {
-            label: "Bank Account",
-            value: employee.bankAccountNumber,
-        },
-        {
-            label: "IFSC Code",
-            value: employee.bankIFSC,
-        },
-        {
-            label: "PF Number",
-            value: employee.pfNumber,
-        },
-        {
-            label: "ESI Number",
-            value: employee.esiNumber,
-        },
+    const bankDetails: DetailItem[] = [
+        { label: "PAN Number", value: employee.panNumber },
+        { label: "Aadhar Number", value: employee.aadharNumber },
+        { label: "Bank Name", value: employee.bankName },
+        { label: "Bank Account", value: employee.bankAccountNumber },
+        { label: "IFSC Code", value: employee.bankIFSC },
+        { label: "PF Number", value: employee.pfNumber },
+        { label: "ESI Number", value: employee.esiNumber },
     ];
 
-    // --------------------------------------------------
     // Render
-    // --------------------------------------------------
 
     return (
         <div className="flex flex-col gap-4">
-            {/* Back Button */}
             <Button
                 variant="add"
                 size="sm"
@@ -365,51 +331,20 @@ const EmployeeView = () => {
                     ))}
                 </TabsList>
 
-                {/* Overview */}
                 <TabsContent value="overview" className={TAB_CONTENT_CLASS}>
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        {overviewDetails.map((item) => (
-                            <InfoItem
-                                key={item.label}
-                                icon={item.icon}
-                                label={item.label}
-                                value={item.value}
-                            />
-                        ))}
-                    </div>
+                    <DetailGrid items={overviewDetails} />
                 </TabsContent>
 
-                {/* Personal */}
                 <TabsContent value="personal" className={TAB_CONTENT_CLASS}>
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        {personalDetails.map((item) => (
-                            <InfoItem
-                                key={item.label}
-                                icon={item.icon}
-                                label={item.label}
-                                value={item.value}
-                                className={item.className}
-                            />
-                        ))}
-                    </div>
+                    <DetailGrid items={personalDetails} />
                 </TabsContent>
 
-                {/* Employment */}
                 <TabsContent value="employment" className={TAB_CONTENT_CLASS}>
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        {employmentDetails.map((item) => (
-                            <InfoItem key={item.label} label={item.label} value={item.value} />
-                        ))}
-                    </div>
+                    <DetailGrid items={employmentDetails} showIcons={false} />
                 </TabsContent>
 
-                {/* Bank & ID */}
                 <TabsContent value="bank" className={TAB_CONTENT_CLASS}>
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        {bankDetails.map((item) => (
-                            <InfoItem key={item.label} label={item.label} value={item.value} />
-                        ))}
-                    </div>
+                    <DetailGrid items={bankDetails} showIcons={false} />
                 </TabsContent>
             </Tabs>
         </div>

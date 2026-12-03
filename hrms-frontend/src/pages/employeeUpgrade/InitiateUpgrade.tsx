@@ -1,7 +1,26 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ElementType, type ReactNode } from "react";
+
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ArrowLeft, Lock, Save } from "lucide-react";
+import {
+    ArrowLeft,
+    ArrowRight,
+    BriefcaseBusiness,
+    CalendarDays,
+    CheckCircle2,
+    Lock,
+    MessageSquare,
+    Save,
+    Sparkles,
+    UserRound,
+} from "lucide-react";
+
+import {
+    initiateUpgradeSchema,
+    type InitiateUpgradeFormValues,
+} from "@/validation/employeeUpgrade.validation";
 
 import { getEmployees } from "@/services/employee.service";
 import { getCategories } from "@/services/category.service";
@@ -20,7 +39,6 @@ import {
 } from "@/utilis/roleUtils";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,17 +70,6 @@ interface Option {
     branchId?: string;
 }
 
-interface ProposedData {
-    designation: string;
-    grossSalary: string;
-    categoryId: string;
-}
-
-type FieldKey = keyof ProposedData;
-type FieldKind = "text" | "money" | "category";
-
-type Changes = Partial<Record<FieldKey, string | number>>;
-
 interface Approval {
     id: string;
     status: string;
@@ -89,20 +96,33 @@ interface UpgradeRequest {
     approvals?: Approval[];
 }
 
+type FieldKey = "designation" | "grossSalary" | "categoryId";
+type FieldKind = "text" | "money" | "category";
+
 interface FieldConfig {
     key: FieldKey;
     label: string;
     kind: FieldKind;
+    placeholder: string;
 }
+
+type Changes = Partial<Record<FieldKey, string | number>>;
 
 // CONSTANTS
 
 const MODULE_NAME = "upgrade_dashboard";
 
-const INITIAL_PROPOSED_DATA: ProposedData = {
-    designation: "",
-    grossSalary: "",
-    categoryId: "",
+const INITIAL_VALUES: InitiateUpgradeFormValues = {
+    selectedEmployeeId: "",
+    upgradeType: "",
+    effectiveDate: "",
+    proposedData: {
+        designation: "",
+        grossSalary: "",
+        categoryId: "",
+    },
+    reason: "",
+    remarks: "",
 };
 
 const UPGRADE_TYPES = [
@@ -116,31 +136,40 @@ const FIELDS: FieldConfig[] = [
         key: "designation",
         label: "Designation",
         kind: "text",
+        placeholder: "Enter new designation",
     },
     {
         key: "grossSalary",
         label: "Gross Salary",
         kind: "money",
+        placeholder: "Enter new gross salary",
     },
     {
         key: "categoryId",
         label: "Category",
         kind: "category",
+        placeholder: "Select proposed category",
     },
 ];
 
-const CARD_CLASS = "w-full min-w-0 gap-0 overflow-hidden py-0";
-const TRIGGER_CLASS = "w-full min-w-0";
-const CONTENT_CLASS = "max-h-72";
+const CARD_CLASS =
+    "min-w-0 gap-0 overflow-hidden rounded-xl border border-slate-200 bg-white py-0 shadow-sm dark:border-slate-800 dark:bg-card";
+
+const FIELD_CLASS = "space-y-2";
+
+const INPUT_CLASS =
+    "h-10 rounded-lg border-slate-200 bg-white shadow-none focus-visible:ring-2 dark:border-slate-700 dark:bg-background";
+
+const SECTION_HEADER_CLASS = "space-y-1 p-5 pb-3";
+
+const SECTION_CONTENT_CLASS = "space-y-4 p-5 pt-2";
 
 // HELPERS
 
 const getResponseData = <T,>(response: unknown): T[] => {
     const body = (response as { data?: unknown })?.data;
 
-    if (Array.isArray(body)) {
-        return body as T[];
-    }
+    if (Array.isArray(body)) return body as T[];
 
     if (body && typeof body === "object") {
         const result = body as Record<string, unknown>;
@@ -158,9 +187,7 @@ const getResponseData = <T,>(response: unknown): T[] => {
 const getResponseRecord = <T,>(response: unknown): T | null => {
     const body = (response as { data?: unknown })?.data;
 
-    if (!body || typeof body !== "object") {
-        return null;
-    }
+    if (!body || typeof body !== "object") return null;
 
     const result = body as Record<string, unknown>;
 
@@ -182,9 +209,7 @@ const getResponseRecord = <T,>(response: unknown): T | null => {
 };
 
 const getErrorMessage = (error: unknown): string | undefined => {
-    if (!error || typeof error !== "object") {
-        return undefined;
-    }
+    if (!error || typeof error !== "object") return undefined;
 
     const err = error as {
         message?: string;
@@ -205,7 +230,6 @@ const toEmployee = (item: Record<string, unknown>): Employee => {
     return {
         id: String(item.id ?? ""),
         name: String(item.name ?? item.fullName ?? item.employeeName ?? ""),
-
         employeeCode: item.employeeCode ? String(item.employeeCode) : null,
         designation: item.designation ? String(item.designation) : null,
         grossSalary: item.grossSalary == null ? null : Number(item.grossSalary),
@@ -214,8 +238,8 @@ const toEmployee = (item: Record<string, unknown>): Employee => {
             item.branchId != null
                 ? String(item.branchId)
                 : branch?.id != null
-                  ? String(branch.id)
-                  : null,
+                    ? String(branch.id)
+                    : null,
         employmentStatus: item.employmentStatus ? String(item.employmentStatus) : null,
     };
 };
@@ -234,15 +258,14 @@ const toOptions = (rows: Record<string, unknown>[]): Option[] =>
                     item.branchId != null
                         ? String(item.branchId)
                         : branch?.id != null
-                          ? String(branch.id)
-                          : undefined,
+                            ? String(branch.id)
+                            : undefined,
             };
         })
         .filter((item) => item.id && item.name);
 
 const nameOf = (options: Option[], id?: string | null): string => {
     if (!id) return "—";
-
     return options.find((item) => item.id === id)?.name ?? "—";
 };
 
@@ -267,7 +290,47 @@ const toDateInput = (value?: string | Date | null): string => {
     return `${year}-${month}-${day}`;
 };
 
-// COMPONENT
+// REUSABLE COMPONENTS
+
+interface SectionProps {
+    icon: ElementType;
+    title: string;
+    description?: string;
+    children: ReactNode;
+}
+
+const FormSection = ({ icon: Icon, title, description, children }: SectionProps) => (
+    <Card className={CARD_CLASS}>
+        <CardHeader className={SECTION_HEADER_CLASS}>
+            <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    <Icon className="h-4 w-4" />
+                </div>
+
+                <div className="min-w-0">
+                    <CardTitle className="text-sm font-semibold">{title}</CardTitle>
+
+                    {description && (
+                        <CardDescription className="mt-1 text-xs leading-5">
+                            {description}
+                        </CardDescription>
+                    )}
+                </div>
+            </div>
+        </CardHeader>
+
+        <CardContent className={SECTION_CONTENT_CLASS}>{children}</CardContent>
+    </Card>
+);
+
+interface FieldErrorProps {
+    message?: string;
+}
+
+const FieldError = ({ message }: FieldErrorProps) =>
+    message ? <p className="text-xs font-medium text-destructive">{message}</p> : null;
+
+// MAIN COMPONENT
 
 const InitiateUpgrade = () => {
     const navigate = useNavigate();
@@ -288,23 +351,46 @@ const InitiateUpgrade = () => {
         !hasViewPermission ||
         (isEditMode ? !hasEditPermission : !hasCreatePermission);
 
+    // FORM
+
+    const form = useForm<InitiateUpgradeFormValues>({
+        resolver: zodResolver(initiateUpgradeSchema),
+        defaultValues: INITIAL_VALUES,
+        mode: "onChange",
+        reValidateMode: "onChange",
+    });
+
+    const {
+        register,
+        control,
+        setValue,
+        reset,
+        handleSubmit,
+        formState: { errors },
+    } = form;
+
+    // useWatch ensures nested form values trigger a component re-render.
+    const selectedEmployeeId = useWatch({
+        control,
+        name: "selectedEmployeeId",
+    });
+
+    const upgradeType = useWatch({
+        control,
+        name: "upgradeType",
+    });
+
+    const proposedData = useWatch({
+        control,
+        name: "proposedData",
+    });
+
     // STATE
 
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [categories, setCategories] = useState<Option[]>([]);
-
-    const [selectedEmployeeId, setSelectedEmployeeId] = useState("");
     const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
-
     const [upgradeRequest, setUpgradeRequest] = useState<UpgradeRequest | null>(null);
-
-    const [upgradeType, setUpgradeType] = useState("");
-    const [effectiveDate, setEffectiveDate] = useState("");
-
-    const [proposedData, setProposedData] = useState<ProposedData>({ ...INITIAL_PROPOSED_DATA });
-
-    const [reason, setReason] = useState("");
-    const [remarks, setRemarks] = useState("");
 
     const [loading, setLoading] = useState(false);
     const [detailLoading, setDetailLoading] = useState(false);
@@ -313,11 +399,7 @@ const InitiateUpgrade = () => {
     // LOAD EMPLOYEES AND CATEGORIES
 
     useEffect(() => {
-        if (isAccessDenied || !companyId) {
-            setEmployees([]);
-            setCategories([]);
-            return;
-        }
+        if (isAccessDenied || !companyId) return;
 
         let active = true;
 
@@ -416,22 +498,27 @@ const InitiateUpgrade = () => {
                 });
 
                 setSelectedEmployee(employee);
-                setSelectedEmployeeId(request.employeeId);
 
-                setUpgradeType(request.upgradeType);
-                setEffectiveDate(toDateInput(request.effectiveDate));
-
-                setReason(request.reason ?? "");
-                setRemarks(request.remarks ?? "");
-
-                const proposed = request.proposedData ?? {};
-
-                setProposedData({
-                    designation: proposed.designation == null ? "" : String(proposed.designation),
-
-                    grossSalary: proposed.grossSalary == null ? "" : String(proposed.grossSalary),
-
-                    categoryId: proposed.categoryId == null ? "" : String(proposed.categoryId),
+                reset({
+                    selectedEmployeeId: request.employeeId,
+                    upgradeType: request.upgradeType,
+                    effectiveDate: toDateInput(request.effectiveDate),
+                    proposedData: {
+                        designation:
+                            request.proposedData?.designation == null
+                                ? ""
+                                : String(request.proposedData.designation),
+                        grossSalary:
+                            request.proposedData?.grossSalary == null
+                                ? ""
+                                : String(request.proposedData.grossSalary),
+                        categoryId:
+                            request.proposedData?.categoryId == null
+                                ? ""
+                                : String(request.proposedData.categoryId),
+                    },
+                    reason: request.reason ?? "",
+                    remarks: request.remarks ?? "",
                 });
             } catch (error) {
                 if (!active) return;
@@ -447,16 +534,17 @@ const InitiateUpgrade = () => {
         return () => {
             active = false;
         };
-    }, [isAccessDenied, isEditMode, upgradeId, companyId, user?.id, navigate]);
+    }, [isAccessDenied, isEditMode, upgradeId, companyId, user?.id, navigate, reset]);
 
     // CURRENT EMPLOYEE
 
     const currentEmployee = useMemo(() => {
         if (isEditMode) return selectedEmployee;
+
         return employees.find((employee) => employee.id === selectedEmployeeId) ?? null;
     }, [isEditMode, selectedEmployee, employees, selectedEmployeeId]);
 
-    // CATEGORY OPTIONS FOR SELECTED EMPLOYEE
+    // BRANCH-WISE CATEGORY OPTIONS
 
     const categoryOptions = useMemo(() => {
         const branchId = currentEmployee?.branchId;
@@ -466,18 +554,18 @@ const InitiateUpgrade = () => {
         return categories.filter((category) => category.branchId === branchId);
     }, [categories, currentEmployee?.branchId]);
 
-    // UPDATE PROPOSED DATA
-
-    const updateProposedData = (field: FieldKey, value: string) => {
-        setProposedData((previous) => ({
-            ...previous,
-            [field]: value,
-        }));
-    };
+    // EMPLOYEE CHANGE
 
     const handleEmployeeChange = (employeeId: string) => {
-        setSelectedEmployeeId(employeeId);
-        setProposedData({ ...INITIAL_PROPOSED_DATA });
+        setValue("selectedEmployeeId", employeeId, {
+            shouldDirty: true,
+            shouldValidate: true,
+        });
+
+        setValue("proposedData", INITIAL_VALUES.proposedData, {
+            shouldDirty: true,
+            shouldValidate: true,
+        });
     };
 
     // CURRENT VS PROPOSED CHANGES
@@ -485,10 +573,10 @@ const InitiateUpgrade = () => {
     const changes = useMemo<Changes>(() => {
         const result: Changes = {};
 
-        if (!currentEmployee) return result;
+        if (!currentEmployee || !proposedData) return result;
 
         FIELDS.forEach(({ key, kind }) => {
-            const value = proposedData[key].trim();
+            const value = String(proposedData[key] ?? "").trim();
 
             if (!value) return;
 
@@ -544,7 +632,7 @@ const InitiateUpgrade = () => {
         return Math.round(((Number(changes.grossSalary) - oldSalary) / oldSalary) * 1000) / 10;
     }, [currentEmployee?.grossSalary, changes]);
 
-    // APPROVER COMMENTS
+    // APPROVAL COMMENTS
 
     const approverComments = useMemo(
         () =>
@@ -556,8 +644,7 @@ const InitiateUpgrade = () => {
 
     // SUBMIT
 
-    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
+    const onSubmit = async (values: InitiateUpgradeFormValues) => {
         if (isAccessDenied) {
             toast.error("You do not have permission");
             return;
@@ -571,25 +658,6 @@ const InitiateUpgrade = () => {
         if (!currentEmployee) {
             toast.error("Please select an employee");
             return;
-        }
-
-        if (!effectiveDate || !reason.trim()) {
-            toast.error("Please fill all required fields");
-            return;
-        }
-
-        if (!isEditMode && !upgradeType) {
-            toast.error("Please select upgrade type");
-            return;
-        }
-
-        if (proposedData.grossSalary.trim() !== "") {
-            const salary = Number(proposedData.grossSalary);
-
-            if (!Number.isFinite(salary) || salary < 0) {
-                toast.error("Please enter a valid gross salary");
-                return;
-            }
         }
 
         if (!Object.keys(changes).length) {
@@ -615,20 +683,20 @@ const InitiateUpgrade = () => {
             if (isEditMode && upgradeId) {
                 await resubmitUpgradeRequest(upgradeId, {
                     proposedData: updatedProposedData,
-                    effectiveDate,
-                    reason: reason.trim(),
-                    remarks: remarks.trim() || null,
+                    effectiveDate: values.effectiveDate,
+                    reason: values.reason.trim(),
+                    remarks: values.remarks.trim() || null,
                 });
 
                 toast.success("Upgrade request resubmitted successfully");
             } else {
                 await createUpgradeRequest({
                     employeeId: currentEmployee.id,
-                    upgradeType,
+                    upgradeType: values.upgradeType,
                     proposedData: updatedProposedData,
-                    effectiveDate,
-                    reason: reason.trim(),
-                    remarks: remarks.trim() || undefined,
+                    effectiveDate: values.effectiveDate,
+                    reason: values.reason.trim(),
+                    remarks: values.remarks.trim() || undefined,
                 });
 
                 toast.success("Upgrade request created successfully");
@@ -638,9 +706,9 @@ const InitiateUpgrade = () => {
         } catch (error) {
             toast.error(
                 getErrorMessage(error) ||
-                    (isEditMode
-                        ? "Unable to resubmit upgrade request"
-                        : "Unable to create upgrade request"),
+                (isEditMode
+                    ? "Unable to resubmit upgrade request"
+                    : "Unable to create upgrade request"),
             );
         } finally {
             setSubmitting(false);
@@ -655,392 +723,536 @@ const InitiateUpgrade = () => {
 
     if (isAccessDenied) {
         return (
-            <div className="p-6">
-                <Card>
-                    <CardContent className="py-10 text-center">
-                        <Lock className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-                        <p className="font-medium">Access Denied</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
+            <div className="mx-auto w-full max-w-3xl p-4 md:p-6">
+                <Card className={CARD_CLASS}>
+                    <CardContent className="flex flex-col items-center px-6 py-12 text-center">
+                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
+                            <Lock className="h-5 w-5 text-muted-foreground" />
+                        </div>
+
+                        <h3 className="text-base font-semibold">Access Denied</h3>
+
+                        <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                             You do not have permission to access this page.
                         </p>
+
+                        <Button type="button" variant="outline" className="mt-5" onClick={goBack}>
+                            <ArrowLeft className="mr-2 h-4 w-4" />
+                            Go Back
+                        </Button>
                     </CardContent>
                 </Card>
             </div>
         );
     }
 
-    // JSX
+    // UI
 
     return (
-        <div className="flex w-full min-w-0 flex-col gap-4">
+        <div className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-5 pb-4">
             {/* HEADER */}
 
-            <div className="flex min-w-0 items-center gap-3">
-                <Button
-                    type="button"
-                    variant="add"
-                    size="icon"
-                    className="shrink-0 cursor-pointer"
-                    onClick={goBack}
-                    aria-label="Back"
-                >
-                    <ArrowLeft className="h-4 w-4" />
-                </Button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-9 w-9 shrink-0 rounded-lg"
+                        onClick={goBack}
+                        aria-label="Back"
+                    >
+                        <ArrowLeft className="h-4 w-4" />
+                    </Button>
 
-                <div className="min-w-0">
-                    <h2 className="text-base font-semibold">
-                        {isEditMode ? "Edit upgrade request" : "Initiate upgrade"}
-                    </h2>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-lg font-semibold tracking-tight">
+                                {isEditMode ? "Edit upgrade request" : "Initiate upgrade"}
+                            </h2>
 
-                    <p className="text-sm text-muted-foreground">
-                        {isEditMode
-                            ? "Update the sent-back request and resubmit it."
-                            : "Create a promotion, increment or category transfer request."}
-                    </p>
+                            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+                                {isEditMode ? "Resubmission" : "New request"}
+                            </span>
+                        </div>
+
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                            {isEditMode
+                                ? "Update the requested details and resubmit for approval."
+                                : "Create an employee promotion, increment or category transfer request."}
+                        </p>
+                    </div>
                 </div>
             </div>
 
+            {/* LOADING */}
+
             {(loading || detailLoading) && (
-                <p className="text-sm text-muted-foreground">Loading request details...</p>
+                <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    Loading request details...
+                </div>
             )}
 
-            <form onSubmit={handleSubmit} className="flex w-full min-w-0 flex-col gap-4">
+            <form
+                onSubmit={handleSubmit(onSubmit)}
+                className="flex min-w-0 flex-col gap-4"
+                noValidate
+            >
                 {/* EMPLOYEE */}
 
-                <Card className={CARD_CLASS}>
-                    <CardHeader className="p-4 pb-2">
-                        <CardTitle className="text-base">Employee Selection</CardTitle>
-                        <CardDescription>
-                            {isEditMode
-                                ? "Employee cannot be changed while resubmitting."
-                                : "Select an employee from your company."}
-                        </CardDescription>
-                    </CardHeader>
+                <FormSection
+                    icon={UserRound}
+                    title="Employee details"
+                    description="Select the employee for whom this upgrade request is being created."
+                >
+                    <div className={FIELD_CLASS}>
+                        <Label htmlFor="employee">
+                            Employee <span className="text-destructive">*</span>
+                        </Label>
 
-                    <CardContent className="grid grid-cols-1 gap-4 p-4 pt-2 md:grid-cols-2">
-                        <div className="space-y-2">
-                            <Label>Employee *</Label>
+                        {isEditMode ? (
+                            <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg border bg-slate-50 px-3 dark:bg-muted/30">
+                                <div className="flex min-w-0 items-center gap-2">
+                                    <Lock className="h-4 w-4 shrink-0 text-muted-foreground" />
 
-                            {isEditMode ? (
-                                <div className="flex min-h-10 items-center gap-2 rounded-md border bg-muted/40 px-3 text-sm">
-                                    <Lock className="h-4 w-4 text-muted-foreground" />
-                                    {currentEmployee?.name ?? "Loading employee..."}
-                                    {currentEmployee?.employeeCode
-                                        ? ` (${currentEmployee.employeeCode})`
-                                        : ""}
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-medium">
+                                            {currentEmployee?.name ?? "Loading employee..."}
+                                        </p>
+
+                                        {currentEmployee?.employeeCode && (
+                                            <p className="text-xs text-muted-foreground">
+                                                {currentEmployee.employeeCode}
+                                            </p>
+                                        )}
+                                    </div>
                                 </div>
-                            ) : (
-                                <Select
-                                    value={selectedEmployeeId}
-                                    onValueChange={handleEmployeeChange}
-                                    disabled={!companyId || loading}
-                                >
-                                    <SelectTrigger className={TRIGGER_CLASS}>
-                                        <SelectValue placeholder="Select employee" />
-                                    </SelectTrigger>
 
-                                    <SelectContent position="popper" className={CONTENT_CLASS}>
-                                        {employees.map((employee) => (
-                                            <SelectItem key={employee.id} value={employee.id}>
-                                                {employee.name}
-                                                {employee.employeeCode
-                                                    ? ` (${employee.employeeCode})`
-                                                    : ""}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            )}
+                                <span className="shrink-0 text-xs text-muted-foreground">
+                                    Locked
+                                </span>
+                            </div>
+                        ) : (
+                            <Controller
+                                name="selectedEmployeeId"
+                                control={control}
+                                render={({ field }) => (
+                                    <Select
+                                        value={field.value}
+                                        onValueChange={(value) => {
+                                            field.onChange(value);
+                                            handleEmployeeChange(value);
+                                        }}
+                                        disabled={!companyId || loading}
+                                    >
+                                        <SelectTrigger id="employee" className={INPUT_CLASS}>
+                                            <SelectValue placeholder="Choose an employee" />
+                                        </SelectTrigger>
+
+                                        <SelectContent position="popper" className="max-h-72">
+                                            {employees.map((employee) => (
+                                                <SelectItem key={employee.id} value={employee.id}>
+                                                    {employee.name}
+                                                    {employee.employeeCode
+                                                        ? ` (${employee.employeeCode})`
+                                                        : ""}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                )}
+                            />
+                        )}
+
+                        <FieldError message={errors.selectedEmployeeId?.message} />
+                    </div>
+
+                    {currentEmployee && (
+                        <div className="grid grid-cols-1 gap-3 rounded-lg border bg-slate-50/70 p-3 dark:bg-muted/20 sm:grid-cols-3">
+                            {[
+                                {
+                                    label: "Employee ID",
+                                    value: currentEmployee.employeeCode || "—",
+                                },
+                                {
+                                    label: "Current designation",
+                                    value: currentEmployee.designation || "—",
+                                },
+                                {
+                                    label: "Current gross salary",
+                                    value:
+                                        currentEmployee.grossSalary != null
+                                            ? formatCurrency(Number(currentEmployee.grossSalary))
+                                            : "—",
+                                },
+                            ].map((item) => (
+                                <div key={item.label} className="min-w-0">
+                                    <p className="text-[11px] font-medium text-muted-foreground">
+                                        {item.label}
+                                    </p>
+                                    <p className="mt-1 truncate text-sm font-medium">
+                                        {item.value}
+                                    </p>
+                                </div>
+                            ))}
                         </div>
-                    </CardContent>
-                </Card>
+                    )}
+                </FormSection>
 
                 {/* UPGRADE INFORMATION */}
 
-                <Card className={CARD_CLASS}>
-                    <CardHeader className="p-4 pb-2">
-                        <CardTitle className="text-base">Upgrade Information</CardTitle>
-                        <CardDescription>Select upgrade type and effective date.</CardDescription>
-                    </CardHeader>
-
-                    <CardContent className="grid grid-cols-1 gap-4 p-4 pt-2 md:grid-cols-2">
-                        <div className="space-y-2">
-                            <Label>Upgrade Type *</Label>
+                <FormSection
+                    icon={BriefcaseBusiness}
+                    title="Upgrade information"
+                    description="Specify the type and effective date of the employee change."
+                >
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className={FIELD_CLASS}>
+                            <Label>
+                                Upgrade type <span className="text-destructive">*</span>
+                            </Label>
 
                             {isEditMode ? (
-                                <div className="flex min-h-10 items-center gap-2 rounded-md border bg-muted/40 px-3 text-sm">
+                                <div className="flex h-10 items-center gap-2 rounded-lg border bg-slate-50 px-3 text-sm dark:bg-muted/30">
                                     <Lock className="h-4 w-4 text-muted-foreground" />
                                     {UPGRADE_TYPES.find((item) => item.value === upgradeType)
                                         ?.label ?? upgradeType}
                                 </div>
                             ) : (
-                                <Select value={upgradeType} onValueChange={setUpgradeType}>
-                                    <SelectTrigger className={TRIGGER_CLASS}>
-                                        <SelectValue placeholder="Select upgrade type" />
-                                    </SelectTrigger>
+                                <Controller
+                                    name="upgradeType"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select value={field.value} onValueChange={field.onChange}>
+                                            <SelectTrigger className={INPUT_CLASS}>
+                                                <SelectValue placeholder="Choose upgrade type" />
+                                            </SelectTrigger>
 
-                                    <SelectContent position="popper">
-                                        {UPGRADE_TYPES.map((item) => (
-                                            <SelectItem key={item.value} value={item.value}>
-                                                {item.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                            <SelectContent position="popper">
+                                                {UPGRADE_TYPES.map((item) => (
+                                                    <SelectItem key={item.value} value={item.value}>
+                                                        {item.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
                             )}
-                        </div>
 
-                        <div className="space-y-2">
-                            <Label>Effective Date *</Label>
-                            <Input
-                                type="date"
-                                value={effectiveDate}
-                                onChange={(event) => setEffectiveDate(event.target.value)}
+                            <FieldError
+                                message={!isEditMode ? errors.upgradeType?.message : undefined}
                             />
                         </div>
-                    </CardContent>
-                </Card>
 
-                {/* APPROVAL COMMENTS */}
+                        <div className={FIELD_CLASS}>
+                            <Label htmlFor="effectiveDate">
+                                Effective date <span className="text-destructive">*</span>
+                            </Label>
+
+                            <div className="relative">
+                                <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+
+                                <Input
+                                    id="effectiveDate"
+                                    type="date"
+                                    className={`${INPUT_CLASS} pl-9`}
+                                    {...register("effectiveDate")}
+                                />
+                            </div>
+
+                            <FieldError message={errors.effectiveDate?.message} />
+                        </div>
+                    </div>
+                </FormSection>
+
+                {/* APPROVAL FEEDBACK */}
 
                 {isEditMode && approverComments.length > 0 && (
-                    <Card className={CARD_CLASS}>
-                        <CardHeader className="p-4 pb-2">
-                            <CardTitle className="text-base">Approval Feedback</CardTitle>
-                            <CardDescription>
-                                Review approver comments before resubmitting.
-                            </CardDescription>
-                        </CardHeader>
-
-                        <CardContent className="flex flex-col gap-3 p-4 pt-2">
+                    <FormSection
+                        icon={MessageSquare}
+                        title="Approval feedback"
+                        description="Review the feedback before resubmitting this request."
+                    >
+                        <div className="space-y-3">
                             {approverComments.map((approval) => (
                                 <div
                                     key={approval.id}
-                                    className="rounded-md border bg-muted/30 p-3"
+                                    className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900 dark:bg-amber-950/20"
                                 >
-                                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                                        <p className="text-sm font-medium">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="text-sm font-semibold">
                                             {approval.approver?.name ?? "Approver"}
                                         </p>
 
-                                        <span className="text-xs text-muted-foreground">
+                                        <span className="rounded-full bg-white px-2 py-1 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                                             {approval.status.replaceAll("_", " ")}
                                         </span>
                                     </div>
 
-                                    <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+                                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
                                         {approval.comments}
                                     </p>
                                 </div>
                             ))}
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </FormSection>
                 )}
 
                 {/* PROPOSED DETAILS */}
 
-                <Card className={CARD_CLASS}>
-                    <CardHeader className="p-4 pb-2">
-                        <CardTitle className="text-base">Proposed Employee Details</CardTitle>
-                        <CardDescription>
-                            Fill only the fields you want to change. Empty fields will remain
-                            unchanged.
-                        </CardDescription>
-                    </CardHeader>
-
-                    <CardContent className="grid grid-cols-1 gap-4 p-4 pt-2">
+                <FormSection
+                    icon={Sparkles}
+                    title="Proposed employee details"
+                    description="Enter only the details you want to change. Leave other fields empty."
+                >
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         {FIELDS.map((field) => (
-                            <div key={field.key} className="space-y-2">
-                                <Label>New {field.label}</Label>
+                            <div
+                                key={field.key}
+                                className={`${FIELD_CLASS} ${field.kind === "text" ? "md:col-span-2" : ""
+                                    }`}
+                            >
+                                <Label htmlFor={field.key}>New {field.label}</Label>
 
                                 {field.kind === "category" ? (
-                                    <Select
-                                        value={proposedData.categoryId}
-                                        onValueChange={(value) =>
-                                            updateProposedData("categoryId", value)
-                                        }
-                                        disabled={
-                                            !currentEmployee ||
-                                            !currentEmployee.branchId ||
-                                            categoryOptions.length === 0 ||
-                                            detailLoading
-                                        }
-                                    >
-                                        <SelectTrigger className={TRIGGER_CLASS}>
-                                            <SelectValue
-                                                placeholder={
-                                                    !currentEmployee?.branchId
-                                                        ? "Employee branch not assigned"
-                                                        : categoryOptions.length === 0
-                                                          ? "No categories available for this branch"
-                                                          : "Select proposed category"
+                                    <Controller
+                                        name="proposedData.categoryId"
+                                        control={control}
+                                        render={({ field: categoryField }) => (
+                                            <Select
+                                                value={categoryField.value}
+                                                onValueChange={categoryField.onChange}
+                                                disabled={
+                                                    !currentEmployee?.branchId ||
+                                                    categoryOptions.length === 0 ||
+                                                    detailLoading
                                                 }
-                                            />
-                                        </SelectTrigger>
+                                            >
+                                                <SelectTrigger
+                                                    id={field.key}
+                                                    className={INPUT_CLASS}
+                                                >
+                                                    <SelectValue
+                                                        placeholder={
+                                                            !currentEmployee?.branchId
+                                                                ? "Employee branch not assigned"
+                                                                : categoryOptions.length === 0
+                                                                    ? "No categories available for this branch"
+                                                                    : field.placeholder
+                                                        }
+                                                    />
+                                                </SelectTrigger>
 
-                                        <SelectContent position="popper" className={CONTENT_CLASS}>
-                                            {categoryOptions.map((category) => (
-                                                <SelectItem key={category.id} value={category.id}>
-                                                    {category.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                                <SelectContent
+                                                    position="popper"
+                                                    className="max-h-72"
+                                                >
+                                                    {categoryOptions.map((category) => (
+                                                        <SelectItem
+                                                            key={category.id}
+                                                            value={category.id}
+                                                        >
+                                                            {category.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
                                 ) : (
                                     <Input
+                                        id={field.key}
                                         type={field.kind === "money" ? "number" : "text"}
                                         min={field.kind === "money" ? "0" : undefined}
                                         step={field.kind === "money" ? "0.01" : undefined}
-                                        placeholder={`Enter new ${field.label.toLowerCase()}`}
-                                        value={proposedData[field.key]}
+                                        placeholder={field.placeholder}
+                                        className={INPUT_CLASS}
                                         disabled={!currentEmployee || detailLoading}
-                                        onChange={(event) =>
-                                            updateProposedData(field.key, event.target.value)
-                                        }
+                                        {...register(
+                                            `proposedData.${field.key}` as
+                                            | "proposedData.designation"
+                                            | "proposedData.grossSalary",
+                                        )}
+                                    />
+                                )}
+
+                                {field.kind === "text" && (
+                                    <FieldError
+                                        message={errors.proposedData?.designation?.message}
+                                    />
+                                )}
+
+                                {field.kind === "money" && (
+                                    <FieldError
+                                        message={errors.proposedData?.grossSalary?.message}
+                                    />
+                                )}
+
+                                {field.kind === "category" && (
+                                    <FieldError
+                                        message={errors.proposedData?.categoryId?.message}
                                     />
                                 )}
                             </div>
                         ))}
-                    </CardContent>
-                </Card>
+                    </div>
+
+                    <p className="rounded-lg bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300">
+                        Only changed fields will be included in the upgrade request. Existing
+                        employee details will remain unchanged for blank fields.
+                    </p>
+                </FormSection>
 
                 {/* CURRENT VS PROPOSED */}
 
                 {currentEmployee && (
-                    <Card className={CARD_CLASS}>
-                        <CardHeader className="p-4 pb-2">
-                            <CardTitle className="text-base">Current vs Proposed</CardTitle>
-                            <CardDescription>
-                                Review employee details before submitting.
-                            </CardDescription>
-                        </CardHeader>
+                    <FormSection
+                        icon={CheckCircle2}
+                        title="Review changes"
+                        description="Compare current employee details with the proposed updates."
+                    >
+                        <div className="overflow-hidden rounded-lg border">
+                            <div className="grid grid-cols-[1fr_1fr_1fr] bg-slate-50 text-xs font-semibold text-muted-foreground dark:bg-muted/30">
+                                <div className="px-3 py-3">Field</div>
+                                <div className="px-3 py-3">Current</div>
+                                <div className="px-3 py-3">Proposed</div>
+                            </div>
 
-                        <CardContent className="min-w-0 p-4 pt-2">
-                            <div className="w-full overflow-x-auto rounded-lg border">
-                                <table className="w-full min-w-[420px] text-sm">
-                                    <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-                                        <tr>
-                                            <th className="px-3 py-2 font-medium">Field</th>
-                                            <th className="px-3 py-2 font-medium">Current</th>
-                                            <th className="px-3 py-2 font-medium">Proposed</th>
-                                        </tr>
-                                    </thead>
+                            {FIELDS.map((field) => {
+                                const changed = field.key in changes;
 
-                                    <tbody>
-                                        {FIELDS.map((field) => {
-                                            const changed = field.key in changes;
+                                return (
+                                    <div
+                                        key={field.key}
+                                        className={`grid grid-cols-[1fr_1fr_1fr] border-t text-sm ${changed
+                                            ? "bg-blue-50/60 dark:bg-blue-950/20"
+                                            : "bg-white dark:bg-background"
+                                            }`}
+                                    >
+                                        <div className="flex items-center px-3 py-3 font-medium">
+                                            {field.label}
+                                        </div>
 
-                                            return (
-                                                <tr
-                                                    key={field.key}
-                                                    className={
-                                                        changed
-                                                            ? "border-t bg-amber-50 dark:bg-amber-950/30"
-                                                            : "border-t"
-                                                    }
-                                                >
-                                                    <td className="px-3 py-2 text-muted-foreground">
-                                                        {field.label}
-                                                    </td>
+                                        <div
+                                            className={`flex min-w-0 items-center break-words px-3 py-3 ${changed ? "text-muted-foreground line-through" : ""
+                                                }`}
+                                        >
+                                            {displayValue(field.kind, currentEmployee[field.key])}
+                                        </div>
 
-                                                    <td
-                                                        className={
-                                                            changed
-                                                                ? "px-3 py-2 text-muted-foreground line-through"
-                                                                : "px-3 py-2"
-                                                        }
-                                                    >
-                                                        {displayValue(
-                                                            field.kind,
-                                                            currentEmployee[field.key],
-                                                        )}
-                                                    </td>
+                                        <div className="flex min-w-0 items-center break-words px-3 py-3">
+                                            {changed ? (
+                                                <span className="font-semibold text-blue-700 dark:text-blue-300">
+                                                    {displayValue(field.kind, changes[field.key])}
+                                                </span>
+                                            ) : (
+                                                <span className="text-xs text-muted-foreground">
+                                                    No change
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
 
-                                                    <td className="px-3 py-2 font-medium">
-                                                        {changed ? (
-                                                            displayValue(
-                                                                field.kind,
-                                                                changes[field.key],
-                                                            )
-                                                        ) : (
-                                                            <span className="font-normal text-muted-foreground">
-                                                                No change
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p className="text-xs text-muted-foreground">
+                                    Total fields being updated
+                                </p>
+                                <p className="text-lg font-semibold">
+                                    {Object.keys(changes).length}
+                                </p>
                             </div>
 
                             {hikePercent !== null && (
-                                <p className="mt-3 text-sm">
-                                    Salary change:{" "}
-                                    <span className="font-semibold">
+                                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-900 dark:bg-emerald-950/20">
+                                    <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                                        Salary change
+                                    </p>
+                                    <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
                                         {hikePercent >= 0 ? "+" : ""}
                                         {hikePercent}%
-                                    </span>
-                                </p>
+                                    </p>
+                                </div>
                             )}
-                        </CardContent>
-                    </Card>
+                        </div>
+                    </FormSection>
                 )}
 
                 {/* REASON AND REMARKS */}
 
-                <Card className={CARD_CLASS}>
-                    <CardHeader className="p-4 pb-2">
-                        <CardTitle className="text-base">Reason and Remarks</CardTitle>
-                    </CardHeader>
+                <FormSection
+                    icon={MessageSquare}
+                    title="Reason and remarks"
+                    description="Provide the reason for this employee upgrade request."
+                >
+                    <div className={FIELD_CLASS}>
+                        <Label htmlFor="reason">
+                            Reason <span className="text-destructive">*</span>
+                        </Label>
 
-                    <CardContent className="grid grid-cols-1 gap-4 p-4 pt-2">
-                        <div className="space-y-2">
-                            <Label>Reason *</Label>
-                            <Textarea
-                                placeholder="Example: Promotion due to excellent performance"
-                                value={reason}
-                                onChange={(event) => setReason(event.target.value)}
-                                rows={3}
-                                className="resize-y"
-                            />
-                        </div>
+                        <Textarea
+                            id="reason"
+                            placeholder="Example: Promotion due to excellent performance and contribution."
+                            rows={3}
+                            className="min-h-24 resize-y rounded-lg border-slate-200 shadow-none focus-visible:ring-2 dark:border-slate-700"
+                            {...register("reason")}
+                        />
 
-                        <div className="space-y-2">
-                            <Label>Remarks</Label>
-                            <Textarea
-                                placeholder="Additional remarks (optional)"
-                                value={remarks}
-                                onChange={(event) => setRemarks(event.target.value)}
-                                rows={2}
-                                className="resize-y"
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
+                        <FieldError message={errors.reason?.message} />
+                    </div>
 
-                {/* ACTIONS */}
+                    <div className={FIELD_CLASS}>
+                        <Label htmlFor="remarks">Remarks</Label>
 
-                <div className="flex w-full flex-wrap justify-end gap-2 pb-2">
-                    <Button type="button" variant="add" onClick={goBack} className="cursor-pointer">
-                        Cancel
-                    </Button>
+                        <Textarea
+                            id="remarks"
+                            placeholder="Add any additional information (optional)."
+                            rows={2}
+                            className="min-h-20 resize-y rounded-lg border-slate-200 shadow-none focus-visible:ring-2 dark:border-slate-700"
+                            {...register("remarks")}
+                        />
+                    </div>
+                </FormSection>
 
-                    <Button
-                        type="submit"
-                        variant="add"
-                        className="cursor-pointer"
-                        disabled={submitting || loading || detailLoading || !currentEmployee}
-                    >
-                        <Save className="mr-2 h-4 w-4" />
+                {/* ACTION BAR */}
 
-                        {submitting
-                            ? "Submitting..."
-                            : isEditMode
-                              ? "Resubmit Upgrade Request"
-                              : "Submit Upgrade Request"}
-                    </Button>
+                <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 px-3 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+                    <p className="hidden text-xs text-muted-foreground sm:block">
+                        <span className="text-destructive">*</span> Required fields
+                    </p>
+
+                    <div className="ml-auto flex flex-wrap justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={goBack}
+                            disabled={submitting}
+                        >
+                            Cancel
+                        </Button>
+
+                        <Button
+                            className="cursor-pointer"
+                            variant="add"
+                            type="submit"
+                            disabled={submitting || loading || detailLoading || !currentEmployee}
+                        >
+                            <Save className="mr-2 h-4 w-4" />
+
+                            {submitting
+                                ? "Submitting..."
+                                : isEditMode
+                                    ? "Resubmit request"
+                                    : "Submit request"}
+
+                            {!submitting && <ArrowRight className="ml-2 h-4 w-4" />}
+                        </Button>
+                    </div>
                 </div>
             </form>
         </div>

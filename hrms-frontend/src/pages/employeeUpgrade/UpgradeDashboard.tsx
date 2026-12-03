@@ -3,8 +3,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import {
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
     Ban,
     CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    ChevronsLeft,
+    ChevronsRight,
     ClipboardList,
     Clock,
     Eye,
@@ -17,6 +24,16 @@ import {
     X,
     XCircle,
 } from "lucide-react";
+
+import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+} from "@tanstack/react-table";
+
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
 
 import { getUpgradeRequests, revokeUpgradeApproval } from "@/services/employeeUpgrade.service";
 
@@ -126,8 +143,7 @@ const UpgradeDashboard = () => {
 
     const canRevokeApproval = canEditUpgrade && canEditInModule(user, APPROVAL_MODULE);
 
-    // Action column only when user has Create/Edit permission
-    const canShowActions = canEditUpgrade;
+    const canShowActions = canEditUpgrade || canCreateUpgrade || canRevokeApproval;
 
     // STATE
 
@@ -135,12 +151,16 @@ const UpgradeDashboard = () => {
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
 
+    const [sorting, setSorting] = useState<SortingState>([{ id: "createdAt", desc: true }]);
+
     const [viewRevokeReason, setViewRevokeReason] = useState<string | null>(null);
 
     const [revokeTarget, setRevokeTarget] = useState<EmployeeUpgrade | null>(null);
 
     const [revokeReason, setRevokeReason] = useState("");
     const [revokeLoading, setRevokeLoading] = useState(false);
+
+    const isLoading = loading && Boolean(canViewUpgrade && user?.companyId);
 
     // LOAD REQUESTS
 
@@ -166,9 +186,38 @@ const UpgradeDashboard = () => {
         }
     }, [canViewUpgrade, user?.companyId]);
 
+    // INITIAL LOAD
+
     useEffect(() => {
-        void fetchRequests();
-    }, [fetchRequests]);
+        if (!canViewUpgrade || !user?.companyId) {
+            return;
+        }
+
+        let active = true;
+
+        getUpgradeRequests()
+            .then((response) => {
+                if (!active) return;
+
+                setRequests(response.data.data ?? []);
+            })
+            .catch((error: unknown) => {
+                if (!active) return;
+
+                toast.error(getErrorMessage(error, "Failed to load upgrade requests."));
+
+                setRequests([]);
+            })
+            .finally(() => {
+                if (active) {
+                    setLoading(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [canViewUpgrade, user?.companyId]);
 
     // STATISTICS
 
@@ -252,44 +301,49 @@ const UpgradeDashboard = () => {
 
     // EDIT & RESUBMIT
 
-    const handleEditRequest = (item: EmployeeUpgrade) => {
-        const requestedById = String(item.requestedBy?.id ?? "");
-        const currentUserId = String(user?.id ?? "");
+    const handleEditRequest = useCallback(
+        (item: EmployeeUpgrade) => {
+            const requestedById = String(item.requestedBy?.id ?? "");
+            const currentUserId = String(user?.id ?? "");
 
-        if (!canEditUpgrade) {
-            toast.error("You do not have permission to edit upgrade requests.");
-            return;
-        }
+            if (!canEditUpgrade) {
+                toast.error("You do not have permission to edit upgrade requests.");
+                return;
+            }
 
-        if (item.status !== "SENT_BACK") {
-            toast.error("Only sent-back requests can be edited.");
-            return;
-        }
+            if (item.status !== "SENT_BACK") {
+                toast.error("Only sent-back requests can be edited.");
+                return;
+            }
 
-        if (!requestedById || requestedById !== currentUserId) {
-            toast.error("You are not allowed to edit this request.");
-            return;
-        }
+            if (!requestedById || requestedById !== currentUserId) {
+                toast.error("You are not allowed to edit this request.");
+                return;
+            }
 
-        navigate(`/employee-upgrade/${item.id}/edit`);
-    };
+            navigate(`/employee-upgrade/${item.id}/edit`);
+        },
+        [canEditUpgrade, user?.id, navigate],
+    );
 
     // CREATE CORRECTION
 
-    const handleCreateCorrection = (item: EmployeeUpgrade) => {
-        if (!canCreateUpgrade) {
-            toast.error("You do not have permission to create correction requests.");
-            return;
-        }
+    const handleCreateCorrection = useCallback(
+        (item: EmployeeUpgrade) => {
+            if (!canCreateUpgrade) {
+                toast.error("You do not have permission to create correction requests.");
+                return;
+            }
 
-        if (item.status !== "APPLIED") {
-            toast.error("Correction can only be created for applied upgrades.");
-            return;
-        }
+            if (item.status !== "APPLIED") {
+                toast.error("Correction can only be created for applied upgrades.");
+                return;
+            }
 
-        navigate(`/employee-upgrade/${item.id}/correction`);
-    };
-
+            navigate(`/employee-upgrade/${item.id}/correction`);
+        },
+        [canCreateUpgrade, navigate],
+    );
     // REVOKE APPROVAL
 
     const openRevokeDialog = (item: EmployeeUpgrade) => {
@@ -332,6 +386,215 @@ const UpgradeDashboard = () => {
         }
     };
 
+    // TABLE COLUMNS
+
+    const columns = useMemo<ColumnDef<EmployeeUpgrade>[]>(() => {
+        const sortableHeader =
+            (label: string) =>
+            ({
+                column,
+            }: {
+                column: import("@tanstack/react-table").Column<EmployeeUpgrade, unknown>;
+            }) => {
+                const sorted = column.getIsSorted();
+
+                return (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-3 h-8"
+                        onClick={() => column.toggleSorting(sorted === "asc")}
+                    >
+                        {label}
+
+                        {sorted === "asc" ? (
+                            <ArrowUp className="ml-2 h-4 w-4" />
+                        ) : sorted === "desc" ? (
+                            <ArrowDown className="ml-2 h-4 w-4" />
+                        ) : (
+                            <ArrowUpDown className="ml-2 h-4 w-4 opacity-50" />
+                        )}
+                    </Button>
+                );
+            };
+
+        const tableColumns: ColumnDef<EmployeeUpgrade>[] = [
+            {
+                id: "employee",
+                accessorFn: (row) => row.employee?.name ?? "",
+                header: sortableHeader("Employee"),
+                cell: ({ row }) => (
+                    <div>
+                        <div className="font-medium">{row.original.employee?.name ?? "—"}</div>
+
+                        <div className="text-xs text-muted-foreground">
+                            {row.original.employee?.employeeCode ?? "—"}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                accessorKey: "upgradeType",
+                header: sortableHeader("Upgrade Type"),
+                cell: ({ row }) => formatLabel(row.original.upgradeType),
+            },
+            {
+                id: "effectiveDate",
+                accessorFn: (row) =>
+                    row.effectiveDate ? new Date(row.effectiveDate).getTime() : 0,
+                header: sortableHeader("Effective Date"),
+                cell: ({ row }) => formatDate(row.original.effectiveDate),
+            },
+            {
+                id: "requestedBy",
+                accessorFn: (row) => row.requestedBy?.name ?? "",
+                header: sortableHeader("Requested By"),
+                cell: ({ row }) => row.original.requestedBy?.name ?? "—",
+            },
+            {
+                accessorKey: "status",
+                header: sortableHeader("Status"),
+                cell: ({ row }) => (
+                    <Badge variant="outline" className={getStatusClass(row.original.status)}>
+                        {formatLabel(row.original.status)}
+                    </Badge>
+                ),
+            },
+            {
+                id: "createdAt",
+                accessorFn: (row) => (row.createdAt ? new Date(row.createdAt).getTime() : 0),
+                header: sortableHeader("Created At"),
+                cell: ({ row }) => formatDate(row.original.createdAt),
+            },
+            {
+                id: "revokeReason",
+                accessorFn: (row) => row.revokeReason ?? "",
+                header: sortableHeader("Revoke Reason"),
+                cell: ({ row }) =>
+                    row.original.status === "REVOKED" ? (
+                        <Button
+                            className="cursor-pointer"
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() =>
+                                setViewRevokeReason(
+                                    row.original.revokeReason || "No reason provided",
+                                )
+                            }
+                            title="View revoke reason"
+                        >
+                            <Eye className="h-4 w-4" />
+                        </Button>
+                    ) : (
+                        "—"
+                    ),
+            },
+        ];
+
+        if (canShowActions) {
+            tableColumns.push({
+                id: "actions",
+                header: () => <div className="text-right">Action</div>,
+                enableSorting: false,
+                cell: ({ row }) => {
+                    const item = row.original;
+
+                    const isRequester =
+                        String(item.requestedBy?.id ?? "") === String(user?.id ?? "");
+
+                    const canEdit = canEditUpgrade && item.status === "SENT_BACK" && isRequester;
+
+                    const canRevoke =
+                        canRevokeApproval && item.status === "APPROVED" && !item.appliedAt;
+
+                    const canCorrect = canCreateUpgrade && item.status === "APPLIED";
+
+                    const showAction = canEdit || canRevoke || canCorrect;
+
+                    if (!showAction) return null;
+
+                    return (
+                        <div className="flex justify-end">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button type="button" variant="ghost" size="icon">
+                                        <MoreVertical className="h-4 w-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+
+                                <DropdownMenuContent align="end">
+                                    {canEdit && (
+                                        <DropdownMenuItem onClick={() => handleEditRequest(item)}>
+                                            <Pencil className="mr-2 h-4 w-4" />
+                                            Edit & Resubmit
+                                        </DropdownMenuItem>
+                                    )}
+
+                                    {canCorrect && (
+                                        <DropdownMenuItem
+                                            onClick={() => handleCreateCorrection(item)}
+                                        >
+                                            <Pencil className="mr-2 h-4 w-4" />
+                                            Create Correction
+                                        </DropdownMenuItem>
+                                    )}
+
+                                    {canRevoke && (
+                                        <DropdownMenuItem
+                                            className="text-red-600 focus:text-red-600"
+                                            onClick={() => openRevokeDialog(item)}
+                                        >
+                                            <Ban className="mr-2 h-4 w-4" />
+                                            Revoke Approval
+                                        </DropdownMenuItem>
+                                    )}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    );
+                },
+            });
+        }
+
+        return tableColumns;
+    }, [
+        canEditUpgrade,
+        canCreateUpgrade,
+        canRevokeApproval,
+        canShowActions,
+        user?.id,
+        handleCreateCorrection,
+        handleEditRequest,
+    ]);
+
+    // TANSTACK TABLE
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: filteredRequests,
+        columns,
+        state: { sorting },
+        onSortingChange: setSorting,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+        initialState: {
+            pagination: {
+                pageIndex: 0,
+                pageSize: 10,
+            },
+        },
+    });
+
+    const pageSize = table.getState().pagination.pageSize;
+    const pageIndex = table.getState().pagination.pageIndex;
+    const totalRows = table.getPrePaginationRowModel().rows.length;
+
+    const startRow = totalRows === 0 ? 0 : pageIndex * pageSize + 1;
+
+    const endRow = Math.min((pageIndex + 1) * pageSize, totalRows);
+
     // PAGE PERMISSION
 
     if (isSuperAdmin || !canViewUpgrade) {
@@ -372,9 +635,9 @@ const UpgradeDashboard = () => {
                         variant="add"
                         size="sm"
                         onClick={() => void fetchRequests()}
-                        disabled={loading}
+                        disabled={isLoading}
                     >
-                        <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                        <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
                         Refresh
                     </Button>
 
@@ -411,7 +674,7 @@ const UpgradeDashboard = () => {
                                     </p>
 
                                     <p className="mt-1 text-2xl font-bold">
-                                        {loading ? "—" : item.value}
+                                        {isLoading ? "—" : item.value}
                                     </p>
                                 </div>
 
@@ -440,7 +703,10 @@ const UpgradeDashboard = () => {
                         <Input
                             placeholder="Search employee or type..."
                             value={search}
-                            onChange={(event) => setSearch(event.target.value)}
+                            onChange={(event) => {
+                                setSearch(event.target.value);
+                                table.setPageIndex(0);
+                            }}
                             className="pl-9"
                         />
                     </div>
@@ -450,233 +716,208 @@ const UpgradeDashboard = () => {
                     <div className="w-full overflow-x-auto">
                         <Table>
                             <TableHeader>
-                                <TableRow>
-                                    <TableHead>Employee</TableHead>
-                                    <TableHead>Upgrade Type</TableHead>
-                                    <TableHead>Effective Date</TableHead>
-                                    <TableHead>Requested By</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead>Created At</TableHead>
-                                    <TableHead>Revoke Reason</TableHead>
-
-                                    {canShowActions && (
-                                        <TableHead className="text-right">Action</TableHead>
-                                    )}
-                                </TableRow>
+                                {table.getHeaderGroups().map((headerGroup) => (
+                                    <TableRow key={headerGroup.id}>
+                                        {headerGroup.headers.map((header) => (
+                                            <TableHead
+                                                key={header.id}
+                                                className={
+                                                    header.id === "actions"
+                                                        ? "sticky right-0 bg-card text-right"
+                                                        : ""
+                                                }
+                                            >
+                                                {header.isPlaceholder
+                                                    ? null
+                                                    : flexRender(
+                                                          header.column.columnDef.header,
+                                                          header.getContext(),
+                                                      )}
+                                            </TableHead>
+                                        ))}
+                                    </TableRow>
+                                ))}
                             </TableHeader>
 
                             <TableBody>
-                                {loading ? (
+                                {isLoading ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={canShowActions ? 8 : 7}
+                                            colSpan={columns.length}
                                             className="h-24 text-center text-muted-foreground"
                                         >
                                             Loading upgrade requests...
                                         </TableCell>
                                     </TableRow>
-                                ) : filteredRequests.length === 0 ? (
+                                ) : table.getRowModel().rows.length === 0 ? (
                                     <TableRow>
                                         <TableCell
-                                            colSpan={canShowActions ? 8 : 7}
+                                            colSpan={columns.length}
                                             className="h-24 text-center text-muted-foreground"
                                         >
                                             No upgrade requests found.
                                         </TableCell>
                                     </TableRow>
                                 ) : (
-                                    filteredRequests.map((item) => {
-                                        const isRequester =
-                                            String(item.requestedBy?.id ?? "") ===
-                                            String(user?.id ?? "");
-
-                                        const canEdit =
-                                            canEditUpgrade &&
-                                            item.status === "SENT_BACK" &&
-                                            isRequester;
-
-                                        const canRevoke =
-                                            canRevokeApproval &&
-                                            item.status === "APPROVED" &&
-                                            !item.appliedAt;
-
-                                        const canCorrect =
-                                            canCreateUpgrade && item.status === "APPLIED";
-
-                                        const showAction = canEdit || canRevoke || canCorrect;
-
-                                        return (
-                                            <TableRow key={item.id}>
-                                                <TableCell>
-                                                    <div className="font-medium">
-                                                        {item.employee?.name ?? "—"}
-                                                    </div>
-
-                                                    <div className="text-xs text-muted-foreground">
-                                                        {item.employee?.employeeCode ?? "—"}
-                                                    </div>
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    {formatLabel(item.upgradeType)}
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    {formatDate(item.effectiveDate)}
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    {item.requestedBy?.name ?? "—"}
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    <Badge
-                                                        variant="outline"
-                                                        className={getStatusClass(item.status)}
-                                                    >
-                                                        {formatLabel(item.status)}
-                                                    </Badge>
-                                                </TableCell>
-
-                                                <TableCell>{formatDate(item.createdAt)}</TableCell>
-                                                <TableCell>
-                                                    {item.status === "REVOKED" ? (
-                                                        <Button
-                                                            className="cursor-pointer"
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            onClick={() =>
-                                                                setViewRevokeReason(
-                                                                    item.revokeReason ||
-                                                                        "No reason provided",
-                                                                )
-                                                            }
-                                                            title="View revoke reason"
-                                                        >
-                                                            <Eye className="h-4 w-4" />
-                                                        </Button>
-                                                    ) : (
-                                                        "—"
+                                    table.getRowModel().rows.map((row) => (
+                                        <TableRow key={row.id}>
+                                            {row.getVisibleCells().map((cell) => (
+                                                <TableCell
+                                                    key={cell.id}
+                                                    className={
+                                                        cell.column.id === "actions"
+                                                            ? "sticky right-0 bg-card text-right"
+                                                            : ""
+                                                    }
+                                                >
+                                                    {flexRender(
+                                                        cell.column.columnDef.cell,
+                                                        cell.getContext(),
                                                     )}
                                                 </TableCell>
-                                                {viewRevokeReason !== null && (
-                                                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                                                        <Card className="w-full max-w-md bg-background p-5 shadow-lg">
-                                                            <div className="mb-4 flex items-center justify-between">
-                                                                <h3 className="text-lg font-semibold">
-                                                                    Revoke Reason
-                                                                </h3>
-
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    onClick={() =>
-                                                                        setViewRevokeReason(null)
-                                                                    }
-                                                                >
-                                                                    <X className="h-4 w-4" />
-                                                                </Button>
-                                                            </div>
-
-                                                            <div className="rounded-md border bg-muted/30 p-3">
-                                                                <p className="whitespace-pre-wrap break-words text-sm">
-                                                                    {viewRevokeReason}
-                                                                </p>
-                                                            </div>
-
-                                                            <div className="mt-5 flex justify-end">
-                                                                <Button
-                                                                    className="cursor-pointer"
-                                                                    variant="add"
-                                                                    onClick={() =>
-                                                                        setViewRevokeReason(null)
-                                                                    }
-                                                                >
-                                                                    Close
-                                                                </Button>
-                                                            </div>
-                                                        </Card>
-                                                    </div>
-                                                )}
-
-                                                {canShowActions && (
-                                                    <TableCell className="sticky right-0 bg-card text-right">
-                                                        {showAction && (
-                                                            <DropdownMenu>
-                                                                <DropdownMenuTrigger asChild>
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        size="icon"
-                                                                    >
-                                                                        <MoreVertical className="h-4 w-4" />
-                                                                    </Button>
-                                                                </DropdownMenuTrigger>
-
-                                                                <DropdownMenuContent align="end">
-                                                                    {canEdit && (
-                                                                        <DropdownMenuItem
-                                                                            onClick={() =>
-                                                                                handleEditRequest(
-                                                                                    item,
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            <Pencil className="mr-2 h-4 w-4" />
-                                                                            Edit & Resubmit
-                                                                        </DropdownMenuItem>
-                                                                    )}
-
-                                                                    {canCorrect && (
-                                                                        <DropdownMenuItem
-                                                                            onClick={() =>
-                                                                                handleCreateCorrection(
-                                                                                    item,
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            <Pencil className="mr-2 h-4 w-4" />
-                                                                            Create Correction
-                                                                        </DropdownMenuItem>
-                                                                    )}
-
-                                                                    {canRevoke && (
-                                                                        <DropdownMenuItem
-                                                                            className="text-red-600 focus:text-red-600"
-                                                                            onClick={() =>
-                                                                                openRevokeDialog(
-                                                                                    item,
-                                                                                )
-                                                                            }
-                                                                        >
-                                                                            <Ban className="mr-2 h-4 w-4" />
-                                                                            Revoke Approval
-                                                                        </DropdownMenuItem>
-                                                                    )}
-                                                                </DropdownMenuContent>
-                                                            </DropdownMenu>
-                                                        )}
-                                                    </TableCell>
-                                                )}
-                                            </TableRow>
-                                        );
-                                    })
+                                            ))}
+                                        </TableRow>
+                                    ))
                                 )}
                             </TableBody>
                         </Table>
                     </div>
 
-                    <div className="mt-3 text-xs text-muted-foreground">
-                        Showing {filteredRequests.length} of {requests.length} loaded requests
+                    {/* PAGINATION */}
+
+                    <div className="mt-4 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="text-sm text-muted-foreground">
+                            Showing{" "}
+                            <span className="font-medium text-foreground">
+                                {startRow}-{endRow}
+                            </span>{" "}
+                            of <span className="font-medium text-foreground">{totalRows}</span>{" "}
+                            requests
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+                            <div className="flex items-center gap-2">
+                                <span className="whitespace-nowrap text-sm text-muted-foreground">
+                                    Rows per page
+                                </span>
+
+                                <select
+                                    value={pageSize}
+                                    onChange={(event) =>
+                                        table.setPageSize(Number(event.target.value))
+                                    }
+                                    className="h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                                >
+                                    {[10, 25, 50, 100].map((size) => (
+                                        <option key={size} value={size}>
+                                            {size}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="flex items-center gap-1">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="h-8 w-8"
+                                    onClick={() => table.setPageIndex(0)}
+                                    disabled={!table.getCanPreviousPage()}
+                                    title="First page"
+                                >
+                                    <ChevronsLeft className="h-4 w-4" />
+                                </Button>
+
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="h-8 w-8"
+                                    onClick={() => table.previousPage()}
+                                    disabled={!table.getCanPreviousPage()}
+                                    title="Previous page"
+                                >
+                                    <ChevronLeft className="h-4 w-4" />
+                                </Button>
+
+                                <span className="min-w-[90px] text-center text-sm">
+                                    Page{" "}
+                                    <span className="font-medium">
+                                        {table.getPageCount() === 0 ? 0 : pageIndex + 1}
+                                    </span>{" "}
+                                    of <span className="font-medium">{table.getPageCount()}</span>
+                                </span>
+
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="h-8 w-8"
+                                    onClick={() => table.nextPage()}
+                                    disabled={!table.getCanNextPage()}
+                                    title="Next page"
+                                >
+                                    <ChevronRight className="h-4 w-4" />
+                                </Button>
+
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    className="h-8 w-8"
+                                    onClick={() => table.setPageIndex(table.getPageCount() - 1)}
+                                    disabled={!table.getCanNextPage()}
+                                    title="Last page"
+                                >
+                                    <ChevronsRight className="h-4 w-4" />
+                                </Button>
+                            </div>
+                        </div>
                     </div>
                 </CardContent>
             </Card>
 
+            {/* REVOKE REASON MODAL */}
+
+            {viewRevokeReason !== null && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                    <Card className="w-full max-w-md bg-background p-5 shadow-lg">
+                        <div className="mb-4 flex items-center justify-between">
+                            <h3 className="text-lg font-semibold">Revoke Reason</h3>
+
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => setViewRevokeReason(null)}
+                            >
+                                <X className="h-4 w-4" />
+                            </Button>
+                        </div>
+
+                        <div className="rounded-md border bg-muted/30 p-3">
+                            <p className="whitespace-pre-wrap break-words text-sm">
+                                {viewRevokeReason}
+                            </p>
+                        </div>
+
+                        <div className="mt-5 flex justify-end">
+                            <Button
+                                className="cursor-pointer"
+                                variant="add"
+                                onClick={() => setViewRevokeReason(null)}
+                            >
+                                Close
+                            </Button>
+                        </div>
+                    </Card>
+                </div>
+            )}
+
             {/* REVOKE APPROVAL MODAL */}
 
             {revokeTarget && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center  bg-black/10 p-4">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/10 p-4">
                     <Card className="w-full max-w-md bg-background">
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2 text-lg">

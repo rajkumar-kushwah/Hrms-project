@@ -1,4 +1,4 @@
-import React from "react";
+import { useCallback, useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents, Circle } from "react-leaflet";
 import L from "leaflet";
 
@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import "leaflet/dist/leaflet.css";
 
 // Leaflet default marker icon fix
-delete (L.Icon.Default.prototype as any)._getIconUrl;
+delete (L.Icon.Default.prototype as { _getIconUrl?: unknown })._getIconUrl;
 
 L.Icon.Default.mergeOptions({
     iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
@@ -41,8 +41,28 @@ interface MapClickHandlerProps {
     onLocationSelect: (lat: number, lng: number) => void;
 }
 
+interface MapPositionUpdaterProps {
+    position: [number, number];
+}
+
+interface NominatimSearchResult {
+    lat: string;
+    lon: string;
+    display_name?: string;
+}
+
+interface NominatimReverseResult {
+    display_name?: string;
+}
+
 const DEFAULT_POSITION: [number, number] = [28.6139, 77.209];
 
+const NOMINATIM_BASE_URL = "https://nominatim.openstreetmap.org";
+
+const getErrorMessage = (error: unknown, fallback: string) =>
+    error instanceof Error ? error.message : fallback;
+
+// Map click handler
 function MapClickHandler({ onLocationSelect }: MapClickHandlerProps) {
     useMapEvents({
         click: (event) => {
@@ -53,18 +73,29 @@ function MapClickHandler({ onLocationSelect }: MapClickHandlerProps) {
     return null;
 }
 
+// Update map center when position changes
+function MapPositionUpdater({ position }: MapPositionUpdaterProps) {
+    const map = useMap();
+
+    useEffect(() => {
+        map.setView(position, map.getZoom());
+    }, [map, position]);
+
+    return null;
+}
+
 // Fix map dimensions when Dialog opens or its size changes.
 function MapResizeHandler({ open }: { open: boolean }) {
     const map = useMap();
 
-    React.useEffect(() => {
+    useEffect(() => {
         if (!open) return;
 
-        const timer = window.setTimeout(() => {
+        const frame = window.requestAnimationFrame(() => {
             map.invalidateSize();
-        }, 200);
+        });
 
-        return () => window.clearTimeout(timer);
+        return () => window.cancelAnimationFrame(frame);
     }, [map, open]);
 
     return null;
@@ -79,50 +110,60 @@ const LocationPicker = ({
     initialLocationName,
     onConfirm,
 }: LocationPickerProps) => {
-    const [position, setPosition] = React.useState<[number, number]>(DEFAULT_POSITION);
+    const [position, setPosition] = useState<[number, number]>(DEFAULT_POSITION);
 
-    const [radius, setRadius] = React.useState(100);
-    const [searchQuery, setSearchQuery] = React.useState("");
-    const [searching, setSearching] = React.useState(false);
-    const [locationLoading, setLocationLoading] = React.useState(false);
-    const [locationName, setLocationName] = React.useState("");
+    const [radius, setRadius] = useState(100);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [searching, setSearching] = useState(false);
+    const [locationLoading, setLocationLoading] = useState(false);
+    const [locationName, setLocationName] = useState("");
 
-    React.useEffect(() => {
+    // Reset values whenever the dialog opens or initial values change.
+    useEffect(() => {
         if (!open) return;
 
-        setPosition([initialLat ?? DEFAULT_POSITION[0], initialLng ?? DEFAULT_POSITION[1]]);
+        const frame = window.requestAnimationFrame(() => {
+            setPosition([initialLat ?? DEFAULT_POSITION[0], initialLng ?? DEFAULT_POSITION[1]]);
+            setRadius(initialRadius ?? 100);
+            setLocationName(initialLocationName ?? "");
+            setSearchQuery("");
+        });
 
-        setRadius(initialRadius ?? 100);
-        setLocationName(initialLocationName ?? "");
-        setSearchQuery("");
+        return () => window.cancelAnimationFrame(frame);
     }, [open, initialLat, initialLng, initialRadius, initialLocationName]);
 
     // Reverse geocoding after selecting a map point.
-    const handleMapClick = async (lat: number, lng: number) => {
+    const handleMapClick = useCallback(async (lat: number, lng: number) => {
         setPosition([lat, lng]);
         setLocationLoading(true);
 
         try {
-            const response = await fetch(
-                `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=en`,
-            );
+            const params = new URLSearchParams({
+                format: "jsonv2",
+                lat: String(lat),
+                lon: String(lng),
+                "accept-language": "en",
+            });
+
+            const response = await fetch(`${NOMINATIM_BASE_URL}/reverse?${params.toString()}`);
 
             if (!response.ok) {
                 throw new Error("Unable to get location details");
             }
 
-            const data = await response.json();
+            const data: NominatimReverseResult = await response.json();
+
             setLocationName(data.display_name ?? "");
-        } catch (error: any) {
-            toast.error(error?.message || "Failed to get location name");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to get location name"));
             setLocationName("");
         } finally {
             setLocationLoading(false);
         }
-    };
+    }, []);
 
     // Search location using Nominatim.
-    const handleSearch = async () => {
+    const handleSearch = useCallback(async () => {
         const query = searchQuery.trim();
 
         if (!query) {
@@ -133,15 +174,21 @@ const LocationPicker = ({
         setSearching(true);
 
         try {
-            const response = await fetch(
-                `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query)}&limit=1&countrycodes=in&accept-language=en`,
-            );
+            const params = new URLSearchParams({
+                format: "jsonv2",
+                q: query,
+                limit: "1",
+                countrycodes: "in",
+                "accept-language": "en",
+            });
+
+            const response = await fetch(`${NOMINATIM_BASE_URL}/search?${params.toString()}`);
 
             if (!response.ok) {
                 throw new Error("Unable to search location");
             }
 
-            const data = await response.json();
+            const data: NominatimSearchResult[] = await response.json();
 
             if (!data.length) {
                 toast.error("Location not found. Try a nearby landmark or area name.");
@@ -158,14 +205,14 @@ const LocationPicker = ({
 
             setPosition([lat, lng]);
             setLocationName(data[0].display_name ?? "");
-        } catch (error: any) {
-            toast.error(error?.message || "Failed to search location");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to search location"));
         } finally {
             setSearching(false);
         }
-    };
+    }, [searchQuery]);
 
-    const handleConfirm = () => {
+    const handleConfirm = useCallback(() => {
         const [lat, lng] = position;
 
         if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
@@ -178,29 +225,29 @@ const LocationPicker = ({
             return;
         }
 
-        if (radius <= 0) {
+        if (!Number.isFinite(radius) || radius <= 0) {
             toast.error("Geo radius must be greater than 0");
             return;
         }
 
         onConfirm(lat, lng, radius, locationName);
         onOpenChange(false);
-    };
+    }, [position, radius, locationName, onConfirm, onOpenChange]);
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
                 className="
-          flex
-          w-[calc(100vw-1rem)]
-          max-w-3xl
-          max-h-[calc(100dvh-1rem)]
-          flex-col
-          gap-0
-          overflow-hidden
-          p-0
-          sm:w-[calc(100vw-2rem)]
-        "
+                    flex
+                    w-[calc(100vw-1rem)]
+                    max-w-3xl
+                    max-h-[calc(100dvh-1rem)]
+                    flex-col
+                    gap-0
+                    overflow-hidden
+                    p-0
+                    sm:w-[calc(100vw-2rem)]
+                "
             >
                 <DialogHeader className="shrink-0 border-b px-4 py-3 sm:px-5">
                     <DialogTitle className="flex items-center gap-2">
@@ -250,17 +297,17 @@ const LocationPicker = ({
                     {/* Map */}
                     <div
                         className="
-              relative
-              z-0
-              h-[min(45dvh,420px)]
-              min-h-52
-              w-full
-              overflow-hidden
-              rounded-lg
-              border
-              bg-muted
-              sm:h-[min(50dvh,460px)]
-            "
+                            relative
+                            z-0
+                            h-[min(45dvh,420px)]
+                            min-h-52
+                            w-full
+                            overflow-hidden
+                            rounded-lg
+                            border
+                            bg-muted
+                            sm:h-[min(50dvh,460px)]
+                        "
                     >
                         <MapContainer
                             center={position}
@@ -270,7 +317,6 @@ const LocationPicker = ({
                                 height: "100%",
                                 width: "100%",
                             }}
-                            key={`${position[0]}-${position[1]}`}
                         >
                             <TileLayer
                                 attribution="&copy; OpenStreetMap contributors"
@@ -278,6 +324,8 @@ const LocationPicker = ({
                             />
 
                             <MapResizeHandler open={open} />
+
+                            <MapPositionUpdater position={position} />
 
                             <MapClickHandler onLocationSelect={handleMapClick} />
 

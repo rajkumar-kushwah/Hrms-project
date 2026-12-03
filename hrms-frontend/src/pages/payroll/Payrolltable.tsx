@@ -22,9 +22,13 @@ import { CompanySelector } from "@/pages/common/CompanySelector";
 import { useAuthStore } from "@/store/auth.store";
 import { canViewModule, canCreateInModule, canEditInModule } from "@/utilis/roleUtils";
 
+// TYPES
+
 interface PayrollEmployee {
     userId: string;
-    user: { name: string };
+    user: {
+        name: string;
+    };
 }
 
 interface PayrollTableProps {
@@ -41,7 +45,15 @@ interface PayrollTableProps {
     onActionComplete: () => void;
 }
 
-const months = [
+type PayrollAction = "download" | "confirm" | "paid" | "revert";
+
+type PayrollOperation = (companyIdAtSubmit?: string) => Promise<unknown>;
+
+// CONSTANTS
+
+const MODULE_NAME = "payroll";
+
+const MONTHS = [
     "January",
     "February",
     "March",
@@ -56,6 +68,33 @@ const months = [
     "December",
 ];
 
+// HELPERS
+
+const getErrorMessage = (error: unknown): string => {
+    if (!error || typeof error !== "object") {
+        return "Something went wrong.";
+    }
+
+    const err = error as {
+        message?: string;
+        response?: {
+            data?: {
+                message?: string;
+                error?: string;
+            };
+        };
+    };
+
+    return (
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        err.message ||
+        "Something went wrong."
+    );
+};
+
+// COMPONENT
+
 export default function PayrollTable({
     selectedIds,
     month,
@@ -68,14 +107,17 @@ export default function PayrollTable({
     selectedConfirmedIds,
     onActionComplete,
 }: PayrollTableProps) {
-    const [loadingAction, setLoadingAction] = useState<string | null>(null);
+    const [loadingAction, setLoadingAction] = useState<PayrollAction | null>(null);
 
     const { user } = useAuthStore();
 
-    // Payroll permissions
-    const canViewPayroll = canViewModule(user, "payroll");
-    const canCreatePayroll = canCreateInModule(user, "payroll");
-    const canEditPayroll = canEditInModule(user, "payroll");
+    // PBAC PERMISSIONS
+
+    const canViewPayroll = canViewModule(user, MODULE_NAME);
+    const canCreatePayroll = canCreateInModule(user, MODULE_NAME);
+    const canEditPayroll = canEditInModule(user, MODULE_NAME);
+
+    // COMPANY CONTEXT
 
     const selectedCompanyId = useCompanyStore((state) => state.selectedCompanyId);
 
@@ -85,9 +127,11 @@ export default function PayrollTable({
 
     const actionDisabled = loadingAction !== null || selectedIds.size === 0 || companyRequired;
 
+    // ACTION HANDLER
+
     const runAction = async (
-        action: string,
-        operation: (companyIdAtSubmit?: string) => Promise<unknown>,
+        action: PayrollAction,
+        operation: PayrollOperation,
         successMessage: string,
         hasPermission: boolean,
     ) => {
@@ -103,46 +147,28 @@ export default function PayrollTable({
 
         const companyIdAtSubmit = selectedCompanyId;
 
+        const isCompanyChanged = () =>
+            isSuperAdmin && useCompanyStore.getState().selectedCompanyId !== companyIdAtSubmit;
+
         setLoadingAction(action);
 
         try {
             await operation(companyIdAtSubmit || undefined);
 
-            if (
-                isSuperAdmin &&
-                useCompanyStore.getState().selectedCompanyId !== companyIdAtSubmit
-            ) {
-                return;
-            }
+            if (isCompanyChanged()) return;
 
             toast.success(successMessage);
             onActionComplete();
         } catch (error: unknown) {
-            if (
-                isSuperAdmin &&
-                useCompanyStore.getState().selectedCompanyId !== companyIdAtSubmit
-            ) {
-                return;
-            }
+            if (isCompanyChanged()) return;
 
-            const message =
-                typeof error === "object" && error !== null && "response" in error
-                    ? (
-                          error as {
-                              response?: {
-                                  data?: { message?: string };
-                              };
-                          }
-                      ).response?.data?.message
-                    : undefined;
-
-            toast.error(
-                message ?? (error instanceof Error ? error.message : "Something went wrong."),
-            );
+            toast.error(getErrorMessage(error));
         } finally {
             setLoadingAction(null);
         }
     };
+
+    // DOWNLOAD SALARY SLIPS
 
     const handleDownloadSlips = () =>
         runAction(
@@ -162,11 +188,13 @@ export default function PayrollTable({
                     return;
                 }
 
-                downloadBlobAsFile(response.data, `salary-slips-${months[month - 1]}-${year}.zip`);
+                downloadBlobAsFile(response.data, `salary-slips-${MONTHS[month - 1]}-${year}.zip`);
             },
             "Salary slips downloaded successfully.",
-            canViewPayroll,
+            true,
         );
+
+    // CONFIRM PAYROLL
 
     const handleConfirm = () =>
         runAction(
@@ -182,6 +210,8 @@ export default function PayrollTable({
             canCreatePayroll,
         );
 
+    // MARK PAYROLL AS PAID
+
     const handleMarkPaid = () =>
         runAction(
             "paid",
@@ -196,6 +226,8 @@ export default function PayrollTable({
             "Payroll marked as paid successfully.",
             canEditPayroll,
         );
+
+    // REVERT PAYROLL TO DRAFT
 
     const handleRevert = () =>
         runAction(
@@ -216,11 +248,17 @@ export default function PayrollTable({
             canEditPayroll,
         );
 
+    // ACCESS CONTROL
+
     if (!canViewPayroll) return null;
+
+    // UI
 
     return (
         <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            {/* FILTERS */}
+
+            <div className="flex flex-wrap items-center gap-2">
                 {isSuperAdmin && (
                     <CompanySelector
                         selectedCompanyId={selectedCompanyId}
@@ -237,7 +275,7 @@ export default function PayrollTable({
                     </SelectTrigger>
 
                     <SelectContent position="popper">
-                        {months.map((name, index) => (
+                        {MONTHS.map((name, index) => (
                             <SelectItem key={name} value={String(index + 1)}>
                                 {name}
                             </SelectItem>
@@ -262,9 +300,17 @@ export default function PayrollTable({
                 </Select>
             </div>
 
+            {/* PAYROLL ACTIONS */}
+
             <div className="flex flex-wrap items-center gap-2">
-                {/* Download Slips */}
-                <Button variant="add" onClick={handleDownloadSlips} disabled={actionDisabled}>
+                {/* DOWNLOAD SLIPS */}
+
+                <Button
+                    type="button"
+                    variant="add"
+                    onClick={handleDownloadSlips}
+                    disabled={actionDisabled}
+                >
                     {loadingAction === "download" ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
@@ -273,9 +319,11 @@ export default function PayrollTable({
                     Download Slips
                 </Button>
 
-                {/* Confirm Payroll */}
+                {/* CONFIRM PAYROLL */}
+
                 {canCreatePayroll && (
                     <Button
+                        type="button"
                         variant="add"
                         onClick={handleConfirm}
                         disabled={
@@ -293,9 +341,11 @@ export default function PayrollTable({
                     </Button>
                 )}
 
-                {/* Mark Paid */}
+                {/* MARK AS PAID */}
+
                 {canEditPayroll && (
                     <Button
+                        type="button"
                         variant="add"
                         onClick={handleMarkPaid}
                         disabled={
@@ -313,9 +363,11 @@ export default function PayrollTable({
                     </Button>
                 )}
 
-                {/* Revert to Draft */}
+                {/* REVERT TO DRAFT */}
+
                 {canEditPayroll && (
                     <Button
+                        type="button"
                         variant="add"
                         onClick={handleRevert}
                         disabled={
@@ -333,6 +385,8 @@ export default function PayrollTable({
                     </Button>
                 )}
             </div>
+
+            {/* SELECTION INFO */}
 
             {selectedConfirmedEmployees.length > 0 && (
                 <span className="text-sm text-muted-foreground">

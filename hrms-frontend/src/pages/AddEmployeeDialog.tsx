@@ -1,4 +1,6 @@
 import React from "react";
+import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
     Dialog,
     DialogContent,
@@ -47,7 +49,7 @@ import "react-phone-number-input/style.css";
 import { CheckCircle2, XCircle } from "lucide-react";
 
 // --------------------------------------------------
-// Constants & Configurations
+// Constants
 // --------------------------------------------------
 
 const EMPLOYEE_TABS = [
@@ -157,15 +159,11 @@ const AddEmployeeDialog = ({
 }: Props) => {
     const { user } = useAuthStore();
 
-    // Role identification
     const isSuperAdmin = isSuperAdminRole(user);
 
-    // Employee permissions
     const canViewEmployee = canViewModule(user, "employee");
     const canCreateEmployee = canCreateInModule(user, "employee");
     const canEditEmployee = canEditInModule(user, "employee");
-
-    // Onboarding permission
     const canCreateOnboarding = canCreateInModule(user, "onboarding");
 
     const isEditMode = Boolean(editEmployee);
@@ -173,28 +171,51 @@ const AddEmployeeDialog = ({
     const canAccessEmployeeDialog =
         canViewEmployee && (isEditMode ? canEditEmployee : canCreateEmployee);
 
-    // Company selection
     const companyId = (editEmployee?.company?.id || selectedCompanyId || "").trim();
 
     // --------------------------------------------------
-    // States
+    // React Hook Form
     // --------------------------------------------------
 
-    const [form, setForm] = React.useState<CreateEmployeePayload>(INITIAL_FORM);
+    const activeSchema = isEditMode ? updateEmployeeSchema : employeeSchema;
+
+    const {
+        control,
+        register,
+        handleSubmit,
+        reset,
+        formState: { errors, isSubmitting },
+    } = useForm<CreateEmployeePayload>({
+        resolver: zodResolver(activeSchema) as Resolver<CreateEmployeePayload>,
+        defaultValues: INITIAL_FORM,
+        mode: "onChange",
+    });
+
+    const phone = useWatch({
+        control,
+        name: "phone",
+    });
+
+    const emergencyContactPhone = useWatch({
+        control,
+        name: "emergencyContactPhone",
+    });
+
+    const isPhoneValid = Boolean(phone && isValidPhoneNumber(phone));
+
+    const isEmergencyPhoneValid = Boolean(
+        emergencyContactPhone && isValidPhoneNumber(emergencyContactPhone),
+    );
+
+    // --------------------------------------------------
+    // Other States
+    // --------------------------------------------------
 
     const [branches, setBranches] = React.useState<Branch[]>([]);
     const [categories, setCategories] = React.useState<Category[]>([]);
     const [roles, setRoles] = React.useState<Role[]>([]);
 
     const [activeTab, setActiveTab] = React.useState("basic");
-
-    const [errors, setErrors] = React.useState<
-        Partial<Record<keyof CreateEmployeePayload, string>>
-    >({});
-
-    const [isPhoneValid, setIsPhoneValid] = React.useState(false);
-
-    const [isEmergencyPhoneValid, setIsEmergencyPhoneValid] = React.useState(false);
 
     const [onboardingConfirmOpen, setOnboardingConfirmOpen] = React.useState(false);
 
@@ -209,7 +230,6 @@ const AddEmployeeDialog = ({
     // Derived Data
     // --------------------------------------------------
 
-    // System roles are only assignable by Super Admin
     const filteredRoles = React.useMemo(
         () => (isSuperAdmin ? roles : roles.filter((role) => !role.isSystemRole)),
         [roles, isSuperAdmin],
@@ -261,13 +281,7 @@ const AddEmployeeDialog = ({
 
             toast.error(error instanceof Error ? error.message : "Failed to load dropdown data");
         }
-    }, [
-        canAccessEmployeeDialog,
-        isSuperAdmin,
-        companyId,
-        editEmployee?.branch?.id,
-        editEmployee?.category?.id,
-    ]);
+    }, [canAccessEmployeeDialog, isSuperAdmin, companyId, editEmployee]);
 
     // --------------------------------------------------
     // Initialize Form
@@ -276,11 +290,8 @@ const AddEmployeeDialog = ({
     React.useEffect(() => {
         if (!open || !canAccessEmployeeDialog) return;
 
-        setErrors({});
-        setActiveTab("basic");
-
         if (editEmployee) {
-            setForm({
+            reset({
                 ...INITIAL_FORM,
                 ...editEmployee,
                 password: "",
@@ -310,69 +321,35 @@ const AddEmployeeDialog = ({
                 emergencyContactName: editEmployee.emergencyContactName ?? "",
                 emergencyContactPhone: editEmployee.emergencyContactPhone ?? "",
             });
-
-            setIsPhoneValid(Boolean(editEmployee.phone && isValidPhoneNumber(editEmployee.phone)));
-
-            setIsEmergencyPhoneValid(
-                Boolean(
-                    editEmployee.emergencyContactPhone &&
-                    isValidPhoneNumber(editEmployee.emergencyContactPhone),
-                ),
-            );
         } else {
-            setForm(INITIAL_FORM);
-            setIsPhoneValid(false);
-            setIsEmergencyPhoneValid(false);
+            reset(INITIAL_FORM);
         }
 
-        void loadDropdownData();
-    }, [open, canAccessEmployeeDialog, editEmployee, loadDropdownData]);
+        const timer = window.setTimeout(() => {
+            setActiveTab("basic");
+            void loadDropdownData();
+        }, 0);
+
+        return () => window.clearTimeout(timer);
+    }, [open, canAccessEmployeeDialog, editEmployee, reset, loadDropdownData]);
 
     // --------------------------------------------------
-    // Form Handlers
+    // Field Error Handler
     // --------------------------------------------------
 
-    const validateField = (name: keyof CreateEmployeePayload, value: unknown) => {
-        const schema = employeeSchema.shape[name as keyof typeof employeeSchema.shape];
+    const handleInvalidSubmit = (formErrors: typeof errors) => {
+        const firstErrorField = Object.keys(formErrors)[0];
 
-        if (!schema) return;
-
-        const result = schema.safeParse(value);
-
-        setErrors((previous) => ({
-            ...previous,
-            [name]: result.success ? undefined : result.error.issues[0]?.message,
-        }));
-    };
-
-    const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = event.target;
-
-        const parsedValue =
-            name === "grossSalary" ? (value === "" ? undefined : Number(value)) : value;
-
-        setForm((previous) => ({
-            ...previous,
-            [name]: parsedValue,
-        }));
-
-        validateField(name as keyof CreateEmployeePayload, parsedValue);
-    };
-
-    const handleSelectChange = (name: keyof CreateEmployeePayload, value: string | number) => {
-        setForm((previous) => ({
-            ...previous,
-            [name]: value,
-        }));
-
-        validateField(name, value);
+        if (firstErrorField) {
+            setActiveTab(FIELD_TAB_MAP[firstErrorField] ?? "basic");
+        }
     };
 
     // --------------------------------------------------
     // Submit Employee
     // --------------------------------------------------
 
-    const handleSubmit = async () => {
+    const handleEmployeeSubmit = async (form: CreateEmployeePayload) => {
         if (isEditMode && !canEditEmployee) {
             toast.error("You don't have permission to edit employees.");
             return;
@@ -390,40 +367,8 @@ const AddEmployeeDialog = ({
             return;
         }
 
-        const schema = isEditMode ? updateEmployeeSchema : employeeSchema;
-
-        const result = schema.safeParse(form);
-
-        if (!result.success) {
-            const newErrors: Partial<Record<keyof CreateEmployeePayload, string>> = {};
-
-            result.error.issues.forEach((issue) => {
-                const field = issue.path[0] as keyof CreateEmployeePayload;
-
-                if (!newErrors[field]) {
-                    newErrors[field] = issue.message;
-                }
-            });
-
-            setErrors(newErrors);
-
-            const firstErrorField = Object.keys(newErrors)[0];
-
-            if (firstErrorField) {
-                setActiveTab(FIELD_TAB_MAP[firstErrorField] ?? "basic");
-            }
-
-            return;
-        }
-
         if (!form.name || !form.email || !form.roleId) {
             toast.error("Name, Email, and Role are required");
-            setActiveTab("basic");
-            return;
-        }
-
-        if (!isEditMode && !form.password) {
-            toast.error("Password is required");
             setActiveTab("basic");
             return;
         }
@@ -470,9 +415,7 @@ const AddEmployeeDialog = ({
 
                 onSuccess(response.data.data);
                 onOpenChange(false);
-
-                setForm(INITIAL_FORM);
-                setErrors({});
+                reset(INITIAL_FORM);
                 setActiveTab("basic");
             } else {
                 const response = await createEmployee(form, isSuperAdmin ? companyId : undefined);
@@ -488,15 +431,18 @@ const AddEmployeeDialog = ({
                     setOnboardingConfirmOpen(true);
                 } else {
                     onOpenChange(false);
-                    setForm(INITIAL_FORM);
-                    setErrors({});
+                    reset(INITIAL_FORM);
                     setActiveTab("basic");
                 }
             }
         } catch (error: unknown) {
             const responseMessage = (
                 error as {
-                    response?: { data?: { message?: string } };
+                    response?: {
+                        data?: {
+                            message?: string;
+                        };
+                    };
                 }
             )?.response?.data?.message;
 
@@ -542,7 +488,11 @@ const AddEmployeeDialog = ({
         } catch (error: unknown) {
             const responseMessage = (
                 error as {
-                    response?: { data?: { message?: string } };
+                    response?: {
+                        data?: {
+                            message?: string;
+                        };
+                    };
                 }
             )?.response?.data?.message;
 
@@ -567,7 +517,6 @@ const AddEmployeeDialog = ({
 
     return (
         <div>
-            {/* Employee Dialog */}
             <Dialog open={open} onOpenChange={onOpenChange}>
                 <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
@@ -589,29 +538,22 @@ const AddEmployeeDialog = ({
                         <TabsContent value="basic" className="flex flex-col gap-3 mt-4">
                             <div>
                                 <Label>Name *</Label>
-                                <Input
-                                    name="name"
-                                    autoComplete="off"
-                                    value={form.name}
-                                    onChange={handleChange}
-                                />
+                                <Input autoComplete="off" {...register("name")} />
                                 {errors.name && (
-                                    <p className="mt-1 text-sm text-red-500">{errors.name}</p>
+                                    <p className="mt-1 text-sm text-red-500">
+                                        {errors.name.message}
+                                    </p>
                                 )}
                             </div>
 
                             <div className="flex gap-2 space-x-3">
                                 <div className="flex-1">
                                     <Label>Email *</Label>
-                                    <Input
-                                        name="email"
-                                        type="email"
-                                        autoComplete="off"
-                                        value={form.email}
-                                        onChange={handleChange}
-                                    />
+                                    <Input type="email" autoComplete="off" {...register("email")} />
                                     {errors.email && (
-                                        <p className="mt-1 text-sm text-red-500">{errors.email}</p>
+                                        <p className="mt-1 text-sm text-red-500">
+                                            {errors.email.message}
+                                        </p>
                                     )}
                                 </div>
 
@@ -620,102 +562,119 @@ const AddEmployeeDialog = ({
                                         <>
                                             <Label>Password *</Label>
                                             <Input
-                                                name="password"
                                                 type="password"
                                                 autoComplete="new-password"
-                                                value={form.password}
-                                                onChange={handleChange}
+                                                {...register("password")}
                                             />
+                                            {errors.password && (
+                                                <p className="mt-1 text-sm text-red-500">
+                                                    {errors.password.message}
+                                                </p>
+                                            )}
                                         </>
-                                    )}
-
-                                    {errors.password && (
-                                        <p className="mt-1 text-sm text-red-500">
-                                            {errors.password}
-                                        </p>
                                     )}
                                 </div>
                             </div>
 
                             <div>
                                 <Label>Role *</Label>
-                                <Select
-                                    value={form.roleId ? String(form.roleId) : ""}
-                                    onValueChange={(value) =>
-                                        handleSelectChange("roleId", Number(value))
-                                    }
-                                >
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select Role" />
-                                    </SelectTrigger>
+                                <Controller
+                                    name="roleId"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select
+                                            value={field.value ? String(field.value) : ""}
+                                            onValueChange={(value) => field.onChange(Number(value))}
+                                        >
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select Role" />
+                                            </SelectTrigger>
 
-                                    <SelectContent position="popper" align="start">
-                                        {filteredRoles.map((role) => (
-                                            <SelectItem key={role.id} value={String(role.id)}>
-                                                {role.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-
+                                            <SelectContent position="popper" align="start">
+                                                {filteredRoles.map((role) => (
+                                                    <SelectItem
+                                                        key={role.id}
+                                                        value={String(role.id)}
+                                                    >
+                                                        {role.name}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
                                 {errors.roleId && (
-                                    <p className="mt-1 text-sm text-red-500">{errors.roleId}</p>
+                                    <p className="mt-1 text-sm text-red-500">
+                                        {errors.roleId.message}
+                                    </p>
                                 )}
                             </div>
 
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Branch</Label>
-                                    <Select
-                                        value={form.branchId ? String(form.branchId) : ""}
-                                        onValueChange={(value) =>
-                                            handleSelectChange("branchId", value)
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select Branch" />
-                                        </SelectTrigger>
+                                    <Controller
+                                        name="branchId"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select
+                                                value={field.value || ""}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select Branch" />
+                                                </SelectTrigger>
 
-                                        <SelectContent position="popper" align="start">
-                                            {branches.map((branch) => (
-                                                <SelectItem key={branch.id} value={branch.id}>
-                                                    {branch.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-
+                                                <SelectContent position="popper" align="start">
+                                                    {branches.map((branch) => (
+                                                        <SelectItem
+                                                            key={branch.id}
+                                                            value={branch.id}
+                                                        >
+                                                            {branch.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
                                     {errors.branchId && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.branchId}
+                                            {errors.branchId.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>Category</Label>
-                                    <Select
-                                        value={form.categoryId ? String(form.categoryId) : ""}
-                                        onValueChange={(value) =>
-                                            handleSelectChange("categoryId", value)
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select Category" />
-                                        </SelectTrigger>
+                                    <Controller
+                                        name="categoryId"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select
+                                                value={field.value || ""}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select Category" />
+                                                </SelectTrigger>
 
-                                        <SelectContent position="popper" align="start">
-                                            {categories.map((category) => (
-                                                <SelectItem key={category.id} value={category.id}>
-                                                    {category.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-
+                                                <SelectContent position="popper" align="start">
+                                                    {categories.map((category) => (
+                                                        <SelectItem
+                                                            key={category.id}
+                                                            value={category.id}
+                                                        >
+                                                            {category.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
                                     {errors.categoryId && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.categoryId}
+                                            {errors.categoryId.message}
                                         </p>
                                     )}
                                 </div>
@@ -723,35 +682,34 @@ const AddEmployeeDialog = ({
 
                             <div>
                                 <Label>Phone</Label>
-                                <PhoneInput
-                                    value={form.phone}
-                                    onChange={(value) => {
-                                        const phone = value || "";
-
-                                        handleSelectChange("phone", phone);
-
-                                        setIsPhoneValid(
-                                            Boolean(phone && isValidPhoneNumber(phone)),
-                                        );
-                                    }}
-                                    placeholder="Enter phone number"
-                                    defaultCountry="IN"
-                                    international
-                                    withCountryCallingCode
-                                    countrySelectProps={{
-                                        className:
-                                            "dark:[color-scheme:dark] dark:bg-background dark:text-foreground",
-                                    }}
-                                    numberInputProps={{
-                                        className:
-                                            "h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none placeholder:text-muted-foreground",
-                                    }}
+                                <Controller
+                                    name="phone"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <PhoneInput
+                                            value={field.value || ""}
+                                            onChange={(value) => field.onChange(value || "")}
+                                            onBlur={field.onBlur}
+                                            placeholder="Enter phone number"
+                                            defaultCountry="IN"
+                                            international
+                                            withCountryCallingCode
+                                            countrySelectProps={{
+                                                className:
+                                                    "dark:[color-scheme:dark] dark:bg-background dark:text-foreground",
+                                            }}
+                                            numberInputProps={{
+                                                className:
+                                                    "h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none placeholder:text-muted-foreground",
+                                            }}
+                                        />
+                                    )}
                                 />
 
                                 {errors.phone && (
                                     <p className="mt-1 flex items-center gap-2 text-sm text-red-500">
                                         <XCircle className="h-4 w-4" />
-                                        {errors.phone}
+                                        {errors.phone.message}
                                     </p>
                                 )}
 
@@ -769,118 +727,126 @@ const AddEmployeeDialog = ({
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Date of Birth</Label>
-                                    <Input
-                                        name="dateOfBirth"
-                                        type="date"
-                                        value={form.dateOfBirth}
-                                        onChange={handleChange}
-                                    />
+                                    <Input type="date" {...register("dateOfBirth")} />
                                     {errors.dateOfBirth && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.dateOfBirth}
+                                            {errors.dateOfBirth.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>Gender</Label>
-                                    <Select
-                                        value={form.gender}
-                                        onValueChange={(value) =>
-                                            handleSelectChange("gender", value)
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select" />
-                                        </SelectTrigger>
+                                    <Controller
+                                        name="gender"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select
+                                                value={field.value || ""}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select" />
+                                                </SelectTrigger>
 
-                                        <SelectContent position="popper" align="start">
-                                            {GENDER_OPTIONS.map((gender) => (
-                                                <SelectItem key={gender} value={gender}>
-                                                    {gender}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                                <SelectContent position="popper" align="start">
+                                                    {GENDER_OPTIONS.map((gender) => (
+                                                        <SelectItem key={gender} value={gender}>
+                                                            {gender}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                    {errors.gender && (
+                                        <p className="mt-1 text-sm text-red-500">
+                                            {errors.gender.message}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Blood Group</Label>
-                                    <Select
-                                        value={form.bloodGroup}
-                                        onValueChange={(value) =>
-                                            handleSelectChange("bloodGroup", value)
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select Blood Group" />
-                                        </SelectTrigger>
+                                    <Controller
+                                        name="bloodGroup"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select
+                                                value={field.value || ""}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select Blood Group" />
+                                                </SelectTrigger>
 
-                                        <SelectContent position="popper" align="start">
-                                            {BLOOD_GROUP_OPTIONS.map((group) => (
-                                                <SelectItem key={group} value={group}>
-                                                    {group}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-
+                                                <SelectContent position="popper" align="start">
+                                                    {BLOOD_GROUP_OPTIONS.map((group) => (
+                                                        <SelectItem key={group} value={group}>
+                                                            {group}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
                                     {errors.bloodGroup && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.bloodGroup}
+                                            {errors.bloodGroup.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>Marital Status</Label>
-                                    <Select
-                                        value={form.maritalStatus}
-                                        onValueChange={(value) =>
-                                            handleSelectChange("maritalStatus", value)
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select" />
-                                        </SelectTrigger>
+                                    <Controller
+                                        name="maritalStatus"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select
+                                                value={field.value || ""}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select" />
+                                                </SelectTrigger>
 
-                                        <SelectContent position="popper" align="start">
-                                            {MARITAL_STATUS_OPTIONS.map((status) => (
-                                                <SelectItem key={status} value={status}>
-                                                    {status}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                                <SelectContent position="popper" align="start">
+                                                    {MARITAL_STATUS_OPTIONS.map((status) => (
+                                                        <SelectItem key={status} value={status}>
+                                                            {status}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                    {errors.maritalStatus && (
+                                        <p className="mt-1 text-sm text-red-500">
+                                            {errors.maritalStatus.message}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
                             <div>
                                 <Label>Current Address</Label>
-                                <Input
-                                    name="currentAddress"
-                                    value={form.currentAddress}
-                                    onChange={handleChange}
-                                />
+                                <Input {...register("currentAddress")} />
                                 {errors.currentAddress && (
                                     <p className="mt-1 text-sm text-red-500">
-                                        {errors.currentAddress}
+                                        {errors.currentAddress.message}
                                     </p>
                                 )}
                             </div>
 
                             <div>
                                 <Label>Permanent Address</Label>
-                                <Input
-                                    name="permanentAddress"
-                                    value={form.permanentAddress}
-                                    onChange={handleChange}
-                                />
+                                <Input {...register("permanentAddress")} />
                                 {errors.permanentAddress && (
                                     <p className="mt-1 text-sm text-red-500">
-                                        {errors.permanentAddress}
+                                        {errors.permanentAddress.message}
                                     </p>
                                 )}
                             </div>
@@ -888,45 +854,40 @@ const AddEmployeeDialog = ({
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Emergency Contact Name</Label>
-                                    <Input
-                                        name="emergencyContactName"
-                                        value={form.emergencyContactName}
-                                        onChange={handleChange}
-                                    />
+                                    <Input {...register("emergencyContactName")} />
                                     {errors.emergencyContactName && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.emergencyContactName}
+                                            {errors.emergencyContactName.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>Emergency Contact Phone</Label>
-                                    <PhoneInput
-                                        value={form.emergencyContactPhone}
-                                        onChange={(value) => {
-                                            const phone = value || "";
-
-                                            handleSelectChange("emergencyContactPhone", phone);
-
-                                            setIsEmergencyPhoneValid(
-                                                Boolean(phone && isValidPhoneNumber(phone)),
-                                            );
-                                        }}
-                                        placeholder="Enter emergency phone number"
-                                        defaultCountry="IN"
-                                        international
-                                        withCountryCallingCode
-                                        numberInputProps={{
-                                            className:
-                                                "h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none placeholder:text-muted-foreground",
-                                        }}
+                                    <Controller
+                                        name="emergencyContactPhone"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <PhoneInput
+                                                value={field.value || ""}
+                                                onChange={(value) => field.onChange(value || "")}
+                                                onBlur={field.onBlur}
+                                                placeholder="Enter emergency phone number"
+                                                defaultCountry="IN"
+                                                international
+                                                withCountryCallingCode
+                                                numberInputProps={{
+                                                    className:
+                                                        "h-9 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none placeholder:text-muted-foreground",
+                                                }}
+                                            />
+                                        )}
                                     />
 
                                     {errors.emergencyContactPhone && (
                                         <p className="mt-1 flex items-center gap-2 text-sm text-red-500">
                                             <XCircle className="h-4 w-4" />
-                                            {errors.emergencyContactPhone}
+                                            {errors.emergencyContactPhone.message}
                                         </p>
                                     )}
 
@@ -945,14 +906,10 @@ const AddEmployeeDialog = ({
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Designation</Label>
-                                    <Input
-                                        name="designation"
-                                        value={form.designation}
-                                        onChange={handleChange}
-                                    />
+                                    <Input {...register("designation")} />
                                     {errors.designation && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.designation}
+                                            {errors.designation.message}
                                         </p>
                                     )}
                                 </div>
@@ -960,30 +917,26 @@ const AddEmployeeDialog = ({
                                 <div className="flex-1">
                                     <Label>Gross Monthly Salary</Label>
                                     <Input
-                                        name="grossSalary"
                                         type="number"
-                                        value={form.grossSalary ?? ""}
-                                        onChange={handleChange}
                                         placeholder="e.g. 25000"
+                                        {...register("grossSalary", {
+                                            setValueAs: (value) =>
+                                                value === "" ? undefined : Number(value),
+                                        })}
                                     />
                                     {errors.grossSalary && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.grossSalary}
+                                            {errors.grossSalary.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>Joining Date</Label>
-                                    <Input
-                                        name="joiningDate"
-                                        type="date"
-                                        value={form.joiningDate}
-                                        onChange={handleChange}
-                                    />
+                                    <Input type="date" {...register("joiningDate")} />
                                     {errors.joiningDate && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.joiningDate}
+                                            {errors.joiningDate.message}
                                         </p>
                                     )}
                                 </div>
@@ -992,46 +945,64 @@ const AddEmployeeDialog = ({
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Employment Type</Label>
-                                    <Select
-                                        value={form.employmentType}
-                                        onValueChange={(value) =>
-                                            handleSelectChange("employmentType", value)
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select" />
-                                        </SelectTrigger>
+                                    <Controller
+                                        name="employmentType"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select
+                                                value={field.value || ""}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select" />
+                                                </SelectTrigger>
 
-                                        <SelectContent position="popper" align="start">
-                                            {EMPLOYMENT_TYPE_OPTIONS.map((type) => (
-                                                <SelectItem key={type} value={type}>
-                                                    {type}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                                <SelectContent position="popper" align="start">
+                                                    {EMPLOYMENT_TYPE_OPTIONS.map((type) => (
+                                                        <SelectItem key={type} value={type}>
+                                                            {type}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                    {errors.employmentType && (
+                                        <p className="mt-1 text-sm text-red-500">
+                                            {errors.employmentType.message}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>Work Shift</Label>
-                                    <Select
-                                        value={form.workShift ?? ""}
-                                        onValueChange={(value) =>
-                                            handleSelectChange("workShift", value)
-                                        }
-                                    >
-                                        <SelectTrigger>
-                                            <SelectValue placeholder="Select" />
-                                        </SelectTrigger>
+                                    <Controller
+                                        name="workShift"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select
+                                                value={field.value || ""}
+                                                onValueChange={field.onChange}
+                                            >
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select" />
+                                                </SelectTrigger>
 
-                                        <SelectContent position="popper" align="start">
-                                            {WORK_SHIFT_OPTIONS.map((shift) => (
-                                                <SelectItem key={shift} value={shift}>
-                                                    {shift}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                                <SelectContent position="popper" align="start">
+                                                    {WORK_SHIFT_OPTIONS.map((shift) => (
+                                                        <SelectItem key={shift} value={shift}>
+                                                            {shift}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                    {errors.workShift && (
+                                        <p className="mt-1 text-sm text-red-500">
+                                            {errors.workShift.message}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
                         </TabsContent>
@@ -1041,28 +1012,20 @@ const AddEmployeeDialog = ({
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>PAN Number</Label>
-                                    <Input
-                                        name="panNumber"
-                                        value={form.panNumber}
-                                        onChange={handleChange}
-                                    />
+                                    <Input {...register("panNumber")} />
                                     {errors.panNumber && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.panNumber}
+                                            {errors.panNumber.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>Aadhar Number</Label>
-                                    <Input
-                                        name="aadharNumber"
-                                        value={form.aadharNumber}
-                                        onChange={handleChange}
-                                    />
+                                    <Input {...register("aadharNumber")} />
                                     {errors.aadharNumber && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.aadharNumber}
+                                            {errors.aadharNumber.message}
                                         </p>
                                     )}
                                 </div>
@@ -1070,41 +1033,31 @@ const AddEmployeeDialog = ({
 
                             <div>
                                 <Label>Bank Name</Label>
-                                <Input
-                                    name="bankName"
-                                    value={form.bankName}
-                                    onChange={handleChange}
-                                />
+                                <Input {...register("bankName")} />
                                 {errors.bankName && (
-                                    <p className="mt-1 text-sm text-red-500">{errors.bankName}</p>
+                                    <p className="mt-1 text-sm text-red-500">
+                                        {errors.bankName.message}
+                                    </p>
                                 )}
                             </div>
 
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>Bank Account Number</Label>
-                                    <Input
-                                        name="bankAccountNumber"
-                                        value={form.bankAccountNumber}
-                                        onChange={handleChange}
-                                    />
+                                    <Input {...register("bankAccountNumber")} />
                                     {errors.bankAccountNumber && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.bankAccountNumber}
+                                            {errors.bankAccountNumber.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>IFSC Code</Label>
-                                    <Input
-                                        name="bankIFSC"
-                                        value={form.bankIFSC}
-                                        onChange={handleChange}
-                                    />
+                                    <Input {...register("bankIFSC")} />
                                     {errors.bankIFSC && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.bankIFSC}
+                                            {errors.bankIFSC.message}
                                         </p>
                                     )}
                                 </div>
@@ -1113,28 +1066,20 @@ const AddEmployeeDialog = ({
                             <div className="flex gap-2">
                                 <div className="flex-1">
                                     <Label>PF Number</Label>
-                                    <Input
-                                        name="pfNumber"
-                                        value={form.pfNumber}
-                                        onChange={handleChange}
-                                    />
+                                    <Input {...register("pfNumber")} />
                                     {errors.pfNumber && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.pfNumber}
+                                            {errors.pfNumber.message}
                                         </p>
                                     )}
                                 </div>
 
                                 <div className="flex-1">
                                     <Label>ESI Number</Label>
-                                    <Input
-                                        name="esiNumber"
-                                        value={form.esiNumber}
-                                        onChange={handleChange}
-                                    />
+                                    <Input {...register("esiNumber")} />
                                     {errors.esiNumber && (
                                         <p className="mt-1 text-sm text-red-500">
-                                            {errors.esiNumber}
+                                            {errors.esiNumber.message}
                                         </p>
                                     )}
                                 </div>
@@ -1142,8 +1087,17 @@ const AddEmployeeDialog = ({
                         </TabsContent>
                     </Tabs>
 
-                    <Button variant="add" onClick={handleSubmit} className="mt-4">
-                        {isEditMode ? "Update Employee" : "Add Employee"}
+                    <Button
+                        variant="add"
+                        onClick={handleSubmit(handleEmployeeSubmit, handleInvalidSubmit)}
+                        disabled={isSubmitting}
+                        className="mt-4"
+                    >
+                        {isSubmitting
+                            ? "Please wait..."
+                            : isEditMode
+                              ? "Update Employee"
+                              : "Add Employee"}
                     </Button>
                 </DialogContent>
             </Dialog>

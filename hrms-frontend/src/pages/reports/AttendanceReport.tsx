@@ -1,6 +1,15 @@
 import React from "react";
 import { toast } from "sonner";
-import { FileSpreadsheet, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, FileSpreadsheet, RefreshCw } from "lucide-react";
+import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type SortingState,
+} from "@tanstack/react-table";
 
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -91,6 +100,7 @@ interface ReportColumn<T> {
 // ─────────────────────────────────────────────
 
 const MODULE_NAME = "attendance_report";
+const PAGE_SIZE_OPTIONS = [10, 25, 50];
 
 const MONTHS = [
     "January",
@@ -195,6 +205,36 @@ const getErrorMessage = (error: unknown): string => {
 };
 
 // ─────────────────────────────────────────────
+// Sortable Table Header
+// ─────────────────────────────────────────────
+
+interface SortableHeaderProps {
+    label: string;
+    sorted: false | "asc" | "desc";
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+    align?: "left" | "right";
+}
+
+const SortableHeader = ({ label, sorted, onClick, align = "left" }: SortableHeaderProps) => (
+    <button
+        type="button"
+        onClick={onClick}
+        className={`inline-flex items-center gap-1.5 font-medium hover:text-foreground ${
+            align === "right" ? "justify-end" : "justify-start"
+        }`}
+    >
+        {label}
+        {sorted === "asc" ? (
+            <ArrowUp className="h-3.5 w-3.5" />
+        ) : sorted === "desc" ? (
+            <ArrowDown className="h-3.5 w-3.5" />
+        ) : (
+            <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+        )}
+    </button>
+);
+
+// ─────────────────────────────────────────────
 // Component
 // ─────────────────────────────────────────────
 
@@ -217,6 +257,9 @@ const AttendanceReport = () => {
     const [loading, setLoading] = React.useState(false);
     const [isSpinning, setIsSpinning] = React.useState(false);
 
+    const [branchSorting, setBranchSorting] = React.useState<SortingState>([]);
+    const [employeeSorting, setEmployeeSorting] = React.useState<SortingState>([]);
+
     const requestIdRef = React.useRef(0);
 
     // ─────────────────────────────────────────
@@ -225,8 +268,6 @@ const AttendanceReport = () => {
 
     React.useEffect(() => {
         if (!canViewAttendanceReport || !isSuperAdmin) {
-            setCompanies([]);
-            setSelectedCompanyId("");
             return;
         }
 
@@ -308,6 +349,8 @@ const AttendanceReport = () => {
 
             const reportData = response.data?.data ?? null;
             setReport(reportData);
+            setBranchSorting([]);
+            setEmployeeSorting([]);
         } catch (error: unknown) {
             if (requestId !== requestIdRef.current) return;
 
@@ -388,6 +431,7 @@ const AttendanceReport = () => {
                 return sheet;
             };
 
+            // Export all employees, not only the current pagination page.
             const employeeRows = report.employees.map((employee) => ({
                 Code: employee.employeeCode ?? "",
                 Name: employee.name,
@@ -461,6 +505,107 @@ const AttendanceReport = () => {
     };
 
     // ─────────────────────────────────────────
+    // Table Columns
+    // ─────────────────────────────────────────
+
+    const branchTableColumns = React.useMemo<ColumnDef<BranchRow>[]>(
+        () => [
+            {
+                accessorKey: "name",
+                header: "Branch",
+                cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+            },
+            ...BRANCH_COLUMNS.map((column) => ({
+                id: column.label,
+                accessorFn: column.get,
+                header: column.label,
+                cell: ({ getValue }: { getValue: () => unknown }) => getValue() as number,
+                meta: { align: "right" as const },
+            })),
+        ],
+        [],
+    );
+
+    const employeeTableColumns = React.useMemo<ColumnDef<EmployeeRow>[]>(
+        () => [
+            {
+                accessorKey: "name",
+                header: "Employee",
+                cell: ({ row }) => {
+                    const employee = row.original;
+
+                    return (
+                        <div className="flex items-center gap-2">
+                            <UserAvatar user={employee} size="sm" />
+                            <div>
+                                <p className="font-medium">{employee.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {employee.employeeCode ?? "—"}
+                                </p>
+                            </div>
+                        </div>
+                    );
+                },
+            },
+            {
+                accessorKey: "branchName",
+                header: "Branch",
+                cell: ({ row }) => (
+                    <span className="text-muted-foreground">{row.original.branchName}</span>
+                ),
+            },
+            ...EMPLOYEE_COLUMNS.map((column) => ({
+                id: column.label,
+                accessorFn: column.get,
+                header: column.label,
+                cell: ({ getValue }: { getValue: () => unknown }) => getValue() as number,
+                meta: { align: "right" as const },
+            })),
+            {
+                accessorKey: "attendancePercent",
+                header: "Attendance",
+                cell: ({ row }) => (
+                    <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${percentClass(
+                            row.original.attendancePercent,
+                        )}`}
+                    >
+                        {row.original.attendancePercent}%
+                    </span>
+                ),
+                meta: { align: "right" as const },
+            },
+        ],
+        [],
+    );
+
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const branchTable = useReactTable({
+        data: report?.byBranch ?? [],
+        columns: branchTableColumns,
+        state: { sorting: branchSorting },
+        onSortingChange: setBranchSorting,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+    });
+
+    const employeeTable = useReactTable({
+        data: report?.employees ?? [],
+        columns: employeeTableColumns,
+        state: { sorting: employeeSorting },
+        onSortingChange: setEmployeeSorting,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+        initialState: {
+            pagination: {
+                pageIndex: 0,
+                pageSize: 10,
+            },
+        },
+    });
+
+    // ─────────────────────────────────────────
     // Summary Cards
     // ─────────────────────────────────────────
 
@@ -470,6 +615,11 @@ const AttendanceReport = () => {
               value: card.getValue(report.totals),
           }))
         : [];
+
+    const employeePageCount = employeeTable.getPageCount();
+    const employeePageIndex = employeeTable.getState().pagination.pageIndex;
+    const employeePageSize = employeeTable.getState().pagination.pageSize;
+    const totalEmployees = report?.employees.length ?? 0;
 
     // ─────────────────────────────────────────
     // UI
@@ -595,7 +745,6 @@ const AttendanceReport = () => {
                         {cards.map((card) => (
                             <Card key={card.label} className="p-3">
                                 <p className="text-xs text-muted-foreground">{card.label}</p>
-
                                 <p className="text-2xl font-bold">{card.value}</p>
                             </Card>
                         ))}
@@ -621,22 +770,64 @@ const AttendanceReport = () => {
                             <div className="overflow-x-auto rounded border bg-card">
                                 <Table>
                                     <TableHeader className="bg-muted">
-                                        <TableRow>
-                                            <TableHead>Branch</TableHead>
+                                        {branchTable.getHeaderGroups().map((headerGroup) => (
+                                            <TableRow key={headerGroup.id}>
+                                                {headerGroup.headers.map((header) => {
+                                                    const align =
+                                                        header.column.columnDef.meta &&
+                                                        "align" in header.column.columnDef.meta
+                                                            ? header.column.columnDef.meta.align
+                                                            : "left";
 
-                                            {BRANCH_COLUMNS.map((column) => (
-                                                <TableHead
-                                                    key={column.label}
-                                                    className="text-right"
-                                                >
-                                                    {column.label}
-                                                </TableHead>
-                                            ))}
-                                        </TableRow>
+                                                    return (
+                                                        <TableHead
+                                                            key={header.id}
+                                                            className={
+                                                                align === "right"
+                                                                    ? "text-right"
+                                                                    : ""
+                                                            }
+                                                        >
+                                                            {header.isPlaceholder ? null : (
+                                                                <div
+                                                                    className={
+                                                                        align === "right"
+                                                                            ? "flex justify-end"
+                                                                            : ""
+                                                                    }
+                                                                >
+                                                                    <SortableHeader
+                                                                        label={String(
+                                                                            flexRender(
+                                                                                header.column
+                                                                                    .columnDef
+                                                                                    .header,
+                                                                                header.getContext(),
+                                                                            ),
+                                                                        )}
+                                                                        sorted={header.column.getIsSorted()}
+                                                                        onClick={
+                                                                            header.column.getToggleSortingHandler() as (
+                                                                                event: React.MouseEvent<HTMLButtonElement>,
+                                                                            ) => void
+                                                                        }
+                                                                        align={
+                                                                            align === "right"
+                                                                                ? "right"
+                                                                                : "left"
+                                                                        }
+                                                                    />
+                                                                </div>
+                                                            )}
+                                                        </TableHead>
+                                                    );
+                                                })}
+                                            </TableRow>
+                                        ))}
                                     </TableHeader>
 
                                     <TableBody>
-                                        {report.byBranch.length === 0 ? (
+                                        {branchTable.getRowModel().rows.length === 0 ? (
                                             <TableRow>
                                                 <TableCell
                                                     colSpan={BRANCH_COLUMNS.length + 1}
@@ -646,20 +837,31 @@ const AttendanceReport = () => {
                                                 </TableCell>
                                             </TableRow>
                                         ) : (
-                                            report.byBranch.map((branch) => (
-                                                <TableRow key={branch.name}>
-                                                    <TableCell className="font-medium">
-                                                        {branch.name}
-                                                    </TableCell>
+                                            branchTable.getRowModel().rows.map((row) => (
+                                                <TableRow key={row.id}>
+                                                    {row.getVisibleCells().map((cell) => {
+                                                        const align =
+                                                            cell.column.columnDef.meta &&
+                                                            "align" in cell.column.columnDef.meta
+                                                                ? cell.column.columnDef.meta.align
+                                                                : "left";
 
-                                                    {BRANCH_COLUMNS.map((column) => (
-                                                        <TableCell
-                                                            key={column.label}
-                                                            className="text-right"
-                                                        >
-                                                            {column.get(branch)}
-                                                        </TableCell>
-                                                    ))}
+                                                        return (
+                                                            <TableCell
+                                                                key={cell.id}
+                                                                className={
+                                                                    align === "right"
+                                                                        ? "text-right"
+                                                                        : ""
+                                                                }
+                                                            >
+                                                                {flexRender(
+                                                                    cell.column.columnDef.cell,
+                                                                    cell.getContext(),
+                                                                )}
+                                                            </TableCell>
+                                                        );
+                                                    })}
                                                 </TableRow>
                                             ))
                                         )}
@@ -671,30 +873,75 @@ const AttendanceReport = () => {
                         {/* EMPLOYEE DETAILS */}
 
                         <div>
-                            <h3 className="mb-2 text-sm font-medium">Employee-wise Detail</h3>
+                            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-sm font-medium">Employee-wise Detail</h3>
+
+                                <p className="text-xs text-muted-foreground">
+                                    {totalEmployees} employees
+                                </p>
+                            </div>
 
                             <div className="overflow-x-auto rounded border bg-card">
                                 <Table>
                                     <TableHeader className="bg-muted">
-                                        <TableRow>
-                                            <TableHead>Employee</TableHead>
-                                            <TableHead>Branch</TableHead>
+                                        {employeeTable.getHeaderGroups().map((headerGroup) => (
+                                            <TableRow key={headerGroup.id}>
+                                                {headerGroup.headers.map((header) => {
+                                                    const align =
+                                                        header.column.columnDef.meta &&
+                                                        "align" in header.column.columnDef.meta
+                                                            ? header.column.columnDef.meta.align
+                                                            : "left";
 
-                                            {EMPLOYEE_COLUMNS.map((column) => (
-                                                <TableHead
-                                                    key={column.label}
-                                                    className="text-right"
-                                                >
-                                                    {column.label}
-                                                </TableHead>
-                                            ))}
-
-                                            <TableHead className="text-right">Attendance</TableHead>
-                                        </TableRow>
+                                                    return (
+                                                        <TableHead
+                                                            key={header.id}
+                                                            className={
+                                                                align === "right"
+                                                                    ? "text-right"
+                                                                    : ""
+                                                            }
+                                                        >
+                                                            {header.isPlaceholder ? null : (
+                                                                <div
+                                                                    className={
+                                                                        align === "right"
+                                                                            ? "flex justify-end"
+                                                                            : ""
+                                                                    }
+                                                                >
+                                                                    <SortableHeader
+                                                                        label={String(
+                                                                            flexRender(
+                                                                                header.column
+                                                                                    .columnDef
+                                                                                    .header,
+                                                                                header.getContext(),
+                                                                            ),
+                                                                        )}
+                                                                        sorted={header.column.getIsSorted()}
+                                                                        onClick={
+                                                                            header.column.getToggleSortingHandler() as (
+                                                                                event: React.MouseEvent<HTMLButtonElement>,
+                                                                            ) => void
+                                                                        }
+                                                                        align={
+                                                                            align === "right"
+                                                                                ? "right"
+                                                                                : "left"
+                                                                        }
+                                                                    />
+                                                                </div>
+                                                            )}
+                                                        </TableHead>
+                                                    );
+                                                })}
+                                            </TableRow>
+                                        ))}
                                     </TableHeader>
 
                                     <TableBody>
-                                        {report.employees.length === 0 ? (
+                                        {employeeTable.getRowModel().rows.length === 0 ? (
                                             <TableRow>
                                                 <TableCell
                                                     colSpan={EMPLOYEE_COLUMNS.length + 3}
@@ -704,52 +951,105 @@ const AttendanceReport = () => {
                                                 </TableCell>
                                             </TableRow>
                                         ) : (
-                                            report.employees.map((employee) => (
-                                                <TableRow key={employee.userId}>
-                                                    <TableCell>
-                                                        <div className="flex items-center gap-2">
-                                                            <UserAvatar user={employee} size="sm" />
+                                            employeeTable.getRowModel().rows.map((row) => (
+                                                <TableRow key={row.original.userId}>
+                                                    {row.getVisibleCells().map((cell) => {
+                                                        const align =
+                                                            cell.column.columnDef.meta &&
+                                                            "align" in cell.column.columnDef.meta
+                                                                ? cell.column.columnDef.meta.align
+                                                                : "left";
 
-                                                            <div>
-                                                                <p className="font-medium">
-                                                                    {employee.name}
-                                                                </p>
-
-                                                                <p className="text-xs text-muted-foreground">
-                                                                    {employee.employeeCode ?? "—"}
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                    </TableCell>
-
-                                                    <TableCell className="text-muted-foreground">
-                                                        {employee.branchName}
-                                                    </TableCell>
-
-                                                    {EMPLOYEE_COLUMNS.map((column) => (
-                                                        <TableCell
-                                                            key={column.label}
-                                                            className="text-right"
-                                                        >
-                                                            {column.get(employee)}
-                                                        </TableCell>
-                                                    ))}
-
-                                                    <TableCell className="text-right">
-                                                        <span
-                                                            className={`rounded-full px-2 py-0.5 text-xs font-medium ${percentClass(
-                                                                employee.attendancePercent,
-                                                            )}`}
-                                                        >
-                                                            {employee.attendancePercent}%
-                                                        </span>
-                                                    </TableCell>
+                                                        return (
+                                                            <TableCell
+                                                                key={cell.id}
+                                                                className={
+                                                                    align === "right"
+                                                                        ? "text-right"
+                                                                        : ""
+                                                                }
+                                                            >
+                                                                {flexRender(
+                                                                    cell.column.columnDef.cell,
+                                                                    cell.getContext(),
+                                                                )}
+                                                            </TableCell>
+                                                        );
+                                                    })}
                                                 </TableRow>
                                             ))
                                         )}
                                     </TableBody>
                                 </Table>
                             </div>
+
+                            {/* PAGINATION */}
+
+                            {totalEmployees > 0 && (
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-xs text-muted-foreground">
+                                            Rows per page
+                                        </span>
+
+                                        <Select
+                                            value={String(employeePageSize)}
+                                            onValueChange={(value) =>
+                                                employeeTable.setPageSize(Number(value))
+                                            }
+                                        >
+                                            <SelectTrigger className="h-8 w-[75px]">
+                                                <SelectValue />
+                                            </SelectTrigger>
+
+                                            <SelectContent position="popper">
+                                                {PAGE_SIZE_OPTIONS.map((size) => (
+                                                    <SelectItem key={size} value={String(size)}>
+                                                        {size}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+
+                                        <span className="text-xs text-muted-foreground">
+                                            Showing {employeePageIndex * employeePageSize + 1}–
+                                            {Math.min(
+                                                (employeePageIndex + 1) * employeePageSize,
+                                                totalEmployees,
+                                            )}{" "}
+                                            of {totalEmployees}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-xs text-muted-foreground">
+                                            Page {employeePageIndex + 1} of {employeePageCount}
+                                        </span>
+
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-8"
+                                            onClick={() => employeeTable.previousPage()}
+                                            disabled={!employeeTable.getCanPreviousPage()}
+                                        >
+                                            Previous
+                                        </Button>
+
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-8"
+                                            onClick={() => employeeTable.nextPage()}
+                                            disabled={!employeeTable.getCanNextPage()}
+                                        >
+                                            Next
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </>

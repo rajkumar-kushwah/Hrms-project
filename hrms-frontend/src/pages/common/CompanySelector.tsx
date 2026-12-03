@@ -41,8 +41,6 @@ export function CompanySelector({ selectedCompanyId, onCompanyChange }: CompanyS
 
     useEffect(() => {
         if (!user || !isSuperAdmin) {
-            setCompanies([]);
-            setLoading(false);
             return;
         }
 
@@ -73,7 +71,6 @@ export function CompanySelector({ selectedCompanyId, onCompanyChange }: CompanyS
 
                 setCompanies(validCompanies);
 
-                // Clear only if the selected company no longer exists.
                 if (
                     selectedCompanyId &&
                     !validCompanies.some((company) => company.id === selectedCompanyId)
@@ -98,10 +95,8 @@ export function CompanySelector({ selectedCompanyId, onCompanyChange }: CompanyS
         return () => {
             cancelled = true;
         };
-        // Load companies when the user or role changes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [user, isSuperAdmin]);
-
     // Non-Super Admin does not need the company selector.
     // Their company ID should be handled by the parent page/API logic.
     if (!user || !isSuperAdmin) {

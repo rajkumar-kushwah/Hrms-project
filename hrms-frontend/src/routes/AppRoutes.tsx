@@ -12,7 +12,7 @@ const LandingPage = lazy(() => import("@/pages/LandingPage"));
 const Signin = lazy(() => import("@/pages/Auth/Signin"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard/Dashboard"));
-const Profile = lazy(() => import("@/profile/Profile"));
+const Profile = lazy(() => import("@/pages/profile/Profile"));
 
 const CompanyList = lazy(() => import("@/pages/CompanyList"));
 const Users = lazy(() => import("../pages/CompanyUsers"));
@@ -47,7 +47,7 @@ const OnboardingChecklistSettings = lazy(
 );
 const OnboardingDetail = lazy(() => import("@/pages/onboarding/OnboardingDetail"));
 const OnboardingList = lazy(() => import("@/pages/onboarding/OnboardingList"));
-const ChangePassword = lazy(() => import("@/profile/ChangePassword"));
+const ChangePassword = lazy(() => import("@/pages/profile/ChangePassword"));
 const UpgradeDashboard = lazy(() => import("@/pages/employeeUpgrade/UpgradeDashboard"));
 const InitiateUpgrade = lazy(() => import("@/pages/employeeUpgrade/InitiateUpgrade"));
 const ApprovalRequests = lazy(() => import("@/pages/employeeUpgrade/ApprovalRequests"));

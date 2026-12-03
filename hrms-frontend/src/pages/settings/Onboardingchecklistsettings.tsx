@@ -332,8 +332,6 @@ export default function OnboardingChecklistSettings() {
     const requestIdRef = useRef(0);
     const selectedCompanyIdRef = useRef(selectedCompanyId);
 
-    selectedCompanyIdRef.current = selectedCompanyId;
-
     // ─────────────────────────────────────────
     // Derived Data
     // ─────────────────────────────────────────
@@ -393,8 +391,22 @@ export default function OnboardingChecklistSettings() {
     const handleCompanyChange = (nextCompanyId: string) => {
         if (!isSuperAdmin) return;
 
+        // Cancel previous pending requests
+        requestIdRef.current += 1;
+
         selectedCompanyIdRef.current = nextCompanyId;
+
         setSelectedCompanyId(nextCompanyId);
+        setCompanyId("");
+        setGrouped(createEmptyGrouped());
+
+        setDeleteItem(null);
+        setDialogOpen(false);
+        setEditingItem(null);
+        resetForm();
+
+        setLoading(true);
+        setRefreshing(false);
     };
 
     // ─────────────────────────────────────────
@@ -496,24 +508,15 @@ export default function OnboardingChecklistSettings() {
     // ─────────────────────────────────────────
 
     useEffect(() => {
-        setCompanyId("");
-        setGrouped(createEmptyGrouped());
-        setDeleteItem(null);
-        setDialogOpen(false);
-        setEditingItem(null);
-        resetForm();
-
-        if (canViewChecklist) {
+        const timerId = window.setTimeout(() => {
             void loadTemplates();
-        } else {
-            setLoading(false);
-            setRefreshing(false);
-        }
+        }, 0);
 
         return () => {
+            window.clearTimeout(timerId);
             requestIdRef.current += 1;
         };
-    }, [user, selectedCompanyId, canViewChecklist, loadTemplates, resetForm]);
+    }, [loadTemplates]);
 
     // ─────────────────────────────────────────
     // Dialog Handlers

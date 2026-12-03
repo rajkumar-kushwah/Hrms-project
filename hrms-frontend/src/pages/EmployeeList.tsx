@@ -1,5 +1,27 @@
-import React, { useCallback } from "react";
-import { Eye, EyeOff, MoreVertical, PlusIcon } from "lucide-react";
+import React from "react";
+import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type SortingState,
+} from "@tanstack/react-table";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import {
+    ArrowUpDown,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    ChevronUp,
+    Eye,
+    EyeOff,
+    MoreVertical,
+    PlusIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 
@@ -11,10 +33,8 @@ import {
     TableRow,
     TableCell,
 } from "@/components/ui/table";
-
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -22,9 +42,26 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 
 import { useAuthStore } from "@/store/auth.store";
-
 import type { Employee, EmployeeDetail } from "@/types/employee.types";
 
 import {
@@ -34,28 +71,11 @@ import {
     resetEmployeePassword,
     updateEmployeeStatus,
 } from "@/services/employee.service";
+import { startOnboarding } from "@/services/onboarding.service";
 
 import AddEmployeeDialog from "@/pages/AddEmployeeDialog";
-
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
-
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
+import { CompanySelector } from "@/pages/common/CompanySelector";
+import UserAvatar from "./common/UserAvatar";
 
 import {
     formatRole,
@@ -67,161 +87,148 @@ import {
     getUserName,
 } from "@/utilis/roleUtils";
 
-import { startOnboarding } from "@/services/onboarding.service";
-import { Textarea } from "@/components/ui/textarea";
-import { CompanySelector } from "@/pages/common/CompanySelector";
 import { passwordSchema } from "@/validation/employee.validation";
-import UserAvatar from "./common/UserAvatar";
+
+const resetPasswordFormSchema = z.object({
+    password: passwordSchema,
+});
+
+type ResetPasswordForm = z.infer<typeof resetPasswordFormSchema>;
+
+const getErrorMessage = (error: unknown, fallback: string): string => {
+    if (
+        typeof error === "object" &&
+        error !== null &&
+        "message" in error &&
+        typeof error.message === "string"
+    ) {
+        return error.message;
+    }
+
+    return fallback;
+};
 
 const EmployeeList = () => {
     const navigate = useNavigate();
     const { user } = useAuthStore();
 
-    // --------------------------------------------------
-    // Role & Permission Checks
-    // --------------------------------------------------
-
+    // Role & permissions
     const isSuperAdmin = isSuperAdminRole(user);
 
-    // Employee permissions
     const canViewEmployee = canViewModule(user, "employee");
     const canCreateEmployee = canCreateInModule(user, "employee");
     const canEditEmployee = canEditInModule(user, "employee");
     const canDeleteEmployee = canDeleteInModule(user, "employee");
 
-    // Onboarding permissions
     const canViewOnboarding = canViewModule(user, "onboarding");
     const canCreateOnboarding = canCreateInModule(user, "onboarding");
     const canEditOnboarding = canEditInModule(user, "onboarding");
 
-    // --------------------------------------------------
     // States
-    // --------------------------------------------------
-
-    const [selectedCompanyId, setSelectedCompanyId] = React.useState<string>("");
-
+    const [selectedCompanyId, setSelectedCompanyId] = React.useState("");
     const [employees, setEmployees] = React.useState<Employee[]>([]);
 
     const [open, setOpen] = React.useState(false);
-
     const [editEmployee, setEditEmployee] = React.useState<EmployeeDetail | null>(null);
-
     const [editOpen, setEditOpen] = React.useState(false);
 
     const [selectedEmployee, setSelectedEmployee] = React.useState<Employee | null>(null);
-
     const [statusDialogOpen, setStatusDialogOpen] = React.useState(false);
 
-    const [passwordError, setPasswordError] = React.useState("");
-
     const [showPassword, setShowPassword] = React.useState(false);
-
     const [resetOpen, setResetOpen] = React.useState(false);
-
     const [selectedForReset, setSelectedForReset] = React.useState<Employee | null>(null);
 
-    const [newPassword, setNewPassword] = React.useState("");
-
-    const [searchQuery, setSearchQuery] = React.useState("");
-
-    const [statusFilter, setStatusFilter] = React.useState("all");
-
-    const [branchFilter, setBranchFilter] = React.useState("all");
-
-    const [roleFilter, setRoleFilter] = React.useState("all");
-
     const [startDialogOpen, setStartDialogOpen] = React.useState(false);
-
     const [selectedOnboardingEmployee, setSelectedOnboardingEmployee] =
         React.useState<Employee | null>(null);
-
     const [targetDate, setTargetDate] = React.useState("");
-
     const [notes, setNotes] = React.useState("");
 
     const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
-
     const [selectedForDelete, setSelectedForDelete] = React.useState<Employee | null>(null);
-
     const [isDeleting, setIsDeleting] = React.useState(false);
-
     const [deleteConfirmed, setDeleteConfirmed] = React.useState(false);
 
-    // --------------------------------------------------
-    // Load Employees
-    // --------------------------------------------------
+    // Filters
+    const [searchQuery, setSearchQuery] = React.useState("");
+    const [statusFilter, setStatusFilter] = React.useState("all");
+    const [branchFilter, setBranchFilter] = React.useState("all");
+    const [roleFilter, setRoleFilter] = React.useState("all");
 
-    const loadEmployees = useCallback(async () => {
-        if (!canViewEmployee) {
-            setEmployees([]);
+    // TanStack sorting
+    const [sorting, setSorting] = React.useState<SortingState>([]);
+
+    // Password form
+    const {
+        register,
+        handleSubmit,
+        reset,
+        formState: { errors, isSubmitting },
+    } = useForm<ResetPasswordForm>({
+        resolver: zodResolver(resetPasswordFormSchema),
+        defaultValues: {
+            password: "",
+        },
+    });
+
+    // Load employees
+    React.useEffect(() => {
+        if (!canViewEmployee || (isSuperAdmin && !selectedCompanyId)) {
             return;
         }
 
-        if (isSuperAdmin && !selectedCompanyId) {
-            setEmployees([]);
-            return;
-        }
+        let isMounted = true;
 
-        try {
-            const res = await getEmployees(isSuperAdmin ? selectedCompanyId : undefined);
+        const fetchEmployees = async () => {
+            try {
+                const res = await getEmployees(isSuperAdmin ? selectedCompanyId : undefined);
 
-            setEmployees(res.data.data);
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to load employees");
-        }
+                if (isMounted) {
+                    setEmployees(res.data.data);
+                }
+            } catch (error: unknown) {
+                if (isMounted) {
+                    toast.error(getErrorMessage(error, "Failed to load employees"));
+                }
+            }
+        };
+
+        void fetchEmployees();
+
+        return () => {
+            isMounted = false;
+        };
     }, [canViewEmployee, isSuperAdmin, selectedCompanyId]);
 
-    React.useEffect(() => {
-        loadEmployees();
-    }, [loadEmployees]);
-
-    // --------------------------------------------------
-    // Reset Employee Password
-    // --------------------------------------------------
-
-    const validatePassword = (value: string) => {
-        const result = passwordSchema.safeParse(value);
-
-        if (!result.success) {
-            setPasswordError(result.error.issues[0]?.message ?? "Invalid password");
-            return false;
-        }
-
-        setPasswordError("");
-        return true;
-    };
-
-    const handleClose = () => {
+    // Close password dialog
+    const handleClosePasswordDialog = () => {
         setResetOpen(false);
-        setNewPassword("");
         setSelectedForReset(null);
-        setPasswordError("");
         setShowPassword(false);
+        reset();
     };
 
-    const handleResetPassword = async () => {
+    // Reset employee password
+    const handleResetPassword = async (data: ResetPasswordForm) => {
         if (!canEditEmployee) {
             toast.error("You don't have permission to reset employee password.");
             return;
         }
 
-        if (!validatePassword(newPassword)) return;
         if (!selectedForReset) return;
 
         try {
-            await resetEmployeePassword(selectedForReset.id, newPassword);
+            await resetEmployeePassword(selectedForReset.id, data.password);
 
             toast.success("Password reset successfully!");
-            handleClose();
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to reset password");
+            handleClosePasswordDialog();
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to reset password"));
         }
     };
 
-    // --------------------------------------------------
-    // Start Onboarding
-    // --------------------------------------------------
-
+    // Start onboarding
     const handleStartOnboarding = async () => {
         if (!canCreateOnboarding) {
             toast.error("You don't have permission to start onboarding.");
@@ -267,15 +274,12 @@ const EmployeeList = () => {
             setSelectedOnboardingEmployee(null);
             setTargetDate("");
             setNotes("");
-        } catch (err: any) {
-            toast.error(err?.message || "Failed to start onboarding");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to start onboarding"));
         }
     };
 
-    // --------------------------------------------------
-    // Activate / Deactivate Employee
-    // --------------------------------------------------
-
+    // Activate / deactivate employee
     const handleToggleStatus = async () => {
         if (!canEditEmployee) {
             toast.error("You don't have permission to update employee status.");
@@ -299,24 +303,19 @@ const EmployeeList = () => {
 
             setStatusDialogOpen(false);
             setSelectedEmployee(null);
-        } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Failed to update employee status");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to update employee status"));
         }
     };
 
-    // --------------------------------------------------
-    // Delete Employee
-    // --------------------------------------------------
-
+    // Delete employee
     const handleDeleteEmployee = async () => {
         if (!canDeleteEmployee) {
             toast.error("You don't have permission to delete employees.");
             return;
         }
 
-        if (!selectedForDelete || isDeleting || !deleteConfirmed) {
-            return;
-        }
+        if (!selectedForDelete || isDeleting || !deleteConfirmed) return;
 
         setIsDeleting(true);
 
@@ -330,18 +329,15 @@ const EmployeeList = () => {
             setDeleteDialogOpen(false);
             setSelectedForDelete(null);
             setDeleteConfirmed(false);
-        } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Failed to delete employee");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to delete employee"));
         } finally {
             setIsDeleting(false);
             setDeleteConfirmed(false);
         }
     };
 
-    // --------------------------------------------------
-    // Edit Employee
-    // --------------------------------------------------
-
+    // Edit employee
     const handleEditClick = async (id: string) => {
         if (!canEditEmployee) {
             toast.error("You don't have permission to edit employees.");
@@ -358,15 +354,12 @@ const EmployeeList = () => {
 
             setEditEmployee(res.data.data);
             setEditOpen(true);
-        } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Failed to load employee details");
+        } catch (error: unknown) {
+            toast.error(getErrorMessage(error, "Failed to load employee details"));
         }
     };
 
-    // --------------------------------------------------
-    // View Employee Details
-    // --------------------------------------------------
-
+    // View employee details
     const handleViewDetails = (id: string) => {
         if (!canViewEmployee) {
             toast.error("You don't have permission to view employees.");
@@ -385,10 +378,7 @@ const EmployeeList = () => {
         navigate(url);
     };
 
-    // --------------------------------------------------
-    // Navigate to Onboarding
-    // --------------------------------------------------
-
+    // Navigate to onboarding
     const navigateToOnboarding = (employeeId: string) => {
         if (!canViewOnboarding) {
             toast.error("You don't have permission to view onboarding.");
@@ -407,58 +397,158 @@ const EmployeeList = () => {
         navigate(url);
     };
 
-    // --------------------------------------------------
-    // Filter Employees
-    // --------------------------------------------------
+    // Filter employees
+    const filteredEmployees = React.useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
 
-    const filteredEmployees = employees.filter((emp) => {
-        const matchSearch = searchQuery
-            ? emp.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-              (emp.employeeCode ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-              emp.email.toLowerCase().includes(searchQuery.toLowerCase())
-            : true;
+        return employees.filter((emp) => {
+            const matchSearch =
+                !query ||
+                emp.name.toLowerCase().includes(query) ||
+                (emp.employeeCode ?? "").toLowerCase().includes(query) ||
+                emp.email.toLowerCase().includes(query);
 
-        const matchStatus =
-            statusFilter !== "all"
-                ? statusFilter === "active"
-                    ? emp.isActive
-                    : !emp.isActive
-                : true;
+            const matchStatus =
+                statusFilter === "all" ||
+                (statusFilter === "active" ? emp.isActive : !emp.isActive);
 
-        const matchBranch = branchFilter !== "all" ? emp.branch?.id === branchFilter : true;
+            const matchBranch = branchFilter === "all" || emp.branch?.id === branchFilter;
 
-        const matchRole = roleFilter !== "all" ? emp.role?.id === Number(roleFilter) : true;
+            const matchRole = roleFilter === "all" || emp.role?.id === Number(roleFilter);
 
-        return matchSearch && matchStatus && matchBranch && matchRole;
+            return matchSearch && matchStatus && matchBranch && matchRole;
+        });
+    }, [employees, searchQuery, statusFilter, branchFilter, roleFilter]);
+
+    // Unique branches
+    const branches = React.useMemo(
+        () => [
+            ...new Map(
+                employees
+                    .filter((employee) => employee.branch)
+                    .map((employee) => [employee.branch!.id, employee.branch!]),
+            ).values(),
+        ],
+        [employees],
+    );
+
+    // Unique roles
+    const roles = React.useMemo(
+        () => [
+            ...new Map(
+                employees
+                    .filter((employee) => employee.role)
+                    .map((employee) => [employee.role!.id, employee.role!]),
+            ).values(),
+        ],
+        [employees],
+    );
+
+    // TanStack columns
+    const columns = React.useMemo<ColumnDef<Employee>[]>(
+        () => [
+            {
+                id: "rowNumber",
+                header: "#",
+                enableSorting: false,
+            },
+            {
+                accessorFn: (employee) => getUserName(employee),
+                id: "name",
+                header: "Name",
+            },
+            {
+                accessorFn: (employee) => employee.employeeCode ?? "",
+                id: "employeeCode",
+                header: "Code",
+            },
+            {
+                accessorKey: "email",
+                header: "Email",
+            },
+            {
+                accessorFn: (employee) => employee.designation ?? "",
+                id: "designation",
+                header: "Designation",
+            },
+            {
+                accessorFn: (employee) => employee.branch?.name ?? "",
+                id: "branch",
+                header: "Branch",
+            },
+            {
+                accessorFn: (employee) => employee.category?.name ?? "",
+                id: "category",
+                header: "Category",
+            },
+            {
+                accessorFn: (employee) => formatRole(employee.role),
+                id: "role",
+                header: "Role",
+            },
+            ...(isSuperAdmin
+                ? [
+                      {
+                          accessorFn: (employee: Employee) => employee.company?.name ?? "",
+                          id: "company",
+                          header: "Company",
+                      } satisfies ColumnDef<Employee>,
+                  ]
+                : []),
+            {
+                accessorFn: (employee) => (employee.isActive ? "Active" : "Inactive"),
+                id: "status",
+                header: "Status",
+            },
+            {
+                accessorFn: (employee) => employee.onboarding?.status ?? "NOT_STARTED",
+                id: "onboarding",
+                header: "Onboarding",
+            },
+            {
+                id: "actions",
+                header: "Actions",
+                enableSorting: false,
+            },
+        ],
+        [isSuperAdmin],
+    );
+
+    // TanStack Table instance
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: filteredEmployees,
+        columns,
+        state: {
+            sorting,
+        },
+        onSortingChange: setSorting,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+        getRowId: (employee) => employee.id,
+        initialState: {
+            pagination: {
+                pageIndex: 0,
+                pageSize: 10,
+            },
+        },
+        autoResetPageIndex: false,
     });
 
-    // --------------------------------------------------
-    // Employee Created
-    // --------------------------------------------------
-
+    // Employee created
     const handleEmployeeCreated = (newEmployee: Employee) => {
         setEmployees((prev) => [newEmployee, ...prev]);
-
         setOpen(false);
     };
 
-    // --------------------------------------------------
-    // Permission Guard
-    // --------------------------------------------------
-
-    if (!canViewEmployee) {
-        return null;
-    }
-
-    // --------------------------------------------------
-    // LIST VIEW
-    // --------------------------------------------------
+    // Permission guard
+    if (!canViewEmployee) return null;
 
     return (
         <div className="flex flex-col gap-4">
             {/* Header + Filters */}
             <div className="flex flex-col gap-3">
-                {/* Company Selector + Add Employee */}
                 <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                         {isSuperAdmin && (
@@ -472,6 +562,7 @@ const EmployeeList = () => {
                                         setRoleFilter("all");
                                         setStatusFilter("all");
                                         setSearchQuery("");
+                                        table.setPageIndex(0);
                                     }}
                                 />
                             </div>
@@ -499,17 +590,25 @@ const EmployeeList = () => {
                         name="employee-search"
                         placeholder="Search name, code or email..."
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onChange={(event) => {
+                            setSearchQuery(event.target.value);
+                            table.setPageIndex(0);
+                        }}
                         autoComplete="off"
                         className="h-9 w-full sm:w-60"
                     />
 
                     <div className="flex flex-wrap gap-2">
-                        <Select value={statusFilter} onValueChange={setStatusFilter}>
+                        <Select
+                            value={statusFilter}
+                            onValueChange={(value) => {
+                                setStatusFilter(value);
+                                table.setPageIndex(0);
+                            }}
+                        >
                             <SelectTrigger className="h-9 sm:w-32">
                                 <SelectValue placeholder="Status" />
                             </SelectTrigger>
-
                             <SelectContent position="popper">
                                 <SelectItem value="all">All Status</SelectItem>
                                 <SelectItem value="active">Active</SelectItem>
@@ -517,24 +616,19 @@ const EmployeeList = () => {
                             </SelectContent>
                         </Select>
 
-                        <Select value={branchFilter} onValueChange={setBranchFilter}>
+                        <Select
+                            value={branchFilter}
+                            onValueChange={(value) => {
+                                setBranchFilter(value);
+                                table.setPageIndex(0);
+                            }}
+                        >
                             <SelectTrigger className="h-9 sm:w-40">
                                 <SelectValue placeholder="All Branches" />
                             </SelectTrigger>
-
                             <SelectContent position="popper">
                                 <SelectItem value="all">All Branches</SelectItem>
-
-                                {[
-                                    ...new Map(
-                                        employees
-                                            .filter((employee) => employee.branch)
-                                            .map((employee) => [
-                                                employee.branch!.id,
-                                                employee.branch!,
-                                            ]),
-                                    ).values(),
-                                ].map((branch) => (
+                                {branches.map((branch) => (
                                     <SelectItem key={branch.id} value={branch.id}>
                                         {branch.name}
                                     </SelectItem>
@@ -542,21 +636,19 @@ const EmployeeList = () => {
                             </SelectContent>
                         </Select>
 
-                        <Select value={roleFilter} onValueChange={setRoleFilter}>
+                        <Select
+                            value={roleFilter}
+                            onValueChange={(value) => {
+                                setRoleFilter(value);
+                                table.setPageIndex(0);
+                            }}
+                        >
                             <SelectTrigger className="h-9 sm:w-36">
                                 <SelectValue placeholder="All Roles" />
                             </SelectTrigger>
-
                             <SelectContent position="popper">
                                 <SelectItem value="all">All Roles</SelectItem>
-
-                                {[
-                                    ...new Map(
-                                        employees
-                                            .filter((employee) => employee.role)
-                                            .map((employee) => [employee.role!.id, employee.role!]),
-                                    ).values(),
-                                ].map((role) => (
+                                {roles.map((role) => (
                                     <SelectItem key={role.id} value={String(role.id)}>
                                         {formatRole(role)}
                                     </SelectItem>
@@ -567,7 +659,7 @@ const EmployeeList = () => {
                 </div>
             </div>
 
-            {/* Add Employee Dialog */}
+            {/* Add Employee */}
             {canCreateEmployee && (
                 <AddEmployeeDialog
                     open={open}
@@ -577,7 +669,7 @@ const EmployeeList = () => {
                 />
             )}
 
-            {/* Edit Employee Dialog */}
+            {/* Edit Employee */}
             {canEditEmployee && (
                 <AddEmployeeDialog
                     open={editOpen}
@@ -602,20 +694,19 @@ const EmployeeList = () => {
                 <Dialog
                     open={deleteDialogOpen}
                     onOpenChange={(value) => {
-                        if (!isDeleting) {
-                            setDeleteDialogOpen(value);
+                        if (isDeleting) return;
 
-                            if (!value) {
-                                setSelectedForDelete(null);
-                                setDeleteConfirmed(false);
-                            }
+                        setDeleteDialogOpen(value);
+
+                        if (!value) {
+                            setSelectedForDelete(null);
+                            setDeleteConfirmed(false);
                         }
                     }}
                 >
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle>Delete Employee</DialogTitle>
-
                             <DialogDescription>
                                 Are you sure you want to permanently delete{" "}
                                 <strong>{selectedForDelete?.name}</strong>? This action cannot be
@@ -628,10 +719,9 @@ const EmployeeList = () => {
                                 id="confirm-delete"
                                 type="checkbox"
                                 checked={deleteConfirmed}
-                                onChange={(e) => setDeleteConfirmed(e.target.checked)}
+                                onChange={(event) => setDeleteConfirmed(event.target.checked)}
                                 className="mt-1 h-4 w-4 cursor-pointer accent-destructive"
                             />
-
                             <Label
                                 htmlFor="confirm-delete"
                                 className="cursor-pointer text-sm leading-5"
@@ -653,7 +743,6 @@ const EmployeeList = () => {
                             >
                                 Cancel
                             </Button>
-
                             <Button
                                 className="cursor-pointer"
                                 variant="destructive"
@@ -673,7 +762,6 @@ const EmployeeList = () => {
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle>Update Employee</DialogTitle>
-
                             <DialogDescription>
                                 You are about to{" "}
                                 <strong className="font-semibold">
@@ -690,7 +778,6 @@ const EmployeeList = () => {
                             <Button variant="outline" onClick={() => setStatusDialogOpen(false)}>
                                 Cancel
                             </Button>
-
                             <Button variant="destructive" onClick={handleToggleStatus}>
                                 {selectedEmployee?.isActive ? "Deactivate" : "Activate"}
                             </Button>
@@ -705,7 +792,6 @@ const EmployeeList = () => {
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle>Start Onboarding</DialogTitle>
-
                             <DialogDescription>
                                 Set the expected completion date and add onboarding notes.
                             </DialogDescription>
@@ -714,21 +800,19 @@ const EmployeeList = () => {
                         <div className="space-y-4">
                             <div className="space-y-2">
                                 <Label>Target Date</Label>
-
                                 <Input
                                     type="date"
                                     value={targetDate}
-                                    onChange={(e) => setTargetDate(e.target.value)}
+                                    onChange={(event) => setTargetDate(event.target.value)}
                                 />
                             </div>
 
                             <div className="space-y-2">
                                 <Label>Notes</Label>
-
                                 <Textarea
                                     placeholder="Enter onboarding notes..."
                                     value={notes}
-                                    onChange={(e) => setNotes(e.target.value)}
+                                    onChange={(event) => setNotes(event.target.value)}
                                 />
                             </div>
                         </div>
@@ -737,7 +821,6 @@ const EmployeeList = () => {
                             <Button variant="outline" onClick={() => setStartDialogOpen(false)}>
                                 Cancel
                             </Button>
-
                             <Button onClick={handleStartOnboarding}>Start Onboarding</Button>
                         </DialogFooter>
                     </DialogContent>
@@ -749,34 +832,36 @@ const EmployeeList = () => {
                 <Dialog
                     open={resetOpen}
                     onOpenChange={(value) => {
-                        if (value) {
-                            setResetOpen(true);
-                            setPasswordError("");
-                        } else {
-                            handleClose();
+                        setResetOpen(value);
+
+                        if (!value) {
+                            handleClosePasswordDialog();
                         }
                     }}
                 >
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle>Reset Password — {selectedForReset?.name}</DialogTitle>
+                            <DialogDescription>
+                                Set a new password for this employee.
+                            </DialogDescription>
                         </DialogHeader>
 
-                        <div className="flex flex-col gap-3">
-                            <Label>New Password</Label>
+                        <form
+                            onSubmit={handleSubmit(handleResetPassword)}
+                            className="flex flex-col gap-3"
+                        >
+                            <Label htmlFor="employee-new-password">New Password</Label>
 
-                            <div className="relative mt-2">
+                            <div className="relative">
                                 <Input
+                                    id="employee-new-password"
                                     type={showPassword ? "text" : "password"}
-                                    placeholder="Min 6 characters"
-                                    value={newPassword}
+                                    placeholder="Enter new password"
                                     autoComplete="new-password"
-                                    aria-invalid={!!passwordError}
-                                    onChange={(e) => {
-                                        const value = e.target.value;
-                                        setNewPassword(value);
-                                        validatePassword(value);
-                                    }}
+                                    aria-invalid={!!errors.password}
+                                    className="pr-10"
+                                    {...register("password")}
                                 />
 
                                 <button
@@ -793,18 +878,16 @@ const EmployeeList = () => {
                                 </button>
                             </div>
 
-                            {passwordError && (
-                                <p className="text-xs text-red-500">{passwordError}</p>
+                            {errors.password && (
+                                <p className="text-sm text-destructive">
+                                    {errors.password.message}
+                                </p>
                             )}
 
-                            <Button
-                                variant="add"
-                                onClick={handleResetPassword}
-                                disabled={!newPassword.trim() || !!passwordError}
-                            >
-                                Reset Password
+                            <Button type="submit" variant="add" disabled={isSubmitting}>
+                                {isSubmitting ? "Resetting..." : "Reset Password"}
                             </Button>
-                        </div>
+                        </form>
                     </DialogContent>
                 </Dialog>
             )}
@@ -814,29 +897,65 @@ const EmployeeList = () => {
                 <div className="h-full overflow-auto">
                     <Table>
                         <TableHeader className="sticky top-0 z-10 bg-muted">
-                            <TableRow>
-                                <TableHead>#</TableHead>
-                                <TableHead className="min-w-37.5">Name</TableHead>
-                                <TableHead className="min-w-25">Code</TableHead>
-                                <TableHead className="min-w-45">Email</TableHead>
-                                <TableHead className="min-w-30">Designation</TableHead>
-                                <TableHead className="min-w-30">Branch</TableHead>
-                                <TableHead className="min-w-30">Category</TableHead>
-                                <TableHead className="min-w-25">Role</TableHead>
+                            {table.getHeaderGroups().map((headerGroup) => (
+                                <TableRow key={headerGroup.id}>
+                                    {headerGroup.headers.map((header) => {
+                                        const isActions = header.column.id === "actions";
 
-                                {isSuperAdmin && (
-                                    <TableHead className="min-w-37.5">Company</TableHead>
-                                )}
+                                        return (
+                                            <TableHead
+                                                key={header.id}
+                                                className={
+                                                    isActions
+                                                        ? "sticky right-0 bg-muted"
+                                                        : header.column.id === "name"
+                                                          ? "min-w-37.5"
+                                                          : header.column.id === "employeeCode"
+                                                            ? "min-w-25"
+                                                            : header.column.id === "email"
+                                                              ? "min-w-45"
+                                                              : "min-w-30"
+                                                }
+                                            >
+                                                {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="-ml-3 h-8 cursor-pointer px-2"
+                                                        onClick={header.column.getToggleSortingHandler()}
+                                                    >
+                                                        {flexRender(
+                                                            header.column.columnDef.header,
+                                                            header.getContext(),
+                                                        )}
 
-                                <TableHead className="min-w-20">Status</TableHead>
-                                <TableHead>Onboarding</TableHead>
-
-                                <TableHead className="sticky right-0 bg-muted">Actions</TableHead>
-                            </TableRow>
+                                                        {header.column.getIsSorted() === "asc" ? (
+                                                            <ChevronUp className="ml-1 h-4 w-4" />
+                                                        ) : header.column.getIsSorted() ===
+                                                          "desc" ? (
+                                                            <ChevronDown className="ml-1 h-4 w-4" />
+                                                        ) : (
+                                                            <ArrowUpDown className="ml-1 h-3.5 w-3.5 opacity-50" />
+                                                        )}
+                                                    </Button>
+                                                ) : (
+                                                    flexRender(
+                                                        header.column.columnDef.header,
+                                                        header.getContext(),
+                                                    )
+                                                )}
+                                            </TableHead>
+                                        );
+                                    })}
+                                </TableRow>
+                            ))}
                         </TableHeader>
 
                         <TableBody>
-                            {filteredEmployees.map((emp, index) => {
+                            {table.getRowModel().rows.map((row, index) => {
+                                const emp = row.original;
+
                                 const hasOnboarding = Boolean(emp.onboarding);
 
                                 const canStartThisOnboarding =
@@ -858,26 +977,29 @@ const EmployeeList = () => {
                                     canViewThisOnboarding ||
                                     canResumeOnboarding;
 
+                                const rowNumber =
+                                    table.getState().pagination.pageIndex *
+                                        table.getState().pagination.pageSize +
+                                    index +
+                                    1;
+
                                 return (
-                                    <TableRow key={emp.id}>
-                                        <TableCell>{index + 1}</TableCell>
+                                    <TableRow key={row.id}>
+                                        <TableCell>{rowNumber}</TableCell>
 
                                         <TableCell>
-                                            <div className="flex items-center gap-3 min-w-[160px]">
+                                            <div className="flex min-w-[160px] items-center gap-3">
                                                 <UserAvatar user={emp} size="sm" />
-                                                <span className="font-medium truncate">
+                                                <span className="truncate font-medium">
                                                     {getUserName(emp)}
                                                 </span>
                                             </div>
                                         </TableCell>
+
                                         <TableCell>{emp.employeeCode ?? "—"}</TableCell>
-
                                         <TableCell>{emp.email}</TableCell>
-
                                         <TableCell>{emp.designation ?? "—"}</TableCell>
-
                                         <TableCell>{emp.branch?.name ?? "—"}</TableCell>
-
                                         <TableCell>{emp.category?.name ?? "—"}</TableCell>
 
                                         <TableCell>
@@ -933,7 +1055,6 @@ const EmployeeList = () => {
 
                                                     <DropdownMenuContent align="end">
                                                         <DropdownMenuGroup>
-                                                            {/* View Details */}
                                                             {canViewEmployee && (
                                                                 <DropdownMenuItem
                                                                     onClick={() =>
@@ -944,7 +1065,6 @@ const EmployeeList = () => {
                                                                 </DropdownMenuItem>
                                                             )}
 
-                                                            {/* Edit */}
                                                             {canEditEmployee && (
                                                                 <DropdownMenuItem
                                                                     onClick={() =>
@@ -955,7 +1075,6 @@ const EmployeeList = () => {
                                                                 </DropdownMenuItem>
                                                             )}
 
-                                                            {/* Start Onboarding */}
                                                             {canStartThisOnboarding && (
                                                                 <DropdownMenuItem
                                                                     onClick={() => {
@@ -971,7 +1090,6 @@ const EmployeeList = () => {
                                                                 </DropdownMenuItem>
                                                             )}
 
-                                                            {/* View Onboarding */}
                                                             {canViewThisOnboarding && (
                                                                 <DropdownMenuItem
                                                                     onClick={() =>
@@ -982,7 +1100,6 @@ const EmployeeList = () => {
                                                                 </DropdownMenuItem>
                                                             )}
 
-                                                            {/* Resume Onboarding */}
                                                             {canResumeOnboarding && (
                                                                 <DropdownMenuItem
                                                                     onClick={() =>
@@ -993,7 +1110,6 @@ const EmployeeList = () => {
                                                                 </DropdownMenuItem>
                                                             )}
 
-                                                            {/* Activate / Deactivate */}
                                                             {canEditEmployee && (
                                                                 <DropdownMenuItem
                                                                     variant="destructive"
@@ -1008,13 +1124,11 @@ const EmployeeList = () => {
                                                                 </DropdownMenuItem>
                                                             )}
 
-                                                            {/* Reset Password */}
                                                             {canEditEmployee && (
                                                                 <DropdownMenuItem
                                                                     onClick={() => {
                                                                         setSelectedForReset(emp);
-                                                                        setNewPassword("");
-                                                                        setPasswordError("");
+                                                                        reset();
                                                                         setShowPassword(false);
                                                                         setResetOpen(true);
                                                                     }}
@@ -1023,7 +1137,6 @@ const EmployeeList = () => {
                                                                 </DropdownMenuItem>
                                                             )}
 
-                                                            {/* Delete */}
                                                             {canDeleteEmployee && (
                                                                 <DropdownMenuItem
                                                                     variant="destructive"
@@ -1045,11 +1158,10 @@ const EmployeeList = () => {
                                 );
                             })}
 
-                            {/* Empty State */}
                             {filteredEmployees.length === 0 && (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={isSuperAdmin ? 12 : 11}
+                                        colSpan={columns.length}
                                         className="py-8 text-center text-muted-foreground"
                                     >
                                         {isSuperAdmin && !selectedCompanyId ? (
@@ -1066,6 +1178,83 @@ const EmployeeList = () => {
                             )}
                         </TableBody>
                     </Table>
+                </div>
+
+                {/* Pagination */}
+                <div className="flex flex-col gap-3 border-t px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-sm text-muted-foreground">
+                        {table.getRowModel().rows.length > 0 ? (
+                            <>
+                                Showing{" "}
+                                <strong>
+                                    {table.getState().pagination.pageIndex *
+                                        table.getState().pagination.pageSize +
+                                        1}
+                                </strong>{" "}
+                                to{" "}
+                                <strong>
+                                    {Math.min(
+                                        (table.getState().pagination.pageIndex + 1) *
+                                            table.getState().pagination.pageSize,
+                                        filteredEmployees.length,
+                                    )}
+                                </strong>{" "}
+                                of <strong>{filteredEmployees.length}</strong> employees
+                            </>
+                        ) : (
+                            "Showing 0 employees"
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-muted-foreground">Rows per page</span>
+
+                        <Select
+                            value={String(table.getState().pagination.pageSize)}
+                            onValueChange={(value) => {
+                                table.setPageSize(Number(value));
+                                table.setPageIndex(0);
+                            }}
+                        >
+                            <SelectTrigger className="h-8 w-18">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent position="popper">
+                                <SelectItem value="10">10</SelectItem>
+                                <SelectItem value="20">20</SelectItem>
+                                <SelectItem value="50">50</SelectItem>
+                            </SelectContent>
+                        </Select>
+
+                        <span className="min-w-20 text-center text-sm text-muted-foreground">
+                            Page {table.getState().pagination.pageIndex + 1} of{" "}
+                            {Math.max(table.getPageCount(), 1)}
+                        </span>
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => table.previousPage()}
+                            disabled={!table.getCanPreviousPage()}
+                            aria-label="Previous page"
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => table.nextPage()}
+                            disabled={!table.getCanNextPage()}
+                            aria-label="Next page"
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                    </div>
                 </div>
             </div>
         </div>

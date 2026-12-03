@@ -12,6 +12,31 @@ import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { signinSchema } from "@/validation/auth.validation";
 import Light_BG from "@/assets/Light_BG.png";
 
+const getErrorMessage = (error: unknown): string => {
+    if (typeof error === "object" && error !== null && "response" in error) {
+        const response = error.response;
+
+        if (typeof response === "object" && response !== null && "data" in response) {
+            const data = response.data;
+
+            if (
+                typeof data === "object" &&
+                data !== null &&
+                "message" in data &&
+                typeof data.message === "string"
+            ) {
+                return data.message;
+            }
+        }
+    }
+
+    if (error instanceof Error && error.message) {
+        return error.message;
+    }
+
+    return "Invalid email or password";
+};
+
 const Signin = () => {
     const navigate = useNavigate();
     const { setUser, setLoading } = useAuthStore();
@@ -67,9 +92,9 @@ const Signin = () => {
             navigate("/dashboard");
 
             toast.success("Login successful");
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error(error);
-            toast.error(error.message || "Invalid email or password");
+            toast.error(getErrorMessage(error));
         } finally {
             setSpinner(false);
             setLoading(false);
@@ -96,30 +121,24 @@ const Signin = () => {
         <div className="min-h-screen bg-background">
             <main className="flex min-h-screen items-center justify-center px-5 py-4">
                 <div className="w-full max-w-md rounded-3xl border bg-card p-6 shadow-xl sm:p-8">
-                    {/* Logo */}
                     <div className="mb-4 flex justify-center">
                         <img
                             src={Light_BG}
                             alt="Dynamic HRMS Logo"
-                            className="h-12 w-auto object-contain rounded-lg"
+                            className="h-12 w-auto rounded-lg object-contain"
                         />
                     </div>
 
-                    {/* Login Heading */}
                     <div className="mb-5 text-center">
                         <h2 className="text-2xl font-bold tracking-tight">Welcome back</h2>
-
                         <p className="mt-1 text-sm text-muted-foreground">
                             Sign in to your HRMS account to continue
                         </p>
                     </div>
 
-                    {/* Login Form */}
                     <form onSubmit={handleSubmit} className="space-y-5">
-                        {/* Email */}
                         <Field>
                             <Label htmlFor="email">Email</Label>
-
                             <Input
                                 id="email"
                                 type="email"
@@ -134,7 +153,6 @@ const Signin = () => {
                             )}
                         </Field>
 
-                        {/* Password */}
                         <Field>
                             <Label htmlFor="password">Password</Label>
 
@@ -167,7 +185,6 @@ const Signin = () => {
                             )}
                         </Field>
 
-                        {/* Forgot Password */}
                         <div className="flex justify-end">
                             <Link
                                 to="/forgot-password"
@@ -177,7 +194,6 @@ const Signin = () => {
                             </Link>
                         </div>
 
-                        {/* Sign In Button */}
                         <Button
                             type="submit"
                             disabled={spinner}
@@ -193,7 +209,6 @@ const Signin = () => {
                             )}
                         </Button>
 
-                        {/* Back */}
                         <FieldDescription className="pt-2">
                             <Link
                                 to="/"

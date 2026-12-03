@@ -1,5 +1,24 @@
 import React from "react";
 import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type SortingState,
+} from "@tanstack/react-table";
+import {
+    ChevronLeft,
+    ChevronRight,
+    ChevronsUpDown,
+    Loader2,
+    MoreVertical,
+    PlusIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+
+import {
     Table,
     TableHeader,
     TableBody,
@@ -18,8 +37,17 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Loader2, MoreVertical, PlusIcon } from "lucide-react";
-import { toast } from "sonner";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
 import type { LeaveType } from "@/types/leave.types";
 import {
     getLeaveTypes,
@@ -37,16 +65,6 @@ import {
 } from "@/utilis/roleUtils";
 import { CompanySelector } from "@/pages/common/CompanySelector";
 import { createLeaveTypeSchema, updateLeaveTypeSchema } from "@/validation/leavepolicy.validation";
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 
 const MODULE_NAME = "leave_policy";
 
@@ -62,7 +80,6 @@ const LeavePolicy = () => {
 
     const isSuperAdmin = isSuperAdminRole(user);
 
-    // Module permissions
     const canViewLeavePolicy = canViewModule(user, MODULE_NAME);
     const canCreateLeavePolicy = canCreateInModule(user, MODULE_NAME);
     const canEditLeavePolicy = canEditInModule(user, MODULE_NAME);
@@ -75,6 +92,7 @@ const LeavePolicy = () => {
 
     const [loading, setLoading] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
+    const [deactivating, setDeactivating] = React.useState(false);
 
     const [open, setOpen] = React.useState(false);
     const [editType, setEditType] = React.useState<LeaveType | null>(null);
@@ -83,26 +101,22 @@ const LeavePolicy = () => {
     const [errors, setErrors] = React.useState<Record<string, string>>({});
 
     const [deactivateDialogOpen, setDeactivateDialogOpen] = React.useState(false);
-
     const [selectedLeaveType, setSelectedLeaveType] = React.useState<LeaveType | null>(null);
 
-    const [deactivating, setDeactivating] = React.useState(false);
+    const [sorting, setSorting] = React.useState<SortingState>([]);
+    const [pagination, setPagination] = React.useState({
+        pageIndex: 0,
+        pageSize: 10,
+    });
 
     const loadLeaveTypes = React.useCallback(async () => {
-        if (!canViewLeavePolicy) {
-            setLeaveTypes([]);
-            setLoading(false);
-            return;
-        }
-
-        if (isSuperAdmin && !selectedCompanyId) {
+        if (!canViewLeavePolicy || (isSuperAdmin && !selectedCompanyId)) {
             setLeaveTypes([]);
             setLoading(false);
             return;
         }
 
         setLoading(true);
-        setLeaveTypes([]);
 
         try {
             const res = await getLeaveTypes(isSuperAdmin ? selectedCompanyId : undefined);
@@ -132,6 +146,7 @@ const LeavePolicy = () => {
     const handleCompanyChange = (companyId: string | null) => {
         setSelectedCompanyId(companyId);
         setLeaveTypes([]);
+        setPagination((previous) => ({ ...previous, pageIndex: 0 }));
         handleClose();
     };
 
@@ -140,7 +155,6 @@ const LeavePolicy = () => {
         setForm(updatedForm);
 
         const schema = editType ? updateLeaveTypeSchema : createLeaveTypeSchema;
-
         const result = schema.safeParse(updatedForm);
 
         if (result.success) {
@@ -173,7 +187,6 @@ const LeavePolicy = () => {
         }
 
         const schema = editType ? updateLeaveTypeSchema : createLeaveTypeSchema;
-
         const result = schema.safeParse(form);
 
         if (!result.success) {
@@ -218,7 +231,7 @@ const LeavePolicy = () => {
         }
     };
 
-    const handleDelete = async () => {
+    const handleDelete = React.useCallback(async () => {
         if (!canDeleteLeavePolicy) {
             toast.error("You don't have permission to deactivate leave types");
             return;
@@ -244,43 +257,48 @@ const LeavePolicy = () => {
         } finally {
             setDeactivating(false);
         }
-    };
+    }, [canDeleteLeavePolicy, isSuperAdmin, loadLeaveTypes, selectedCompanyId, selectedLeaveType]);
 
-    const handleActivate = async (id: string) => {
-        if (!canEditLeavePolicy) {
-            toast.error("You don't have permission to edit leave types");
-            return;
-        }
+    const handleActivate = React.useCallback(
+        async (id: string) => {
+            if (!canEditLeavePolicy) {
+                toast.error("You don't have permission to edit leave types");
+                return;
+            }
 
-        try {
-            await updateLeaveType(
-                id,
-                { isActive: true },
-                isSuperAdmin ? selectedCompanyId : undefined,
-            );
+            try {
+                await updateLeaveType(
+                    id,
+                    { isActive: true },
+                    isSuperAdmin ? selectedCompanyId : undefined,
+                );
 
-            toast.success("Leave type activated successfully");
-            await loadLeaveTypes();
-        } catch (err: unknown) {
-            toast.error(err instanceof Error ? err.message : "Failed to activate leave type");
-        }
-    };
+                toast.success("Leave type activated successfully");
+                await loadLeaveTypes();
+            } catch (err: unknown) {
+                toast.error(err instanceof Error ? err.message : "Failed to activate leave type");
+            }
+        },
+        [canEditLeavePolicy, isSuperAdmin, loadLeaveTypes, selectedCompanyId],
+    );
 
-    const handleEdit = (leaveType: LeaveType) => {
-        if (!canEditLeavePolicy) return;
+    const handleEdit = React.useCallback(
+        (leaveType: LeaveType) => {
+            if (!canEditLeavePolicy) return;
 
-        setEditType(leaveType);
+            setEditType(leaveType);
+            setForm({
+                name: leaveType.name,
+                description: leaveType.description ?? "",
+                daysPerYear: leaveType.daysPerYear,
+                isPaid: leaveType.isPaid,
+            });
 
-        setForm({
-            name: leaveType.name,
-            description: leaveType.description ?? "",
-            daysPerYear: leaveType.daysPerYear,
-            isPaid: leaveType.isPaid,
-        });
-
-        setErrors({});
-        setOpen(true);
-    };
+            setErrors({});
+            setOpen(true);
+        },
+        [canEditLeavePolicy],
+    );
 
     const handleAdd = () => {
         if (!canCreateLeavePolicy) return;
@@ -291,7 +309,162 @@ const LeavePolicy = () => {
         setOpen(true);
     };
 
-    // Hide complete page when user has no view permission
+    const columns = React.useMemo<ColumnDef<LeaveType>[]>(
+        () => [
+            {
+                id: "serial",
+                header: "#",
+                enableSorting: false,
+                cell: ({ row, table }) =>
+                    table.getState().pagination.pageIndex * table.getState().pagination.pageSize +
+                    row.index +
+                    1,
+            },
+            {
+                accessorKey: "name",
+                header: ({ column }) => (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-3 h-8"
+                        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+                    >
+                        Name
+                        <ChevronsUpDown className="ml-2 h-4 w-4" />
+                    </Button>
+                ),
+                cell: ({ row }) => row.original.name,
+            },
+            {
+                accessorKey: "description",
+                header: ({ column }) => (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-3 h-8"
+                        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+                    >
+                        Description
+                        <ChevronsUpDown className="ml-2 h-4 w-4" />
+                    </Button>
+                ),
+                cell: ({ row }) => row.original.description || "—",
+            },
+            {
+                accessorKey: "daysPerYear",
+                header: ({ column }) => (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-3 h-8"
+                        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+                    >
+                        Days/Year
+                        <ChevronsUpDown className="ml-2 h-4 w-4" />
+                    </Button>
+                ),
+            },
+            {
+                accessorKey: "isActive",
+                header: ({ column }) => (
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-3 h-8"
+                        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+                    >
+                        Status
+                        <ChevronsUpDown className="ml-2 h-4 w-4" />
+                    </Button>
+                ),
+                cell: ({ row }) => (
+                    <Badge
+                        className={
+                            row.original.isActive
+                                ? "bg-green-100 text-green-700"
+                                : "bg-red-100 text-red-700"
+                        }
+                    >
+                        {row.original.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                ),
+            },
+            ...(hasActions
+                ? [
+                      {
+                          id: "actions",
+                          header: () => <div className="text-right">Actions</div>,
+                          enableSorting: false,
+                          cell: ({ row }) => {
+                              const leaveType = row.original;
+
+                              return (
+                                  <div className="flex justify-end">
+                                      <DropdownMenu>
+                                          <DropdownMenuTrigger asChild>
+                                              <Button variant="ghost" size="icon">
+                                                  <MoreVertical className="h-4 w-4" />
+                                              </Button>
+                                          </DropdownMenuTrigger>
+
+                                          <DropdownMenuContent align="end">
+                                              {canEditLeavePolicy && (
+                                                  <DropdownMenuItem
+                                                      onClick={() => handleEdit(leaveType)}
+                                                  >
+                                                      Edit
+                                                  </DropdownMenuItem>
+                                              )}
+
+                                              {leaveType.isActive
+                                                  ? canDeleteLeavePolicy && (
+                                                        <DropdownMenuItem
+                                                            variant="destructive"
+                                                            onClick={() => {
+                                                                setSelectedLeaveType(leaveType);
+                                                                setDeactivateDialogOpen(true);
+                                                            }}
+                                                        >
+                                                            Deactivate
+                                                        </DropdownMenuItem>
+                                                    )
+                                                  : canEditLeavePolicy && (
+                                                        <DropdownMenuItem
+                                                            className="text-[var(--theme-primary)]"
+                                                            onClick={() =>
+                                                                void handleActivate(leaveType.id)
+                                                            }
+                                                        >
+                                                            Activate
+                                                        </DropdownMenuItem>
+                                                    )}
+                                          </DropdownMenuContent>
+                                      </DropdownMenu>
+                                  </div>
+                              );
+                          },
+                      } satisfies ColumnDef<LeaveType>,
+                  ]
+                : []),
+        ],
+        [canDeleteLeavePolicy, canEditLeavePolicy, handleActivate, handleEdit, hasActions],
+    );
+
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: leaveTypes,
+        columns,
+        state: {
+            sorting,
+            pagination,
+        },
+        onSortingChange: setSorting,
+        onPaginationChange: setPagination,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+    });
+
     if (!canViewLeavePolicy) return null;
 
     return (
@@ -449,26 +622,34 @@ const LeavePolicy = () => {
                 <div className="h-full overflow-auto">
                     <Table>
                         <TableHeader className="sticky top-0 z-10 bg-muted">
-                            <TableRow>
-                                <TableHead>#</TableHead>
-                                <TableHead>Name</TableHead>
-                                <TableHead>Description</TableHead>
-                                <TableHead>Days/Year</TableHead>
-                                <TableHead>Status</TableHead>
-
-                                {hasActions && (
-                                    <TableHead className="sticky right-0 bg-muted">
-                                        Actions
-                                    </TableHead>
-                                )}
-                            </TableRow>
+                            {table.getHeaderGroups().map((headerGroup) => (
+                                <TableRow key={headerGroup.id}>
+                                    {headerGroup.headers.map((header) => (
+                                        <TableHead
+                                            key={header.id}
+                                            className={
+                                                header.column.id === "actions"
+                                                    ? "sticky right-0 bg-muted text-right"
+                                                    : undefined
+                                            }
+                                        >
+                                            {header.isPlaceholder
+                                                ? null
+                                                : flexRender(
+                                                      header.column.columnDef.header,
+                                                      header.getContext(),
+                                                  )}
+                                        </TableHead>
+                                    ))}
+                                </TableRow>
+                            ))}
                         </TableHeader>
 
                         <TableBody>
                             {loading ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={hasActions ? 6 : 5}
+                                        colSpan={columns.length}
                                         className="h-32 text-center"
                                     >
                                         <div className="flex items-center justify-center gap-2 text-muted-foreground">
@@ -477,10 +658,10 @@ const LeavePolicy = () => {
                                         </div>
                                     </TableCell>
                                 </TableRow>
-                            ) : leaveTypes.length === 0 ? (
+                            ) : table.getRowModel().rows.length === 0 ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={hasActions ? 6 : 5}
+                                        colSpan={columns.length}
                                         className="h-32 text-center text-muted-foreground"
                                     >
                                         {isSuperAdmin && !selectedCompanyId
@@ -489,85 +670,85 @@ const LeavePolicy = () => {
                                     </TableCell>
                                 </TableRow>
                             ) : (
-                                leaveTypes.map((leaveType, index) => (
-                                    <TableRow key={leaveType.id}>
-                                        <TableCell>{index + 1}</TableCell>
-
-                                        <TableCell>{leaveType.name}</TableCell>
-
-                                        <TableCell>{leaveType.description ?? "—"}</TableCell>
-
-                                        <TableCell>{leaveType.daysPerYear}</TableCell>
-
-                                        <TableCell>
-                                            <Badge
+                                table.getRowModel().rows.map((row) => (
+                                    <TableRow key={row.id}>
+                                        {row.getVisibleCells().map((cell) => (
+                                            <TableCell
+                                                key={cell.id}
                                                 className={
-                                                    leaveType.isActive
-                                                        ? "bg-green-100 text-green-700"
-                                                        : "bg-red-100 text-red-700"
+                                                    cell.column.id === "actions"
+                                                        ? "sticky right-0 bg-card"
+                                                        : undefined
                                                 }
                                             >
-                                                {leaveType.isActive ? "Active" : "Inactive"}
-                                            </Badge>
-                                        </TableCell>
-
-                                        {hasActions && (
-                                            <TableCell className="sticky right-0 bg-card">
-                                                <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                        <Button variant="ghost" size="icon">
-                                                            <MoreVertical className="h-4 w-4" />
-                                                        </Button>
-                                                    </DropdownMenuTrigger>
-
-                                                    <DropdownMenuContent align="end">
-                                                        {canEditLeavePolicy && (
-                                                            <DropdownMenuItem
-                                                                onClick={() =>
-                                                                    handleEdit(leaveType)
-                                                                }
-                                                            >
-                                                                Edit
-                                                            </DropdownMenuItem>
-                                                        )}
-
-                                                        {leaveType.isActive
-                                                            ? canDeleteLeavePolicy && (
-                                                                  <DropdownMenuItem
-                                                                      variant="destructive"
-                                                                      onClick={() => {
-                                                                          setSelectedLeaveType(
-                                                                              leaveType,
-                                                                          );
-                                                                          setDeactivateDialogOpen(
-                                                                              true,
-                                                                          );
-                                                                      }}
-                                                                  >
-                                                                      Deactivate
-                                                                  </DropdownMenuItem>
-                                                              )
-                                                            : canEditLeavePolicy && (
-                                                                  <DropdownMenuItem
-                                                                      className="text-[var(--theme-primary)]"
-                                                                      onClick={() =>
-                                                                          handleActivate(
-                                                                              leaveType.id,
-                                                                          )
-                                                                      }
-                                                                  >
-                                                                      Activate
-                                                                  </DropdownMenuItem>
-                                                              )}
-                                                    </DropdownMenuContent>
-                                                </DropdownMenu>
+                                                {flexRender(
+                                                    cell.column.columnDef.cell,
+                                                    cell.getContext(),
+                                                )}
                                             </TableCell>
-                                        )}
+                                        ))}
                                     </TableRow>
                                 ))
                             )}
                         </TableBody>
                     </Table>
+                </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <span>Rows per page</span>
+                    <select
+                        className="h-8 rounded-md border bg-background px-2 text-sm"
+                        value={pagination.pageSize}
+                        onChange={(e) =>
+                            setPagination({
+                                pageIndex: 0,
+                                pageSize: Number(e.target.value),
+                            })
+                        }
+                    >
+                        {[10, 25, 50].map((size) => (
+                            <option key={size} value={size}>
+                                {size}
+                            </option>
+                        ))}
+                    </select>
+                    <span>
+                        {leaveTypes.length === 0
+                            ? "0 of 0"
+                            : `${pagination.pageIndex * pagination.pageSize + 1}-${Math.min(
+                                  (pagination.pageIndex + 1) * pagination.pageSize,
+                                  leaveTypes.length,
+                              )} of ${leaveTypes.length}`}
+                    </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!table.getCanPreviousPage()}
+                        onClick={() => table.previousPage()}
+                    >
+                        <ChevronLeft className="h-4 w-4" />
+                        Previous
+                    </Button>
+
+                    <span className="text-sm text-muted-foreground">
+                        Page {table.getState().pagination.pageIndex + 1} of{" "}
+                        {Math.max(table.getPageCount(), 1)}
+                    </span>
+
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!table.getCanNextPage()}
+                        onClick={() => table.nextPage()}
+                    >
+                        Next
+                        <ChevronRight className="h-4 w-4" />
+                    </Button>
                 </div>
             </div>
         </div>

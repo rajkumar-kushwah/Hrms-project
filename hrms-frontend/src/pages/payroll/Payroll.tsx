@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    flexRender,
+    getCoreRowModel,
+    getSortedRowModel,
+    useReactTable,
+    type ColumnDef,
+    type SortingState,
+} from "@tanstack/react-table";
 
 import {
     Table,
@@ -10,7 +18,7 @@ import {
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Search, RefreshCw, Check } from "lucide-react";
+import { Search, RefreshCw, Check, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { toast } from "sonner";
 
 import type { PayrollSummary } from "@/types/payroll.types";
@@ -28,6 +36,10 @@ import {
 } from "@/utilis/roleUtils";
 import UserAvatar from "../common/UserAvatar";
 
+// CONSTANTS
+
+const MODULE_NAME = "payroll";
+
 const formatCurrency = (amount: number) => `₹${Math.round(amount).toLocaleString("en-IN")}`;
 
 const STATUS_STYLES: Record<string, string> = {
@@ -35,6 +47,41 @@ const STATUS_STYLES: Record<string, string> = {
     CONFIRMED: "bg-yellow-100 text-yellow-700",
     PAID: "bg-green-100 text-green-700",
 };
+
+// SORTABLE HEADER
+
+const SortableHeader = ({
+    column,
+    title,
+}: {
+    column: {
+        getIsSorted: () => false | "asc" | "desc";
+        toggleSorting: (descending?: boolean) => void;
+    };
+    title: string;
+}) => {
+    const sorted = column.getIsSorted();
+
+    return (
+        <button
+            type="button"
+            onClick={() => column.toggleSorting(sorted === "asc")}
+            className="inline-flex items-center gap-1 whitespace-nowrap font-medium hover:text-foreground"
+        >
+            {title}
+
+            {sorted === "asc" ? (
+                <ArrowUp className="h-3.5 w-3.5" />
+            ) : sorted === "desc" ? (
+                <ArrowDown className="h-3.5 w-3.5" />
+            ) : (
+                <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+            )}
+        </button>
+    );
+};
+
+// STATUS BADGE
 
 const StatusBadge = ({ status }: { status: string }) => (
     <span
@@ -46,19 +93,24 @@ const StatusBadge = ({ status }: { status: string }) => (
     </span>
 );
 
+// COMPONENT
+
 const Payroll = () => {
     const { user } = useAuthStore();
 
     const selectedCompanyId = useCompanyStore((state) => state.selectedCompanyId);
 
-    // Centralized payroll permissions
+    // PBAC PERMISSIONS
+
     const isSuperAdmin = isSuperAdminRole(user);
 
-    const canViewPayroll = canViewModule(user, "payroll");
-    const canCreatePayroll = canCreateInModule(user, "payroll");
-    const canEditPayroll = canEditInModule(user, "payroll");
+    const canViewPayroll = canViewModule(user, MODULE_NAME);
+    const canCreatePayroll = canCreateInModule(user, MODULE_NAME);
+    const canEditPayroll = canEditInModule(user, MODULE_NAME);
 
     const canSelectEmployees = canCreatePayroll || canEditPayroll;
+
+    // FILTERS
 
     const currentDate = new Date();
 
@@ -66,14 +118,21 @@ const Payroll = () => {
     const [month, setMonth] = useState(currentDate.getMonth() + 1);
     const [year, setYear] = useState(currentDate.getFullYear());
 
+    // DATA
+
     const [payrollData, setPayrollData] = useState<PayrollSummary[]>([]);
     const [loading, setLoading] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [reloadKey, setReloadKey] = useState(0);
 
+    // TABLE SORTING
+
+    const [sorting, setSorting] = useState<SortingState>([]);
+
     const requestIdRef = useRef(0);
 
-    // Fetch payroll only when user has view permission.
+    // FETCH PAYROLL
+
     useEffect(() => {
         const requestId = ++requestIdRef.current;
 
@@ -98,7 +157,6 @@ const Payroll = () => {
 
                 if (requestId !== requestIdRef.current) return;
 
-                // Ignore results if the Super Admin changed companies.
                 if (
                     isSuperAdmin &&
                     useCompanyStore.getState().selectedCompanyId !== selectedCompanyId
@@ -122,7 +180,9 @@ const Payroll = () => {
                         ? (
                               error as {
                                   response?: {
-                                      data?: { message?: string };
+                                      data?: {
+                                          message?: string;
+                                      };
                                   };
                               }
                           ).response?.data?.message
@@ -149,7 +209,8 @@ const Payroll = () => {
         };
     }, [user, canViewPayroll, month, year, isSuperAdmin, selectedCompanyId, reloadKey]);
 
-    // Search employees.
+    // SEARCH FILTER
+
     const filteredEmployees = useMemo(() => {
         const searchValue = search.toLowerCase().trim();
 
@@ -163,6 +224,8 @@ const Payroll = () => {
         );
     }, [payrollData, search]);
 
+    // SELECTION
+
     const filteredEmployeeIds = useMemo(
         () => filteredEmployees.map((employee) => employee.userId),
         [filteredEmployees],
@@ -171,8 +234,7 @@ const Payroll = () => {
     const allFilteredSelected =
         filteredEmployeeIds.length > 0 && filteredEmployeeIds.every((id) => selectedIds.has(id));
 
-    // Select or deselect all filtered employees.
-    const toggleSelectAll = () => {
+    const toggleSelectAll = useCallback(() => {
         if (!canSelectEmployees) return;
 
         setSelectedIds((previous) => {
@@ -186,26 +248,28 @@ const Payroll = () => {
 
             return next;
         });
-    };
+    }, [canSelectEmployees, allFilteredSelected, filteredEmployeeIds]);
 
-    // Select or deselect individual employee.
-    const toggleEmployee = (userId: string) => {
-        if (!canSelectEmployees) return;
+    const toggleEmployee = useCallback(
+        (userId: string) => {
+            if (!canSelectEmployees) return;
 
-        setSelectedIds((previous) => {
-            const next = new Set(previous);
+            setSelectedIds((previous) => {
+                const next = new Set(previous);
 
-            if (next.has(userId)) {
-                next.delete(userId);
-            } else {
-                next.add(userId);
-            }
+                if (next.has(userId)) {
+                    next.delete(userId);
+                } else {
+                    next.add(userId);
+                }
 
-            return next;
-        });
-    };
+                return next;
+            });
+        },
+        [canSelectEmployees],
+    );
+    // SELECTED DRAFT EMPLOYEES
 
-    // Selected draft employees.
     const selectedDraftEmployees = useMemo(
         () =>
             payrollData.filter(
@@ -214,7 +278,8 @@ const Payroll = () => {
         [payrollData, selectedIds],
     );
 
-    // Selected confirmed employees.
+    // SELECTED CONFIRMED EMPLOYEES
+
     const selectedConfirmedEmployees = useMemo(
         () =>
             payrollData.filter(
@@ -233,17 +298,176 @@ const Payroll = () => {
         [selectedConfirmedEmployees],
     );
 
-    // Hide entire page without view permission.
+    // TABLE COLUMNS
+
+    const columns = useMemo<ColumnDef<PayrollSummary>[]>(
+        () => [
+            ...(canSelectEmployees
+                ? [
+                      {
+                          id: "selection",
+                          enableSorting: false,
+                          header: () => (
+                              <button
+                                  type="button"
+                                  onClick={toggleSelectAll}
+                                  disabled={loading || filteredEmployeeIds.length === 0}
+                                  className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors ${
+                                      allFilteredSelected
+                                          ? "border-[var(--themePrimary)] bg-[var(--themePrimary)] text-white"
+                                          : "border-input bg-background"
+                                  }`}
+                                  aria-label="Select all employees"
+                              >
+                                  {allFilteredSelected && <Check className="h-3 w-3" />}
+                              </button>
+                          ),
+                          cell: ({ row }) => {
+                              const employee = row.original;
+                              const isSelected = selectedIds.has(employee.userId);
+
+                              return (
+                                  <button
+                                      type="button"
+                                      onClick={() => toggleEmployee(employee.userId)}
+                                      className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors ${
+                                          isSelected
+                                              ? "border-[var(--themePrimary)] bg-[var(--themePrimary)] text-white"
+                                              : "border-input bg-background"
+                                      }`}
+                                      aria-label={`Select ${getUserName(employee.user)}`}
+                                  >
+                                      {isSelected && <Check className="h-3 w-3" />}
+                                  </button>
+                              );
+                          },
+                      } satisfies ColumnDef<PayrollSummary>,
+                  ]
+                : []),
+
+            {
+                id: "employee",
+                accessorFn: (row) => getUserName(row.user),
+                header: ({ column }) => <SortableHeader column={column} title="Employee" />,
+                cell: ({ row }) => {
+                    const employee = row.original;
+
+                    return (
+                        <div className="flex items-center gap-2">
+                            <UserAvatar user={employee.user} size="sm" />
+
+                            <div>
+                                <p className="font-medium">{getUserName(employee.user)}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {employee.user.employeeCode}
+                                </p>
+                            </div>
+                        </div>
+                    );
+                },
+            },
+            {
+                id: "designation",
+                accessorFn: (row) => row.user.designation ?? "",
+                header: ({ column }) => <SortableHeader column={column} title="Designation" />,
+                cell: ({ row }) => row.original.user.designation ?? "—",
+            },
+            {
+                accessorKey: "grossSalary",
+                header: ({ column }) => <SortableHeader column={column} title="Gross Salary" />,
+                cell: ({ row }) => formatCurrency(row.original.grossSalary),
+            },
+            {
+                accessorKey: "totalWorkingDays",
+                header: ({ column }) => <SortableHeader column={column} title="Working Days" />,
+            },
+            {
+                accessorKey: "holidayDays",
+                header: ({ column }) => <SortableHeader column={column} title="Holiday Days" />,
+                cell: ({ row }) => (
+                    <Badge variant="secondary">{row.original.holidayDays || 0}</Badge>
+                ),
+            },
+            {
+                accessorKey: "presentDays",
+                header: ({ column }) => <SortableHeader column={column} title="Present Days" />,
+                cell: ({ row }) => `${row.original.presentDays} / ${row.original.totalWorkingDays}`,
+            },
+            {
+                accessorKey: "paidLeaveDays",
+                header: ({ column }) => <SortableHeader column={column} title="Paid Leave" />,
+            },
+            {
+                accessorKey: "unpaidLeaveDays",
+                header: ({ column }) => <SortableHeader column={column} title="Unpaid Leave" />,
+                cell: ({ row }) => (
+                    <Badge variant={row.original.unpaidLeaveDays > 0 ? "destructive" : "secondary"}>
+                        {row.original.unpaidLeaveDays} days
+                    </Badge>
+                ),
+            },
+            {
+                accessorKey: "absentDays",
+                header: ({ column }) => <SortableHeader column={column} title="Absent Days" />,
+            },
+            {
+                accessorKey: "deductionAmount",
+                header: ({ column }) => <SortableHeader column={column} title="Deduction" />,
+                cell: ({ row }) => formatCurrency(row.original.deductionAmount),
+            },
+            {
+                accessorKey: "netSalary",
+                header: ({ column }) => <SortableHeader column={column} title="Net Salary" />,
+                cell: ({ row }) => (
+                    <span className="font-semibold">{formatCurrency(row.original.netSalary)}</span>
+                ),
+            },
+            {
+                accessorKey: "status",
+                header: ({ column }) => <SortableHeader column={column} title="Status" />,
+                cell: ({ row }) => <StatusBadge status={row.original.status} />,
+            },
+        ],
+        [
+            canSelectEmployees,
+            loading,
+            filteredEmployeeIds,
+            allFilteredSelected,
+            selectedIds,
+            toggleEmployee,
+            toggleSelectAll,
+        ],
+    );
+
+    // TANSTACK TABLE
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: filteredEmployees,
+        columns,
+        state: {
+            sorting,
+        },
+        onSortingChange: setSorting,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+    });
+
+    // ACCESS CONTROL
+
     if (!canViewPayroll) return null;
+
+    const columnCount = canSelectEmployees ? 13 : 12;
 
     return (
         <div className="space-y-4 p-1">
-            {/* Page Description */}
+            {/* PAGE DESCRIPTION */}
+
             <div>
                 <p className="text-sm text-muted-foreground">Manage employee salary and payroll</p>
             </div>
 
-            {/* Search */}
+            {/* SEARCH */}
+
             <div className="flex items-center justify-between gap-3">
                 <div className="relative w-full max-w-sm">
                     <Search
@@ -263,7 +487,8 @@ const Payroll = () => {
                 </div>
             </div>
 
-            {/* Payroll Filters and Actions */}
+            {/* PAYROLL FILTERS AND ACTIONS */}
+
             <PayrollTable
                 selectedIds={selectedIds}
                 month={month}
@@ -278,56 +503,40 @@ const Payroll = () => {
                 onActionComplete={() => setReloadKey((previous) => previous + 1)}
             />
 
-            {/* Company Selection Message */}
+            {/* COMPANY SELECTION MESSAGE */}
+
             {isSuperAdmin && !selectedCompanyId && (
                 <p className="text-sm text-muted-foreground">
                     Please select a company to view payroll.
                 </p>
             )}
 
-            {/* Employee Payroll Table */}
+            {/* EMPLOYEE PAYROLL TABLE */}
+
             <div className="grid w-full grid-cols-1 overflow-x-auto rounded border bg-card">
                 <Table className="table-auto">
                     <TableHeader className="bg-muted">
-                        <TableRow>
-                            {canSelectEmployees && (
-                                <TableHead className="w-[50px]">
-                                    <button
-                                        type="button"
-                                        onClick={toggleSelectAll}
-                                        disabled={loading || filteredEmployeeIds.length === 0}
-                                        className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors ${
-                                            allFilteredSelected
-                                                ? "border-[var(--themePrimary)] bg-[var(--themePrimary)] text-white"
-                                                : "border-input bg-background"
-                                        }`}
-                                        aria-label="Select all employees"
-                                    >
-                                        {allFilteredSelected && <Check className="h-3 w-3" />}
-                                    </button>
-                                </TableHead>
-                            )}
-
-                            <TableHead>Employee</TableHead>
-                            <TableHead>Designation</TableHead>
-                            <TableHead>Gross Salary</TableHead>
-                            <TableHead>Working Days</TableHead>
-                            <TableHead>Holiday Days</TableHead>
-                            <TableHead>Present Days</TableHead>
-                            <TableHead>Paid Leave</TableHead>
-                            <TableHead>Unpaid Leave</TableHead>
-                            <TableHead>Absent Days</TableHead>
-                            <TableHead>Deduction</TableHead>
-                            <TableHead>Net Salary</TableHead>
-                            <TableHead>Status</TableHead>
-                        </TableRow>
+                        {table.getHeaderGroups().map((headerGroup) => (
+                            <TableRow key={headerGroup.id}>
+                                {headerGroup.headers.map((header) => (
+                                    <TableHead key={header.id}>
+                                        {header.isPlaceholder
+                                            ? null
+                                            : flexRender(
+                                                  header.column.columnDef.header,
+                                                  header.getContext(),
+                                              )}
+                                    </TableHead>
+                                ))}
+                            </TableRow>
+                        ))}
                     </TableHeader>
 
                     <TableBody>
                         {loading ? (
                             <TableRow>
                                 <TableCell
-                                    colSpan={canSelectEmployees ? 13 : 12}
+                                    colSpan={columnCount}
                                     className="py-8 text-center text-muted-foreground"
                                 >
                                     <div className="flex items-center justify-center gap-2">
@@ -336,10 +545,10 @@ const Payroll = () => {
                                     </div>
                                 </TableCell>
                             </TableRow>
-                        ) : filteredEmployees.length === 0 ? (
+                        ) : table.getRowModel().rows.length === 0 ? (
                             <TableRow>
                                 <TableCell
-                                    colSpan={canSelectEmployees ? 13 : 12}
+                                    colSpan={columnCount}
                                     className="py-8 text-center text-muted-foreground"
                                 >
                                     {isSuperAdmin && !selectedCompanyId
@@ -348,95 +557,23 @@ const Payroll = () => {
                                 </TableCell>
                             </TableRow>
                         ) : (
-                            filteredEmployees.map((employee) => {
-                                const isSelected = selectedIds.has(employee.userId);
-
-                                return (
-                                    <TableRow
-                                        key={employee.userId}
-                                        className={isSelected ? "bg-muted/50" : ""}
-                                    >
-                                        {canSelectEmployees && (
-                                            <TableCell>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => toggleEmployee(employee.userId)}
-                                                    className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors ${
-                                                        isSelected
-                                                            ? "border-[var(--themePrimary)] bg-[var(--themePrimary)] text-white"
-                                                            : "border-input bg-background"
-                                                    }`}
-                                                    aria-label={`Select ${getUserName(employee.user)}`}
-                                                >
-                                                    {isSelected && <Check className="h-3 w-3" />}
-                                                </button>
-                                            </TableCell>
-                                        )}
-
-                                        <TableCell>
-                                            <div className="flex items-center gap-2">
-                                                <UserAvatar user={employee.user} size="sm" />
-                                                <div>
-                                                    <p className="font-medium">
-                                                        {getUserName(employee.user)}
-                                                    </p>
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {employee.user.employeeCode}
-                                                    </p>
-                                                </div>
-                                            </div>
+                            table.getRowModel().rows.map((row) => (
+                                <TableRow
+                                    key={row.id}
+                                    className={
+                                        selectedIds.has(row.original.userId) ? "bg-muted/50" : ""
+                                    }
+                                >
+                                    {row.getVisibleCells().map((cell) => (
+                                        <TableCell key={cell.id}>
+                                            {flexRender(
+                                                cell.column.columnDef.cell,
+                                                cell.getContext(),
+                                            )}
                                         </TableCell>
-
-                                        <TableCell>{employee.user.designation ?? "—"}</TableCell>
-
-                                        <TableCell>
-                                            {formatCurrency(employee.grossSalary)}
-                                        </TableCell>
-
-                                        <TableCell>{employee.totalWorkingDays}</TableCell>
-
-                                        <TableCell>
-                                            <Badge variant="secondary">
-                                                {employee.holidayDays || 0}
-                                            </Badge>
-                                        </TableCell>
-
-                                        <TableCell>
-                                            {employee.presentDays} / {employee.totalWorkingDays}
-                                        </TableCell>
-
-                                        <TableCell>{employee.paidLeaveDays}</TableCell>
-
-                                        <TableCell>
-                                            <Badge
-                                                variant={
-                                                    employee.unpaidLeaveDays > 0
-                                                        ? "destructive"
-                                                        : "secondary"
-                                                }
-                                            >
-                                                {employee.unpaidLeaveDays} days
-                                            </Badge>
-                                        </TableCell>
-
-                                        <TableCell>{employee.absentDays}</TableCell>
-
-                                        <TableCell>
-                                            {formatCurrency(employee.deductionAmount)}
-                                        </TableCell>
-
-                                        <TableCell>
-                                            <span className="font-semibold">
-                                                {formatCurrency(employee.netSalary)}
-                                            </span>
-                                        </TableCell>
-
-                                        <TableCell>
-                                            <StatusBadge status={employee.status} />
-                                        </TableCell>
-                                    </TableRow>
-                                );
-                            })
+                                    ))}
+                                </TableRow>
+                            ))
                         )}
                     </TableBody>
                 </Table>

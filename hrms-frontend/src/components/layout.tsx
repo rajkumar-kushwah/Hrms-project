@@ -14,7 +14,7 @@ import {
 import { Outlet, Link, useLocation } from "react-router-dom";
 
 import { useAuthStore } from "@/store/auth.store";
-import { ProfileDropdown } from "../profile/ProfileDropdown";
+import { ProfileDropdown } from "../pages/profile/ProfileDropdown";
 import { formatRole } from "@/utilis/roleUtils";
 
 export default function Layout() {

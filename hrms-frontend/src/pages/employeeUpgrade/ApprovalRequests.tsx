@@ -10,8 +10,21 @@ import {
     AlertCircle,
     CheckCircle2,
     History,
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
 } from "lucide-react";
 import { toast } from "sonner";
+
+import {
+    flexRender,
+    getCoreRowModel,
+    getPaginationRowModel,
+    getSortedRowModel,
+    useReactTable,
+} from "@tanstack/react-table";
+
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
 
 import { getUpgradeRequests, actOnUpgradeRequest } from "@/services/employeeUpgrade.service";
 
@@ -95,12 +108,30 @@ const MODULE_NAME = "upgrade_approvals";
 // Helpers
 // --------------------------------------------------
 
-const getRequestArray = (response: any): UpgradeRequest[] => {
-    const body = response?.data;
+const getRequestArray = (response: unknown): UpgradeRequest[] => {
+    const body = (
+        response as {
+            data?: {
+                data?: unknown;
+            };
+        }
+    )?.data;
 
-    if (Array.isArray(body?.data)) return body.data;
-    if (Array.isArray(body?.data?.data)) return body.data.data;
-    if (Array.isArray(body)) return body;
+    if (Array.isArray(body?.data)) {
+        return body.data as UpgradeRequest[];
+    }
+
+    if (
+        body?.data &&
+        typeof body.data === "object" &&
+        Array.isArray((body.data as { data?: unknown }).data)
+    ) {
+        return (body.data as { data: UpgradeRequest[] }).data;
+    }
+
+    if (Array.isArray(body)) {
+        return body as UpgradeRequest[];
+    }
 
     return [];
 };
@@ -211,6 +242,58 @@ const getApprovalDecision = (status: string) => {
 };
 
 // --------------------------------------------------
+// Current User Approval Records
+// --------------------------------------------------
+
+const getMyApprovals = (request: UpgradeRequest) => {
+    return [...(request.myApprovals ?? [])].sort((a, b) => b.sequence - a.sequence);
+};
+
+const getMyLatestApproval = (request: UpgradeRequest) => {
+    return getMyApprovals(request)[0];
+};
+
+const getErrorMessage = (error: unknown): string | undefined => {
+    if (typeof error === "string") {
+        return error;
+    }
+
+    if (!error || typeof error !== "object") {
+        return undefined;
+    }
+
+    const err = error as {
+        message?: string;
+        response?: {
+            data?: {
+                message?: string | string[];
+                error?: string;
+                errors?: string[];
+                data?: {
+                    message?: string;
+                };
+            };
+        };
+    };
+
+    const responseData = err.response?.data;
+    const backendMessage = responseData?.message;
+
+    if (Array.isArray(backendMessage)) {
+        return backendMessage[0];
+    }
+
+    return (
+        backendMessage ||
+        responseData?.error ||
+        responseData?.data?.message ||
+        responseData?.errors?.[0] ||
+        err.message ||
+        undefined
+    );
+};
+
+// --------------------------------------------------
 // Component
 // --------------------------------------------------
 
@@ -242,54 +325,16 @@ const ApprovalRequests = () => {
 
     const [actionLoading, setActionLoading] = useState<ActionType | null>(null);
 
+    const [sorting, setSorting] = useState<SortingState>([{ id: "createdAt", desc: true }]);
+
+    const [pageSize, setPageSize] = useState(10);
+
     // --------------------------------------------------
     // Fetch Approval Requests
     // --------------------------------------------------
 
-    const getErrorMessage = (error: unknown): string | undefined => {
-        if (typeof error === "string") {
-            return error;
-        }
-
-        if (!error || typeof error !== "object") {
-            return undefined;
-        }
-
-        const err = error as {
-            message?: string;
-            response?: {
-                data?: {
-                    message?: string | string[];
-                    error?: string;
-                    errors?: string[];
-                    data?: {
-                        message?: string;
-                    };
-                };
-            };
-        };
-
-        const responseData = err.response?.data;
-        const backendMessage = responseData?.message;
-
-        if (Array.isArray(backendMessage)) {
-            return backendMessage[0];
-        }
-
-        return (
-            backendMessage ||
-            responseData?.error ||
-            responseData?.data?.message ||
-            responseData?.errors?.[0] ||
-            err.message ||
-            undefined
-        );
-    };
-
     const fetchRequests = useCallback(async () => {
         if (isSuperAdmin || !canViewApproval || !companyId) {
-            setRequests([]);
-            setSelectedRequest(null);
             return;
         }
 
@@ -307,7 +352,7 @@ const ApprovalRequests = () => {
 
                 return list.find((request) => request.id === previous.id) ?? null;
             });
-        } catch (error: any) {
+        } catch (error: unknown) {
             setRequests([]);
             setSelectedRequest(null);
 
@@ -340,18 +385,6 @@ const ApprovalRequests = () => {
             );
         });
     }, [requests, search]);
-
-    // --------------------------------------------------
-    // Current User Approval Records
-    // --------------------------------------------------
-
-    const getMyApprovals = (request: UpgradeRequest) => {
-        return [...(request.myApprovals ?? [])].sort((a, b) => b.sequence - a.sequence);
-    };
-
-    const getMyLatestApproval = (request: UpgradeRequest) => {
-        return getMyApprovals(request)[0];
-    };
 
     // --------------------------------------------------
     // Status Badges
@@ -463,6 +496,7 @@ const ApprovalRequests = () => {
             <div className="space-y-3">
                 <div className="flex items-center gap-2">
                     <History className="h-4 w-4 text-muted-foreground" />
+
                     <h3 className="font-semibold">My Approval History</h3>
                 </div>
 
@@ -541,7 +575,7 @@ const ApprovalRequests = () => {
             setSelectedRequest(null);
 
             await fetchRequests();
-        } catch (error: any) {
+        } catch (error: unknown) {
             toast.error(
                 getErrorMessage(error) ??
                     `Unable to ${action.toLowerCase().replace("_", " ")} request`,
@@ -552,6 +586,169 @@ const ApprovalRequests = () => {
     };
 
     const isProcessing = actionLoading !== null;
+
+    // --------------------------------------------------
+    // TanStack Table Columns
+    // --------------------------------------------------
+
+    const columns = useMemo<ColumnDef<UpgradeRequest>[]>(() => {
+        const sortableHeader =
+            (label: string) =>
+            ({
+                column,
+            }: {
+                column: import("@tanstack/react-table").Column<UpgradeRequest, unknown>;
+            }) => {
+                const sorted = column.getIsSorted();
+
+                return (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-3 h-8"
+                        onClick={() => column.toggleSorting(sorted === "asc")}
+                    >
+                        {label}
+
+                        {sorted === "asc" ? (
+                            <ArrowUp className="ml-2 h-4 w-4" />
+                        ) : sorted === "desc" ? (
+                            <ArrowDown className="ml-2 h-4 w-4" />
+                        ) : (
+                            <ArrowUpDown className="ml-2 h-4 w-4 opacity-50" />
+                        )}
+                    </Button>
+                );
+            };
+
+        const tableColumns: ColumnDef<UpgradeRequest>[] = [
+            {
+                id: "employee",
+                accessorFn: (row) => row.employee?.name ?? "",
+                header: sortableHeader("Employee"),
+                cell: ({ row }) => (
+                    <div>
+                        <div className="font-medium">
+                            {row.original.employee?.name ?? "Employee"}
+                        </div>
+
+                        <div className="text-xs text-muted-foreground">
+                            {row.original.employee?.employeeCode ?? "—"}
+                        </div>
+                    </div>
+                ),
+            },
+            {
+                accessorKey: "upgradeType",
+                header: sortableHeader("Upgrade Type"),
+                cell: ({ row }) => (
+                    <Badge variant="outline">{getUpgradeTypeLabel(row.original.upgradeType)}</Badge>
+                ),
+            },
+            {
+                id: "requestedBy",
+                accessorFn: (row) => row.requestedBy?.name ?? "",
+                header: sortableHeader("Requested By"),
+                cell: ({ row }) => row.original.requestedBy?.name ?? "—",
+            },
+            {
+                id: "effectiveDate",
+                accessorFn: (row) =>
+                    row.effectiveDate ? new Date(row.effectiveDate).getTime() : 0,
+                header: sortableHeader("Effective Date"),
+                cell: ({ row }) => formatDate(row.original.effectiveDate),
+            },
+            {
+                accessorKey: "status",
+                header: sortableHeader("Status"),
+                cell: ({ row }) => getStatusBadge(row.original.status),
+            },
+        ];
+
+        if (activeView === "COMPLETED") {
+            tableColumns.push(
+                {
+                    id: "myDecision",
+                    accessorFn: (row) => getMyLatestApproval(row)?.status ?? "",
+                    header: sortableHeader("My Decision"),
+                    cell: ({ row }) => {
+                        const approval = getMyLatestApproval(row.original);
+
+                        return approval ? (
+                            getDecisionBadge(approval.status)
+                        ) : (
+                            <Badge variant="outline">No Decision</Badge>
+                        );
+                    },
+                },
+                {
+                    id: "comments",
+                    accessorFn: (row) => getMyLatestApproval(row)?.comments ?? "",
+                    header: sortableHeader("Comments"),
+                    cell: ({ row }) => {
+                        const value = getMyLatestApproval(row.original)?.comments;
+
+                        return (
+                            <span
+                                className="block max-w-[220px] truncate text-sm text-muted-foreground"
+                                title={value ?? ""}
+                            >
+                                {value || "—"}
+                            </span>
+                        );
+                    },
+                },
+            );
+        }
+
+        if (activeView === "PENDING" && canEditApproval) {
+            tableColumns.push({
+                id: "actions",
+                header: () => <div className="text-right">Action</div>,
+                enableSorting: false,
+                cell: ({ row }) => (
+                    <div className="text-right">
+                        <Button
+                            className="cursor-pointer"
+                            size="sm"
+                            variant="add"
+                            onClick={() => {
+                                setSelectedRequest(row.original);
+                                setComments("");
+                            }}
+                        >
+                            <Eye className="mr-2 h-4 w-4" />
+                            Review
+                        </Button>
+                    </div>
+                ),
+            });
+        }
+
+        return tableColumns;
+    }, [activeView, canEditApproval]);
+
+    // --------------------------------------------------
+    // TanStack Table
+    // --------------------------------------------------
+
+    // eslint-disable-next-line react-hooks/incompatible-library
+    const table = useReactTable({
+        data: filteredRequests,
+        columns,
+        state: {
+            sorting,
+            pagination: {
+                pageIndex: 0,
+                pageSize,
+            },
+        },
+        onSortingChange: setSorting,
+        getCoreRowModel: getCoreRowModel(),
+        getSortedRowModel: getSortedRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+    });
 
     // --------------------------------------------------
     // Permission Guard
@@ -663,6 +860,8 @@ const ApprovalRequests = () => {
                                 setActiveView("PENDING");
                                 setSelectedRequest(null);
                                 setComments("");
+                                setSearch("");
+                                setSorting([{ id: "createdAt", desc: true }]);
                             }}
                         >
                             <Clock className="mr-2 h-4 w-4" />
@@ -677,6 +876,8 @@ const ApprovalRequests = () => {
                                 setActiveView("COMPLETED");
                                 setSelectedRequest(null);
                                 setComments("");
+                                setSearch("");
+                                setSorting([{ id: "createdAt", desc: true }]);
                             }}
                         >
                             <CheckCircle2 className="mr-2 h-4 w-4" />
@@ -689,7 +890,9 @@ const ApprovalRequests = () => {
 
                         <Input
                             value={search}
-                            onChange={(event) => setSearch(event.target.value)}
+                            onChange={(event) => {
+                                setSearch(event.target.value);
+                            }}
                             placeholder="Search employee..."
                             className="pl-9"
                         />
@@ -709,117 +912,27 @@ const ApprovalRequests = () => {
                         <div className="overflow-x-auto">
                             <Table>
                                 <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Employee</TableHead>
-                                        <TableHead>Upgrade Type</TableHead>
-                                        <TableHead>Requested By</TableHead>
-                                        <TableHead>Effective Date</TableHead>
-                                        <TableHead>Status</TableHead>
-
-                                        {activeView === "COMPLETED" && (
-                                            <>
-                                                <TableHead>My Decision</TableHead>
-                                                <TableHead>Comments</TableHead>
-                                            </>
-                                        )}
-
-                                        {activeView === "PENDING" && canEditApproval && (
-                                            <TableHead className="text-right">Action</TableHead>
-                                        )}
-                                    </TableRow>
+                                    {table.getHeaderGroups().map((headerGroup) => (
+                                        <TableRow key={headerGroup.id}>
+                                            {headerGroup.headers.map((header) => (
+                                                <TableHead key={header.id}>
+                                                    {header.isPlaceholder
+                                                        ? null
+                                                        : flexRender(
+                                                              header.column.columnDef.header,
+                                                              header.getContext(),
+                                                          )}
+                                                </TableHead>
+                                            ))}
+                                        </TableRow>
+                                    ))}
                                 </TableHeader>
 
                                 <TableBody>
-                                    {filteredRequests.map((request) => {
-                                        const latestApproval = getMyLatestApproval(request);
-
-                                        return (
-                                            <TableRow key={request.id}>
-                                                <TableCell>
-                                                    <div className="font-medium">
-                                                        {request.employee?.name ?? "Employee"}
-                                                    </div>
-
-                                                    <div className="text-xs text-muted-foreground">
-                                                        {request.employee?.employeeCode ?? "—"}
-                                                    </div>
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    <Badge variant="outline">
-                                                        {getUpgradeTypeLabel(request.upgradeType)}
-                                                    </Badge>
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    {request.requestedBy?.name ?? "—"}
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    {formatDate(request.effectiveDate)}
-                                                </TableCell>
-
-                                                <TableCell>
-                                                    {getStatusBadge(request.status)}
-                                                </TableCell>
-
-                                                {activeView === "COMPLETED" && (
-                                                    <>
-                                                        <TableCell>
-                                                            {latestApproval ? (
-                                                                getDecisionBadge(
-                                                                    latestApproval.status,
-                                                                )
-                                                            ) : (
-                                                                <Badge variant="outline">
-                                                                    No Decision
-                                                                </Badge>
-                                                            )}
-                                                        </TableCell>
-
-                                                        <TableCell className="max-w-[220px]">
-                                                            <span
-                                                                className="block truncate text-sm text-muted-foreground"
-                                                                title={
-                                                                    latestApproval?.comments ?? ""
-                                                                }
-                                                            >
-                                                                {latestApproval?.comments || "—"}
-                                                            </span>
-                                                        </TableCell>
-                                                    </>
-                                                )}
-
-                                                {activeView === "PENDING" && canEditApproval && (
-                                                    <TableCell className="text-right">
-                                                        <Button
-                                                            className="cursor-pointer"
-                                                            size="sm"
-                                                            variant="add"
-                                                            onClick={() => {
-                                                                setSelectedRequest(request);
-                                                                setComments("");
-                                                            }}
-                                                        >
-                                                            <Eye className="mr-2 h-4 w-4" />
-                                                            Review
-                                                        </Button>
-                                                    </TableCell>
-                                                )}
-                                            </TableRow>
-                                        );
-                                    })}
-
-                                    {!filteredRequests.length && (
+                                    {table.getRowModel().rows.length === 0 ? (
                                         <TableRow>
                                             <TableCell
-                                                colSpan={
-                                                    5 +
-                                                    (activeView === "COMPLETED" ? 2 : 0) +
-                                                    (activeView === "PENDING" && canEditApproval
-                                                        ? 1
-                                                        : 0)
-                                                }
+                                                colSpan={columns.length}
                                                 className="h-28 text-center"
                                             >
                                                 <div className="flex flex-col items-center gap-2 text-muted-foreground">
@@ -833,11 +946,75 @@ const ApprovalRequests = () => {
                                                 </div>
                                             </TableCell>
                                         </TableRow>
+                                    ) : (
+                                        table.getRowModel().rows.map((row) => (
+                                            <TableRow key={row.id}>
+                                                {row.getVisibleCells().map((cell) => (
+                                                    <TableCell key={cell.id}>
+                                                        {flexRender(
+                                                            cell.column.columnDef.cell,
+                                                            cell.getContext(),
+                                                        )}
+                                                    </TableCell>
+                                                ))}
+                                            </TableRow>
+                                        ))
                                     )}
                                 </TableBody>
                             </Table>
                         </div>
                     )}
+
+                    {/* Pagination */}
+
+                    <div className="mt-4 flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-center gap-3">
+                            <p className="text-xs text-muted-foreground">
+                                Showing {table.getRowModel().rows.length} of{" "}
+                                {filteredRequests.length} records
+                            </p>
+
+                            <select
+                                value={pageSize}
+                                onChange={(event) => setPageSize(Number(event.target.value))}
+                                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                            >
+                                {[10, 25, 50, 100].map((size) => (
+                                    <option key={size} value={size}>
+                                        {size} / page
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={!table.getCanPreviousPage()}
+                                onClick={() => table.previousPage()}
+                            >
+                                Previous
+                            </Button>
+
+                            <span className="text-xs text-muted-foreground">
+                                {table.getPageCount() === 0
+                                    ? 0
+                                    : table.getState().pagination.pageIndex + 1}
+                                {" / "}
+                                {table.getPageCount()}
+                            </span>
+
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={!table.getCanNextPage()}
+                                onClick={() => table.nextPage()}
+                            >
+                                Next
+                            </Button>
+                        </div>
+                    </div>
                 </CardContent>
             </Card>
 
