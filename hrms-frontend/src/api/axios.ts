@@ -1,3 +1,4 @@
+
 import axios from "axios";
 
 type ApiError = Error & {
@@ -31,7 +32,6 @@ api.interceptors.response.use(
             return Promise.reject(error);
         }
 
-        // Server unreachable / Network error
         if (!error.response) {
             return Promise.reject(
                 new Error(
