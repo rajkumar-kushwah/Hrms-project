@@ -10,10 +10,11 @@ import {
     type SortingState,
 } from "@tanstack/react-table";
 import {
-    ChevronDown,
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
     ChevronLeft,
     ChevronRight,
-    ChevronUp,
     FileSpreadsheet,
     RefreshCw,
     Search,
@@ -149,6 +150,14 @@ const fitColumns = (rows: Record<string, string | number>[]) => {
     }));
 };
 
+// TABLE STYLES
+
+const TABLE_HEADER_CLASS =
+    "h-10 whitespace-nowrap border-b border-white/10 bg-[#26312b] px-3 text-left text-xs font-semibold text-white";
+
+const TABLE_CELL_CLASS =
+    "whitespace-nowrap border-b border-border/60 px-3 py-2.5 text-left align-middle text-sm";
+
 // STATUS
 
 const STATUS_CLASSES: Record<PayrollStatus, string> = {
@@ -158,7 +167,9 @@ const STATUS_CLASSES: Record<PayrollStatus, string> = {
 };
 
 const StatusBadge = ({ status }: { status: PayrollStatus }) => (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASSES[status]}`}>
+    <span
+        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_CLASSES[status]}`}
+    >
         {status}
     </span>
 );
@@ -179,16 +190,17 @@ const SortableHeader = <TData, TValue = unknown>({
             type="button"
             variant="ghost"
             size="sm"
-            className="-ml-3 h-8 gap-1 px-3 font-semibold"
+            className="h-auto justify-start gap-1 rounded-none px-0 py-0 text-left text-xs font-semibold text-white hover:bg-transparent hover:text-white"
             onClick={() => column.toggleSorting(sorted === "asc")}
         >
             {label}
+
             {sorted === "asc" ? (
-                <ChevronUp className="h-3.5 w-3.5" />
+                <ArrowUp className="h-3.5 w-3.5 shrink-0" />
             ) : sorted === "desc" ? (
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ArrowDown className="h-3.5 w-3.5 shrink-0" />
             ) : (
-                <ChevronDown className="h-3.5 w-3.5 opacity-30" />
+                <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
             )}
         </Button>
     );
@@ -205,38 +217,34 @@ const BRANCH_COLUMNS: ColumnDef<GroupTotals>[] = [
     {
         accessorKey: "employeeCount",
         header: ({ column }) => <SortableHeader column={column} label="Employees" />,
-        cell: ({ row }) => <div className="text-right">{row.original.employeeCount}</div>,
+        cell: ({ row }) => row.original.employeeCount,
     },
     {
         accessorKey: "totalGross",
         header: ({ column }) => <SortableHeader column={column} label="Gross" />,
-        cell: ({ row }) => (
-            <div className="text-right">{formatCurrency(row.original.totalGross)}</div>
-        ),
+        cell: ({ row }) => formatCurrency(row.original.totalGross),
     },
     {
         accessorKey: "totalEarned",
         header: ({ column }) => <SortableHeader column={column} label="Earned" />,
-        cell: ({ row }) => (
-            <div className="text-right">{formatCurrency(row.original.totalEarned)}</div>
-        ),
+        cell: ({ row }) => formatCurrency(row.original.totalEarned),
     },
     {
         accessorKey: "totalDeduction",
         header: ({ column }) => <SortableHeader column={column} label="Deduction" />,
         cell: ({ row }) => (
-            <div className="text-right text-red-600">
+            <span className="font-medium text-red-600">
                 {formatCurrency(row.original.totalDeduction)}
-            </div>
+            </span>
         ),
     },
     {
         accessorKey: "totalNet",
         header: ({ column }) => <SortableHeader column={column} label="Net Payable" />,
         cell: ({ row }) => (
-            <div className="text-right font-semibold text-green-600">
+            <span className="font-semibold text-green-600">
                 {formatCurrency(row.original.totalNet)}
-            </div>
+            </span>
         ),
     },
 ];
@@ -249,10 +257,10 @@ const EMPLOYEE_COLUMNS: ColumnDef<EmployeeRow>[] = [
             const employee = row.original;
 
             return (
-                <div className="flex items-center gap-2 whitespace-nowrap">
+                <div className="flex min-w-[190px] items-center gap-2.5">
                     <UserAvatar user={employee} size="sm" />
-                    <div>
-                        <span className="font-medium">{employee.name}</span>
+                    <div className="min-w-0">
+                        <p className="whitespace-nowrap font-medium">{employee.name}</p>
                         <p className="text-xs text-muted-foreground">
                             {employee.employeeCode || "-"}
                         </p>
@@ -276,44 +284,36 @@ const EMPLOYEE_COLUMNS: ColumnDef<EmployeeRow>[] = [
     {
         accessorKey: "gross",
         header: ({ column }) => <SortableHeader column={column} label="Gross" />,
-        cell: ({ row }) => (
-            <div className="whitespace-nowrap text-right">{formatCurrency(row.original.gross)}</div>
-        ),
+        cell: ({ row }) => formatCurrency(row.original.gross),
     },
     {
         accessorKey: "earned",
         header: ({ column }) => <SortableHeader column={column} label="Earned" />,
-        cell: ({ row }) => (
-            <div className="whitespace-nowrap text-right">
-                {formatCurrency(row.original.earned)}
-            </div>
-        ),
+        cell: ({ row }) => formatCurrency(row.original.earned),
     },
     {
         accessorKey: "perDaySalary",
         header: ({ column }) => <SortableHeader column={column} label="Per Day Salary" />,
         cell: ({ row }) => (
-            <div className="whitespace-nowrap text-right text-green-600">
+            <span className="font-medium text-green-600">
                 {formatCurrency(row.original.perDaySalary)}
-            </div>
+            </span>
         ),
     },
     {
         accessorKey: "deduction",
         header: ({ column }) => <SortableHeader column={column} label="Deduction" />,
         cell: ({ row }) => (
-            <div className="whitespace-nowrap text-right text-red-600">
+            <span className="font-medium text-red-600">
                 {formatCurrency(row.original.deduction)}
-            </div>
+            </span>
         ),
     },
     {
         accessorKey: "net",
         header: ({ column }) => <SortableHeader column={column} label="Net" />,
         cell: ({ row }) => (
-            <div className="whitespace-nowrap text-right font-semibold text-green-600">
-                {formatCurrency(row.original.net)}
-            </div>
+            <span className="font-semibold text-green-600">{formatCurrency(row.original.net)}</span>
         ),
     },
     {
@@ -415,12 +415,16 @@ const PayrollReport = () => {
                 setReport(null);
             }
         } finally {
-            if (requestId === requestIdRef.current) setLoading(false);
+            if (requestId === requestIdRef.current) {
+                setLoading(false);
+            }
         }
     }, [canViewPayrollReport, isSuperAdmin, selectedCompanyId, month, year]);
 
     React.useEffect(() => {
-        if (canViewPayrollReport) void loadReport();
+        if (canViewPayrollReport) {
+            void loadReport();
+        }
     }, [canViewPayrollReport, loadReport]);
 
     // FILTER EMPLOYEES
@@ -440,6 +444,7 @@ const PayrollReport = () => {
     }, [report, search]);
 
     // TANSTACK TABLES
+
     // eslint-disable-next-line react-hooks/incompatible-library
     const branchTable = useReactTable({
         data: report?.byBranch ?? [],
@@ -450,8 +455,7 @@ const PayrollReport = () => {
         getSortedRowModel: getSortedRowModel(),
     });
 
-    // TanStack Table returns APIs that React Compiler cannot safely memoize.
-
+    
     const employeeTable = useReactTable({
         data: filteredEmployees,
         columns: EMPLOYEE_COLUMNS,
@@ -653,6 +657,8 @@ const PayrollReport = () => {
         }
     };
 
+    // FILTER ACTIONS
+
     const clearFilters = () => {
         setSearch("");
         employeeTable.setPageIndex(0);
@@ -693,6 +699,7 @@ const PayrollReport = () => {
                                     }
                                 />
                             </SelectTrigger>
+
                             <SelectContent position="popper">
                                 {companies.map((company) => (
                                     <SelectItem key={company.id} value={company.id}>
@@ -710,6 +717,7 @@ const PayrollReport = () => {
                         <SelectTrigger className="h-9 w-[135px]">
                             <SelectValue placeholder="Month" />
                         </SelectTrigger>
+
                         <SelectContent position="popper">
                             {MONTHS.map((item) => (
                                 <SelectItem key={item.value} value={String(item.value)}>
@@ -723,6 +731,7 @@ const PayrollReport = () => {
                         <SelectTrigger className="h-9 w-[100px]">
                             <SelectValue placeholder="Year" />
                         </SelectTrigger>
+
                         <SelectContent position="popper">
                             {getYearOptions().map((item) => (
                                 <SelectItem key={item} value={String(item)}>
@@ -771,6 +780,7 @@ const PayrollReport = () => {
                                 <p className="text-xs font-medium text-muted-foreground">
                                     {item.title}
                                 </p>
+
                                 <p
                                     className={`mt-1 text-xl font-bold tracking-tight ${item.className ?? ""}`}
                                 >
@@ -787,6 +797,7 @@ const PayrollReport = () => {
                             <span className="text-xs font-semibold text-muted-foreground">
                                 Payroll Status
                             </span>
+
                             {payrollStatuses.map((item) => (
                                 <span key={item.status} className="flex items-center gap-2 text-sm">
                                     <StatusBadge status={item.status} />
@@ -808,8 +819,8 @@ const PayrollReport = () => {
 
                         <div className="overflow-hidden rounded-lg border bg-card">
                             <div className="overflow-x-auto">
-                                <Table>
-                                    <TableHeader className="bg-muted/60">
+                                <Table className="min-w-[750px]">
+                                    <TableHeader>
                                         {branchTable.getHeaderGroups().map((headerGroup) => (
                                             <TableRow
                                                 key={headerGroup.id}
@@ -818,7 +829,7 @@ const PayrollReport = () => {
                                                 {headerGroup.headers.map((header) => (
                                                     <TableHead
                                                         key={header.id}
-                                                        className="text-right first:text-left"
+                                                        className={TABLE_HEADER_CLASS}
                                                     >
                                                         {header.isPlaceholder
                                                             ? null
@@ -831,15 +842,19 @@ const PayrollReport = () => {
                                             </TableRow>
                                         ))}
                                     </TableHeader>
+
                                     <TableBody>
                                         {branchTable.getRowModel().rows.length ? (
                                             branchTable.getRowModel().rows.map((row) => (
                                                 <TableRow
                                                     key={row.id}
-                                                    className="hover:bg-muted/30"
+                                                    className="bg-background transition-colors hover:bg-muted/50"
                                                 >
                                                     {row.getVisibleCells().map((cell) => (
-                                                        <TableCell key={cell.id}>
+                                                        <TableCell
+                                                            key={cell.id}
+                                                            className={TABLE_CELL_CLASS}
+                                                        >
                                                             {flexRender(
                                                                 cell.column.columnDef.cell,
                                                                 cell.getContext(),
@@ -879,6 +894,7 @@ const PayrollReport = () => {
                         <div className="mb-3 flex flex-wrap gap-2 rounded-lg border bg-card p-3 sm:items-center">
                             <div className="relative">
                                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+
                                 <Input
                                     value={search}
                                     onChange={(event) => {
@@ -886,7 +902,7 @@ const PayrollReport = () => {
                                         employeeTable.setPageIndex(0);
                                     }}
                                     placeholder="Search employee name or code..."
-                                    className="h-9 w-auto pl-9"
+                                    className="h-9 w-full pl-9 sm:w-[300px]"
                                 />
                             </div>
 
@@ -913,15 +929,18 @@ const PayrollReport = () => {
 
                         <div className="overflow-hidden rounded-lg border bg-card">
                             <div className="overflow-x-auto">
-                                <Table>
-                                    <TableHeader className="bg-muted/60">
+                                <Table className="min-w-[1100px]">
+                                    <TableHeader>
                                         {employeeTable.getHeaderGroups().map((headerGroup) => (
                                             <TableRow
                                                 key={headerGroup.id}
                                                 className="hover:bg-transparent"
                                             >
                                                 {headerGroup.headers.map((header) => (
-                                                    <TableHead key={header.id}>
+                                                    <TableHead
+                                                        key={header.id}
+                                                        className={TABLE_HEADER_CLASS}
+                                                    >
                                                         {header.isPlaceholder
                                                             ? null
                                                             : flexRender(
@@ -933,15 +952,19 @@ const PayrollReport = () => {
                                             </TableRow>
                                         ))}
                                     </TableHeader>
+
                                     <TableBody>
                                         {employeeTable.getRowModel().rows.length ? (
                                             employeeTable.getRowModel().rows.map((row) => (
                                                 <TableRow
                                                     key={row.original.userId}
-                                                    className="hover:bg-muted/30"
+                                                    className="bg-background transition-colors hover:bg-muted/50"
                                                 >
                                                     {row.getVisibleCells().map((cell) => (
-                                                        <TableCell key={cell.id}>
+                                                        <TableCell
+                                                            key={cell.id}
+                                                            className={TABLE_CELL_CLASS}
+                                                        >
                                                             {flexRender(
                                                                 cell.column.columnDef.cell,
                                                                 cell.getContext(),
@@ -986,6 +1009,7 @@ const PayrollReport = () => {
                                     <ChevronLeft className="mr-1 h-4 w-4" />
                                     Previous
                                 </Button>
+
                                 <Button
                                     type="button"
                                     variant="outline"
