@@ -3,6 +3,7 @@ import { prisma } from "../config/db.js";
 import bcrypt from "bcrypt";
 import cloudinary from "../config/cloudinary.js";
 import { Readable } from "stream";
+import { logger } from "../config/logger.js";
 
 // Update profile
 export const updateProfileService = async (
@@ -82,7 +83,7 @@ export const uploadProfilePhotoService = async (
           resource_type: "image",
         })
         .catch((error) => {
-          console.error("Old profile photo deletion failed:", error);
+         logger.error({ err: error }, "Old profile photo deletion failed");
         });
     }
 
@@ -169,10 +170,10 @@ export const removeProfilePhotoService = async (userId: string) => {
       );
 
       if (result.result !== "ok" && result.result !== "not found") {
-        console.error("Cloudinary photo deletion failed:", result);
+        logger.error({ err: result }, "Cloudinary photo deletion failed");
       }
     } catch (error) {
-      console.error("Cloudinary photo deletion failed:", error);
+      logger.error({ err: error }, "Cloudinary photo deletion failed");
     }
   }
 

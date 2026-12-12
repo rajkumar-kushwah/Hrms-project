@@ -31,11 +31,17 @@ import type { Request, Response, NextFunction } from "express";
 import attendanceReportRoutes from "./routes/Attendancereport.route.js";
 import leaveReportRoutes from "./routes/leaveReport.routes.js";
 import overtimeRoutes from "./routes/overtimeReport.routes.js";
-import { setIO } from "./config/socket.js";
+import { setIO } from "./sockets/socket.js";
 // import { getRoleName, isAdminRole, isSuperAdminRole } from "./utilis/roleUtils.js";
 import { MODULES } from "./utilis/moduleUtils.js";
 import { isTrustedPlatformAdmin } from "./utilis/platformAdminUtils.js";
 import employeeUpgradeRoutes from "./routes/employeeUpgrade.routes.js";
+import { pinoHttp } from "pino-http";
+import { logger } from "./config/logger.js";
+import { errorHandler } from "./middleware/errorHandler.js";
+import benefitProviderRoutes from "./routes/benefitProvider.routes.js";
+import benefitPlanRoutes from "./routes/benefitPlan.routes.js";
+import benefitEnrollmentRoutes from "./routes/benefitEnrollment.routes.js"
 
 // dotenv.config();
 const app = express();
@@ -72,6 +78,14 @@ app.use(cors({
     credentials: true,
 }));
 
+
+app.use(
+    pinoHttp({
+        logger,
+        autoLogging: true,
+        quietReqLogger: true,
+    }),
+);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));  // parse application/x-www-form-urlencoded
@@ -157,28 +171,22 @@ io.use(async (socket, next) => {
 
 
 io.on("connection", (socket) => {
-    const {
-        userId,
-        companyId,
-        attendancePermission,
-        isTrustedPlatformAdmin: trustedAdmin,
+    const { userId, companyId, attendancePermission, isTrustedPlatformAdmin: trustedAdmin,
     } = socket.data;
 
-    console.log("Authenticated Socket Connected:", {
-        socketId: socket.id,
-        userId,
-        companyId,
-    });
+    logger.info({ socketId: socket.id, userId, companyId, },
+        "Authenticated Socket Connected",
+    );
 
-    // ==========================================
+
     // 1. PRIVATE USER ROOM
-    // ==========================================
+
 
     socket.join(`user:${userId}`);
 
-    // ==========================================
+
     // 2. COMPANY DATA ROOM
-    // ==========================================
+
 
     // Normal users can only join their own company.
     if (companyId) {
@@ -186,9 +194,9 @@ io.on("connection", (socket) => {
         socket.data.dataCompanyId = companyId;
     }
 
-    // ==========================================
+
     // 3. ATTENDANCE COMPANY ROOM
-    // ==========================================
+
 
     if (
         attendancePermission?.canView &&
@@ -199,9 +207,9 @@ io.on("connection", (socket) => {
         socket.data.attendanceCompanyId = companyId;
     }
 
-    // ==========================================
+
     // 4. SUPER ADMIN DATA SUBSCRIPTION
-    // ==========================================
+
 
     socket.on(
         "data:subscribe",
@@ -259,9 +267,9 @@ io.on("connection", (socket) => {
         }
     );
 
-    // ==========================================
+
     // 5. DATA UNSUBSCRIBE
-    // ==========================================
+
 
     socket.on("data:unsubscribe", async () => {
         try {
@@ -287,9 +295,9 @@ io.on("connection", (socket) => {
         }
     });
 
-    // ==========================================
+
     // 6. ATTENDANCE SUBSCRIPTION
-    // ==========================================
+
 
     socket.on(
         "attendance:subscribe",
@@ -363,9 +371,9 @@ io.on("connection", (socket) => {
         }
     );
 
-    // ==========================================
+
     // 7. ATTENDANCE UNSUBSCRIBE
-    // ==========================================
+
 
     socket.on("attendance:unsubscribe", async () => {
         try {
@@ -387,34 +395,16 @@ io.on("connection", (socket) => {
         }
     });
 
-    // ==========================================
+
     // 8. DISCONNECT
-    // ==========================================
+
 
     socket.on("disconnect", (reason) => {
-        console.log("Socket disconnected:", {
-            socketId: socket.id,
-            userId,
-            reason,
-        });
+        logger.info({ socketId: socket.id, userId, reason, },
+            "Socket disconnected",
+        );
     });
 });
-
-
-// This will only run in development mode local machine not in production on render
-if (process.env.NODE_ENV !== "production") {
-    app.use((req, res, next) => {
-        console.log("SESSION CHECK:", {
-            path: req.originalUrl,
-            hasSession: Boolean(req.session),
-            hasUserId: Boolean(req.session?.userId),
-            cookieReceived: Boolean(req.headers.cookie),
-        });
-
-        next();
-    });
-}
-
 
 
 app.get("/", (req, res) => {
@@ -441,11 +431,15 @@ app.use("/api/attendance-report", attendanceReportRoutes);
 app.use("/api/leave-report", leaveReportRoutes);
 app.use("/api/overtime", overtimeRoutes);
 app.use("/api/employee-upgrades", employeeUpgradeRoutes);
+app.use("/api/benefit-providers", benefitProviderRoutes);
+app.use("/api/benefit-plans", benefitPlanRoutes);
+app.use("/api/benefit-enrollments", benefitEnrollmentRoutes)
 
 app.use('/checkin', checkInRouter)
 app.use('/monthly-attendance', monthlyRouter)
 
-
+// Always last
+app.use(errorHandler);
 
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {
     console.error("Global Catch Error:", err);

@@ -12,6 +12,7 @@ import {
     isSuperAdminRole,
     isCompanyAdminRole,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 
 const getRequestedCompanyId = (req: Request): string | undefined => {
@@ -279,7 +280,7 @@ export const updateTemplateItem = async (
             data,
         });
     } catch (error: unknown) {
-        console.error("Update onboarding template error:", error);
+        logger.error({ err: error }, "Update onboarding template failed");
         return sendError(res, error);
     }
 };

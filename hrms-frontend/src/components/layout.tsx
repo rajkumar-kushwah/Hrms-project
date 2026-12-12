@@ -101,6 +101,20 @@ export default function Layout() {
             case "/payroll":
                 return "Payroll";
 
+            case "/benefits":
+                return "Benefits Dashboard";
+
+            case "/benefits/providers":
+                return "Benefit Providers";
+
+            case "/benefits/providers/:id":
+                return "Provider Details"
+
+            case "/benefits/plans":
+                return "Benefit Plans"
+            case "/benefits/enrollments":
+                return "Benefit Enrollments"
+
             case "/reports/payroll":
                 return "Payroll Report";
 
@@ -143,10 +157,10 @@ export default function Layout() {
     const pageTitle = isEmployeeAttendance
         ? "Employee Attendance"
         : isOnboardingDetail
-          ? "Onboarding Detail"
-          : isEmployeeDetail
-            ? "Employee Detail"
-            : getPageTitle();
+            ? "Onboarding Detail"
+            : isEmployeeDetail
+                ? "Employee Detail"
+                : getPageTitle();
 
     return (
         <SidebarProvider>

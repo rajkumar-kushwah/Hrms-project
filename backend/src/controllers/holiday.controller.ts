@@ -9,6 +9,7 @@ import {
     deleteHoliday
 } from "../services/holiday.service.js";
 import { getCompanyId } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 // ─────────────────────────────────────────────
 // Error Message Helper
@@ -64,7 +65,7 @@ export const createHolidayController = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Create Holiday Error:", message);
+        logger.error({ err: message }, "Create holiday failed");
 
         return res.status(400).json({
             success: false,
@@ -99,7 +100,7 @@ export const getHolidaysController = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Get Holidays Error:", message);
+        logger.error({ err: message }, "Get holidays failed");
 
         return res.status(500).json({
             success: false,
@@ -135,7 +136,7 @@ export const getActiveHolidaysController = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Get Active Holidays Error:", message);
+        logger.error({ err: message }, "Get active holidays failed");
 
         return res.status(500).json({
             success: false,
@@ -187,7 +188,7 @@ export const updateHolidayController = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Update Holiday Error:", message);
+        logger.error({ err: message }, "Update holiday failed");
 
         return res.status(400).json({
             success: false,
@@ -222,7 +223,7 @@ export const deactivateHolidayController = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Deactivate Holiday Error:", message);
+        logger.error({ err: message }, "Deactivate holiday failed");
 
         return res.status(400).json({
             success: false,
@@ -257,7 +258,7 @@ export const activateHolidayController = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Activate Holiday Error:", message);
+        logger.error({ err: message }, "Activate holiday failed");
 
         return res.status(400).json({
             success: false,

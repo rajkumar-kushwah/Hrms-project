@@ -23,7 +23,7 @@ import {
 
 import { useAuthStore } from "@/store/auth.store";
 import { getCompanies } from "@/services/company.service";
-import { getLeaveReport } from "@/services/leaveReport.service";
+import { getLeaveReport, exportLeaveReport, } from "@/services/leaveReport.service";
 import { getUserName, isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 
 import type {
@@ -130,61 +130,7 @@ const getCompanyList = (payload: unknown): Company[] => {
     return [];
 };
 
-// CSV EXPORT
 
-const downloadCSV = (items: LeaveReportItem[]) => {
-    if (!items.length) {
-        toast.error("No data available to export.");
-        return;
-    }
-
-    const headers = [
-        "Employee Name",
-        "Employee Code",
-        "Email",
-        "Branch",
-        "Category",
-        "Leave Type",
-        "Start Date",
-        "End Date",
-        "Total Days",
-        "Status",
-        "Applied Date",
-    ];
-
-    const rows = items.map((item) => [
-        getUserName(item.user) ?? "",
-        item.user.employeeCode ?? "",
-        item.user.email,
-        item.user.branch?.name ?? "",
-        item.user.category?.name ?? "",
-        item.leaveType.name,
-        formatDate(item.startDate),
-        formatDate(item.endDate),
-        item.totalDays,
-        item.status,
-        formatDate(item.createdAt),
-    ]);
-
-    const csvContent = [headers, ...rows]
-        .map((row) => row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(","))
-        .join("\n");
-
-    const blob = new Blob(["\uFEFF" + csvContent], {
-        type: "text/csv;charset=utf-8;",
-    });
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "leave-report.csv";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    URL.revokeObjectURL(url);
-};
 
 // TABLE COLUMNS
 
@@ -286,6 +232,8 @@ const LeaveReport = () => {
     const [report, setReport] = useState<LeaveReportResponse | null>(null);
     const [loading, setLoading] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
+
+    const [exporting, setExporting] = useState(false);
 
     // FILTER STATES
 
@@ -495,11 +443,55 @@ const LeaveReport = () => {
         setPage(1);
     };
 
-    const handleExport = () => {
+
+    const handleExport = async () => {
         if (!canViewLeaveReport) return;
 
-        downloadCSV(report?.data ?? []);
+        if (isSuperAdmin && !selectedCompanyId) {
+            toast.error("Please select a company.");
+            return;
+        }
+
+        setExporting(true);
+
+        try {
+            const filters: Partial<LeaveReportFilters> = {
+                ...(startDate ? { startDate } : {}),
+                ...(endDate ? { endDate } : {}),
+                ...(search.trim() ? { search: search.trim() } : {}),
+                ...(status !== "all" ? { status } : {}),
+            };
+
+            const blob = await exportLeaveReport(
+                filters,
+                isSuperAdmin ? selectedCompanyId : undefined,
+            );
+
+            if (!blob.size) {
+                toast.error("No data available to export.");
+                return;
+            }
+
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+
+            link.href = url;
+            link.download = "leave-report.xlsx";
+
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+
+            URL.revokeObjectURL(url);
+
+            toast.success("Leave report exported successfully.");
+        } catch {
+            toast.error("Failed to export leave report.");
+        } finally {
+            setExporting(false);
+        }
     };
+
 
     // PERMISSION CHECK
 
@@ -531,8 +523,8 @@ const LeaveReport = () => {
                                         companiesLoading
                                             ? "Loading companies..."
                                             : companies.length === 0
-                                              ? "No companies available"
-                                              : "Select company"
+                                                ? "No companies available"
+                                                : "Select company"
                                     }
                                 />
                             </SelectTrigger>
@@ -547,16 +539,22 @@ const LeaveReport = () => {
                         </Select>
                     )}
 
+
                     <Button
                         className="cursor-pointer"
                         variant="add"
                         size="sm"
-                        onClick={handleExport}
-                        disabled={!report?.data.length || loading}
+                        onClick={() => void handleExport()}
+                        disabled={exporting || loading || !report?.pagination.total}
                     >
-                        <Download className="mr-2 h-4 w-4" />
-                        Export CSV
+                        {exporting ? (
+                            <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                            <Download className="mr-2 h-4 w-4" />
+                        )}
+                        {exporting ? "Exporting..." : "Export Excel"}
                     </Button>
+
 
                     <Button
                         className="cursor-pointer"

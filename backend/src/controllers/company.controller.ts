@@ -5,6 +5,7 @@ import {
     getRoleName,
     isSuperAdminRole,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 // create company controller
 export const createCompany = async (req: Request, res: Response) => {
@@ -17,7 +18,7 @@ export const createCompany = async (req: Request, res: Response) => {
             data: company,
         });
     } catch (Error: any) {
-        console.error(Error);
+        logger.error({ err: Error }, "Company operation failed");
         res.status(400).json({
             success: false,
             message: Error.message ?? "Failed to create company",
@@ -42,7 +43,7 @@ export const getAllCompanies = async (req: Request, res: Response) => {
             data: companies,
         });
     } catch (Error: any) {
-        console.error(Error);
+        logger.error({ err: Error }, "fetch Company operation failed");
         res.status(400).json({
             success: false,
             message: Error.message ?? "Failed to fetch companies",
@@ -62,7 +63,7 @@ export const getCompanyById = async (req: Request, res: Response) => {
             data: companies,
         });
     } catch (Error: any) {
-        console.error(Error);
+        logger.error({ err: Error }, "Company fetch failed");
         res.status(400).json({
             success: false,
             message: Error.message ?? "Failed to fetch company",
@@ -168,11 +169,11 @@ export const assignCompanyAdmin = async (req: Request, res: Response) => {
             message: "Company admin assigned successfully",
             data: company,
         });
-    } catch (Error: any) {
-        console.error(Error);
+    } catch (Error: unknown) {
+        logger.error({ err: Error }, "Failed to assign company ");
         res.status(400).json({
             success: false,
-            message: Error.message ?? "Failed to assign company admin",
+            message: "Failed to assign company admin",
         });
     }
 }

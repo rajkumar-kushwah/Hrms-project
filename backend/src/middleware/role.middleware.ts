@@ -73,7 +73,7 @@
 
 
 
-
+import { logger } from "../config/logger.js";
 import type { NextFunction, Request, Response } from "express";
 import {
     hasModulePermission,
@@ -133,7 +133,7 @@ export const authorize = (
 
             return next();
         } catch (error) {
-            console.error("Authorization Error:", error);
+            logger.error({ err: error }, "Authorization failed");
 
             return res.status(500).json({
                 success: false,

@@ -7,6 +7,7 @@ import {
     getCompanyId,
 } from "../utilis/roleUtils.js";
 import { prisma } from "../config/db.js";
+import { logger } from "../config/logger.js";
 
 // ─────────────────────────────────────────────
 // Global Helpers
@@ -140,7 +141,7 @@ export const getPayrollSummary = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Get Payroll Summary Error:", message);
+        logger.error({ err: message }, "Get payroll summary failed");
 
         return res.status(500).json({
             success: false,
@@ -213,7 +214,7 @@ export const getEmployeePayrollDetail = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Get Employee Payroll Detail Error:", message);
+        logger.error({ err: message }, "Get employee payroll detail failed");
 
         return res.status(500).json({
             success: false,
@@ -284,7 +285,7 @@ export const updateEmployeeSalary = async (
         });
     } catch (error: unknown) {
         const message = getErrorMessage(error);
-        console.error("Update Employee Salary Error:", message);
+        logger.error({ err: message }, "Update employee salary failed");
 
         return res.status(400).json({
             success: false,

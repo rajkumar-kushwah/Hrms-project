@@ -4,6 +4,7 @@ import {
     isEmployeeRole,
     isSuperAdminRole,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 // check in controller
 
@@ -119,7 +120,7 @@ export const checkIn = async (req: Request, res: Response) => {
         });
 
     } catch (error) {
-        console.error("CHECKIN ERROR:", error);
+        logger.error({ err: error }, "Check-in failed");
         res.status(500).json({ message: "Server error" });
     }
 };
@@ -222,7 +223,7 @@ export const checkOut = async (req: Request, res: Response) => {
         });
 
     } catch (error) {
-        console.error("CHECKOUT ERROR:", error);
+        logger.error({ err: error }, "Check-out failed");
         res.status(500).json({ message: "Server error" });
     }
 };
@@ -314,7 +315,7 @@ export const getAttendance = async (req: Request, res: Response) => {
         });
 
     } catch (error) {
-        console.error("GET ATTENDANCE ERROR:", error);
+        logger.error({ err: error }, "Get attendance failed");
         return res.status(500).json({ message: "Server error" });
     }
 };
@@ -451,7 +452,7 @@ export const filterAttendance = async (req: Request, res: Response) => {
             data: attendance,
         });
     } catch (error) {
-        console.error("FILTER ERROR:", error);
+        logger.error({ err: error }, "Attendance filter failed");
 
         return res.status(500).json({
             success: false,

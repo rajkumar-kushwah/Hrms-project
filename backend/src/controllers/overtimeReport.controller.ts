@@ -6,6 +6,7 @@ import {
     isSuperAdminRole,
     getCompanyId,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 export const getOvertimeReport = async (
     req: Request,
@@ -111,7 +112,7 @@ export const getOvertimeReport = async (
             data: report,
         });
     } catch (error) {
-        console.error("Overtime report error:", error);
+        logger.error({ err: error }, "Overtime report failed");
 
         return res.status(500).json({
             success: false,

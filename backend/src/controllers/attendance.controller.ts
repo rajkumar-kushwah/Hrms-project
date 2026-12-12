@@ -13,7 +13,8 @@ import {
     getCompanyId,
 } from "../utilis/roleUtils.js";
 import { prisma } from "../config/db.js";
-import { getIO } from "../config/socket.js";
+import { getIO } from "../sockets/socket.js";
+import { logger } from "../config/logger.js";
 
 export const punchIn = async (req: Request, res: Response) => {
     try {
@@ -442,7 +443,7 @@ export const getMonthlySheet = async (req: Request, res: Response) => {
             data,
         });
     } catch (error: unknown) {
-        console.error("Monthly sheet failed:", error);
+        logger.error({ err: error }, "Monthly attendance sheet generation failed");
 
         if (isDatabaseUnavailable(error)) {
             return sendDatabaseUnavailable(res);

@@ -403,7 +403,7 @@ const AttendanceSettings = () => {
                             <p className="mt-1 text-xs text-muted-foreground">
                                 Selected days will automatically show as week off.
                             </p>
-                        </div>
+                        </div> 
 
                         {/* SAVE BUTTON */}
 

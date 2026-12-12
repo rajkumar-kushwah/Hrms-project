@@ -120,6 +120,7 @@
 
 import type { Request, Response, NextFunction } from "express";
 import { prisma } from "../config/db.js";
+import { logger } from "../config/logger.js";
 import {
     isDatabaseUnavailable,
     sendDatabaseUnavailable,
@@ -232,7 +233,7 @@ export const protect = async (
 
         return next();
     } catch (error) {
-        console.error("Auth Protect Error:", error);
+        logger.error({ err: error }, "Auth Protect Error");
 
         if (isDatabaseUnavailable(error)) {
             return sendDatabaseUnavailable(res);

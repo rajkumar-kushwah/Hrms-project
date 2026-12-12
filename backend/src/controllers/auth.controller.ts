@@ -11,6 +11,7 @@ import {
     isDatabaseUnavailable,
     sendDatabaseUnavailable,
 } from "../utilis/dbErrors.js";
+import { logger } from "../config/logger.js";
 
 export const signin = async (req: Request, res: Response) => {
     try {
@@ -94,7 +95,7 @@ export const signin = async (req: Request, res: Response) => {
 
         req.session.save((err) => {
             if (err) {
-                console.error("SESSION SAVE ERROR:", err);
+                logger.error({ err }, "Session save failed");
 
                 if (isDatabaseUnavailable(err)) {
                     return sendDatabaseUnavailable(res);
@@ -116,7 +117,7 @@ export const signin = async (req: Request, res: Response) => {
             });
         });
     } catch (error: unknown) {
-        console.error("Login Error:", error);
+        logger.error({ err: error }, "Login failed");
 
         if (isDatabaseUnavailable(error)) {
             return sendDatabaseUnavailable(res);
@@ -133,7 +134,7 @@ export const logout = async (req: Request, res: Response) => {
     try {
         req.session.destroy((err: Error | null) => {
             if (err) {
-                console.error("Logout Error:", err);
+                logger.error({ err }, "Logout failed");
 
                 if (isDatabaseUnavailable(err)) {
                     return sendDatabaseUnavailable(res);
@@ -159,7 +160,7 @@ export const logout = async (req: Request, res: Response) => {
             });
         });
     } catch (error: unknown) {
-        console.error("Logout Error:", error);
+        logger.error({ err: error }, "Logout failed");
 
         if (isDatabaseUnavailable(error)) {
             return sendDatabaseUnavailable(res);

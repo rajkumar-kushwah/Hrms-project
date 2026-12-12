@@ -440,6 +440,7 @@ export const getEmployees = async (
             designation: true,
             grossSalary: true,
             joiningDate: true,
+            employmentType: true,
             isActive: true,
             createdAt: true,
             companyId: true,

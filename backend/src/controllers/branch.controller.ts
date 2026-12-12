@@ -6,7 +6,7 @@ import {
     isDatabaseUnavailable,
     sendDatabaseUnavailable,
 } from "../utilis/dbErrors.js";
-import { emitDataChange } from "../config/socket.js";
+import { emitDataChange } from "../sockets/socket.js";
 
 // Handle controller errors consistently.
 const handleBranchError = (

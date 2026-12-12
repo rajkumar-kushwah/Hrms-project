@@ -4,6 +4,7 @@ import {
     isSuperAdminRole,
     isHRRole,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 // monthly attendance controller
 
@@ -118,7 +119,7 @@ export const getMonthlyAttendance = async (req: Request, res: Response) => {
             data: attendance,
         });
     } catch (error) {
-        console.error("Monthly attendance error:", error);
+        logger.error({ err: error }, "Monthly attendance failed");
 
         return res.status(500).json({
             message: "Server error",
@@ -254,10 +255,7 @@ export const FilteredMonthlyAttendance = async (
             data: attendance,
         });
     } catch (error) {
-        console.error(
-            "Monthly attendance error:",
-            error
-        );
+        logger.error({ err: error }, "Monthly attendance failed");
 
         return res.status(500).json({
             message: "Server error",

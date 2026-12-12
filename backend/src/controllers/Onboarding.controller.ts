@@ -11,6 +11,7 @@ import {
     getCompanyId,
     isAdminRole,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 // Change this import path if your shared helper file is located elsewhere.
 
@@ -91,7 +92,7 @@ export const startOnboarding = async (req: Request, res: Response) => {
 // GET /api/onboarding?companyId=...&status=IN_PROGRESS
 export const getOnboardingList = async (req: Request, res: Response) => {
     try {
-       if (!isAdminRole(req.user)) {
+        if (!isAdminRole(req.user)) {
             return rejectUnauthorized(res);
         }
 
@@ -254,7 +255,7 @@ export const setStageManually = async (
     res: Response
 ) => {
     try {
-       if (!isAdminRole(req.user)) {
+        if (!isAdminRole(req.user)) {
             return rejectUnauthorized(res);
         }
 
@@ -313,7 +314,7 @@ export const setOnboardingStatus = async (
     res: Response
 ) => {
     try {
-       if (!isAdminRole(req.user)) {
+        if (!isAdminRole(req.user)) {
             return rejectUnauthorized(res);
         }
 
@@ -416,7 +417,7 @@ export const submitChecklistDocumentController = async (
     res: Response
 ) => {
     try {
-       if (!isAdminRole(req.user)) {
+        if (!isAdminRole(req.user)) {
             return rejectUnauthorized(res);
         }
 
@@ -610,7 +611,7 @@ export const uploadOnboardingDocument = async (
             },
         });
     } catch (error: unknown) {
-        console.error("Onboarding document upload failed:", error);
+        logger.error({ err: error }, "Onboarding document upload failed");
 
         return res.status(500).json({
             success: false,

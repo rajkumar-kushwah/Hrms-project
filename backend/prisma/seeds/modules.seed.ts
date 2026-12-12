@@ -19,9 +19,10 @@ export const seedModules = async () => {
     { name: "attendance", displayName: "Attendance", icon: "CalendarCheck", url: "/attendance", order: 8 },
     { name: "leave", displayName: "Leave", icon: "CalendarOff", url: "/leave", order: 9 },
     { name: "payroll", displayName: "Payroll", icon: "Wallet", url: "/payroll", order: 10 },
-    { name: "reports", displayName: "Reports", icon: "BarChart2", url: "/reports", order: 11 },
-    { name: "roles", displayName: "Roles & Permissions", icon: "ShieldCheck", url: "/roles", order: 12 },
-    { name: "settings", displayName: "Settings", icon: "Settings", url: "/settings", order: 13 },
+    { name: "employee_benefits", displayName: "Employee Benefits & Welfare", icon: "ShieldCheck", url: "/benefits", order: 11 },
+    { name: "reports", displayName: "Reports", icon: "BarChart2", url: "/reports", order: 12 },
+    { name: "roles", displayName: "Roles & Permissions", icon: "ShieldCheck", url: "/roles", order: 13 },
+    { name: "settings", displayName: "Settings", icon: "Settings", url: "/settings", order: 14 },
   ];
 
   // Seed Parent Modules
@@ -69,12 +70,17 @@ export const seedModules = async () => {
     where: { name: "settings" },
   });
 
+  const employeeBenefits = await prisma.module.findUnique({
+    where: { name: "employee_benefits" },
+  });
+
   if (
     !employeeManagement ||
     !employeeUpgrade ||
     !attendance ||
     !leave ||
     !reports ||
+    !employeeBenefits ||
     !settings
   ) {
     throw new Error("Required parent modules not found");
@@ -153,6 +159,19 @@ export const seedModules = async () => {
     {
       name: "upgrade_history", displayName: "Upgrade History", icon: "History", url: "/employee-upgrade/history", order: 4, parentId: employeeUpgrade.id,
     },
+
+    // Employee Benefits & Welfare
+    { name: "benefits_dashboard", displayName: "Dashboard", icon: "LayoutDashboard", url: "/benefits", order: 1, parentId: employeeBenefits.id },
+    {
+      name: "benefit_providers", displayName: "Providers", icon: "Building2", url: "/benefits/providers", order: 2, parentId: employeeBenefits.id,
+    },
+    {
+      name: "benefit_plans", displayName: "Plans", icon: "ShieldCheck", url: "/benefits/plans", order: 3, parentId: employeeBenefits.id,
+    },
+    {
+      name: "benefit_enrollments", displayName: "Enrollments", icon: "Users", url: "/benefits/enrollments", order: 4, parentId: employeeBenefits.id,
+    },
+
   ];
 
   // Seed Sub Modules

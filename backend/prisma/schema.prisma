@@ -40,6 +40,10 @@ model Company {
   upgradeApprovals        UpgradeApproval[]
   employeeCareerHistories EmployeeCareerHistory[]
   employeeUpgradeWorkflow EmployeeUpgradeWorkflow?
+
+  benefitProviders   BenefitProvider[]
+  benefitPlans       BenefitPlan[]
+  benefitEnrollments BenefitEnrollment[]
 }
 
 model User {
@@ -106,6 +110,10 @@ model User {
   careerHistory        EmployeeCareerHistory[]       @relation("CareerHistoryEmployee")
   careerHistoryCreated EmployeeCareerHistory[]       @relation("CareerHistoryCreator")
   upgradeWorkflowSteps EmployeeUpgradeWorkflowStep[] @relation("UpgradeWorkflowStepUser")
+
+  benefitEnrollments         BenefitEnrollment[] @relation("BenefitEnrollmentEmployee")
+  benefitEnrollmentsCreated  BenefitEnrollment[] @relation("BenefitEnrollmentCreator")
+  benefitEnrollmentsReviewed BenefitEnrollment[] @relation("BenefitEnrollmentReviewer")
 
   @@unique([companyId, employeeCode])
 }
@@ -543,6 +551,206 @@ model EmployeeUpgradeWorkflowStep {
   @@index([roleId])
   @@index([userId])
 }
+
+model BenefitProvider {
+  id        String @id @default(uuid())
+  companyId String
+
+  name         String
+  code         String
+  providerType BenefitProviderType @default(INSURANCE_COMPANY)
+
+  contactPerson String?
+  email         String?
+  phone         String?
+  website       String?
+  address       String?
+  countryCode   String? @db.VarChar(2)
+  notes         String?
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  plans   BenefitPlan[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+model BenefitPlan {
+  id         String @id @default(uuid())
+  companyId  String
+  providerId String
+
+  name        String
+  code        String
+  description String?
+
+  coverageAmount     Decimal                   @db.Decimal(14, 2)
+  premiumPerEmployee Decimal                   @db.Decimal(14, 2)
+  premiumFrequency   InsurancePremiumFrequency @default(ANNUAL)
+
+  currency String @default("INR")
+
+  policyStartDate DateTime?
+  policyEndDate   DateTime?
+
+  waitingPeriodDays Int @default(0)
+
+  employerSharePercent Decimal @default(100) @db.Decimal(5, 2)
+
+  minTenureDays         Int      @default(0)
+  eligibleEmployeeTypes String[] @default([])
+
+  coversSpouse   Boolean @default(true)
+  coversChildren Boolean @default(true)
+  coversParents  Boolean @default(false)
+  maxChildren    Int     @default(2)
+
+  coverageType InsuranceCoverageType @default(INDIVIDUAL)
+
+  maxSpouse  Int @default(1)
+  maxParents Int @default(2)
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  provider    BenefitProvider     @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  enrollments BenefitEnrollment[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+  @@index([providerId])
+}
+
+model BenefitEnrollment {
+  id         String @id @default(uuid())
+  companyId  String
+  employeeId String
+  planId     String
+
+  enrollmentCode String
+  enrollmentType BenefitEnrollmentType   @default(ADMIN_ENROLLMENT)
+  status         BenefitEnrollmentStatus @default(PENDING)
+
+  enrollmentDate DateTime  @default(now())
+  effectiveDate  DateTime
+  endDate        DateTime?
+
+  // Premium snapshot at enrollment time
+  totalPremium         Decimal                   @default(0) @db.Decimal(14, 2)
+  employeeContribution Decimal                   @default(0) @db.Decimal(14, 2)
+  employerContribution Decimal                   @default(0) @db.Decimal(14, 2)
+  premiumFrequency     InsurancePremiumFrequency @default(ANNUAL)
+
+  currency String @default("INR")
+
+  // Insurance policy/member details
+  policyNumber String?
+  memberId     String?
+
+  notes           String?
+  rejectionReason String?
+
+  createdById  String?
+  reviewedById String?
+
+  createdBy  User? @relation("BenefitEnrollmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  reviewedBy User? @relation("BenefitEnrollmentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  reviewedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company    Company            @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee   User               @relation("BenefitEnrollmentEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  plan       BenefitPlan        @relation(fields: [planId], references: [id], onDelete: Restrict)
+  dependents BenefitDependent[]
+
+  @@unique([companyId, enrollmentCode])
+  @@index([planId])
+  @@index([effectiveDate])
+  @@index([companyId, employeeId, status])
+  @@index([companyId, createdAt])
+}
+
+model BenefitDependent {
+  id           String @id @default(uuid())
+  enrollmentId String
+
+  firstName    String
+  lastName     String?
+  relationship BenefitDependentRelationship
+
+  dateOfBirth DateTime
+  gender      String?
+
+  isCovered Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  enrollment BenefitEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId])
+}
+
+// start health benefits enum
+
+enum BenefitProviderType {
+  INSURANCE_COMPANY
+  TPA
+  BROKER
+}
+
+enum InsurancePremiumFrequency {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  ONE_TIME
+}
+
+enum InsuranceCoverageType {
+  INDIVIDUAL
+  FAMILY_FLOATER
+  FAMILY_INDIVIDUAL
+}
+
+enum BenefitEnrollmentStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  ACTIVE
+  REJECTED
+  CANCELLED
+  EXPIRED
+}
+
+enum BenefitEnrollmentType {
+  NEW_HIRE
+  OPEN_ENROLLMENT
+  LIFE_EVENT
+  ADMIN_ENROLLMENT
+}
+
+enum BenefitDependentRelationship {
+  SPOUSE
+  CHILD
+  FATHER
+  MOTHER
+  FATHER_IN_LAW
+  MOTHER_IN_LAW
+  OTHER
+}
+
+// health benefits end
 
 // upgrade start 
 

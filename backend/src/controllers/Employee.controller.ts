@@ -7,6 +7,7 @@ import {
     isAdminRole,
     isSuperAdminRole,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 // Create employee
 export const createEmployee = async (req: Request, res: Response) => {
@@ -164,7 +165,7 @@ export const getEmployeeById = async (req: Request, res: Response) => {
             });
         }
 
-        console.error("Get employee error:", error);
+        logger.error({ err: error }, "Get employee failed");
 
         return res.status(500).json({
             success: false,

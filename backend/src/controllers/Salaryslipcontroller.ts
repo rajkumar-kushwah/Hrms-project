@@ -5,6 +5,7 @@ import { getEmployeePayrollDetail } from "../services/payroll.service.js";
 import { generateSalarySlipHTML } from "../services/Salarysliptemplate.js";
 import { generatePdfFromHtml } from "../services/Pdfservice.js";
 import { getCompanyId, getUserDisplayName } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 // ─────────────────────────────────────────────────────────────
 // POST /api/payroll/salary-slips/bulk
 // Body: { userIds: string[], month: number, year: number }
@@ -122,15 +123,15 @@ export const downloadBulkSalarySlips = async (
         }
 
         await archive.finalize();
-    } catch (error: any) {
-        console.error("Bulk salary slip generation failed:", error);
+    } catch (error: unknown) {
+        logger.error({ err: error }, "Bulk salary slip generation failed");
 
         // Note: if headers are already sent (streaming started),
         // we can't send a JSON error anymore — this only fires
         // for early failures before streaming begins.
         if (!res.headersSent) {
             return res.status(500).json({
-                message: error.message || "Failed to generate salary slips",
+                message: "Failed to generate salary slips",
             });
         }
     }

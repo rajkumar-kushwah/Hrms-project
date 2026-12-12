@@ -7,6 +7,7 @@ import {
     isSuperAdminRole,
     isCompanyAdminRole,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 
 // ─────────────────────────────────────────────
@@ -105,7 +106,7 @@ export const getUsers = async (req: Request, res: Response) => {
             data: users,
         });
     } catch (error) {
-        console.error("Get users error:", error);
+        logger.error({ err: error }, "Get users failed");
 
         return res.status(500).json({
             success: false,
@@ -222,7 +223,7 @@ export const toggleUserStatus = async (
             },
         });
     } catch (error) {
-        console.error("Toggle user status error:", error);
+        logger.error({ err: error }, "Toggle user status failed");
 
         return res.status(500).json({
             success: false,
@@ -310,9 +311,8 @@ export const resetUserPassword = async (
             success: true,
             message: "Password reset successfully",
         });
-    } catch (error) {
-        console.error("Reset password error:", error);
-
+    } catch (error: unknown) {
+        logger.error({ err: error }, "Reset password failed");
         return res.status(500).json({
             success: false,
             message: "Server error",

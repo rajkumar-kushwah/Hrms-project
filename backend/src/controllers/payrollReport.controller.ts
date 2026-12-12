@@ -2,6 +2,7 @@
 import type { Request, Response } from "express";
 import { getMonthlyPayrollReport } from "../services/payrollreport.service.js";
 import { getCompanyId, isAdminRole } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 // GET /api/payroll/report?month=9&year=2026
 // Super Admin: /api/payroll/report?month=9&year=2026&companyId=COMPANY_ID
@@ -53,7 +54,7 @@ export const monthlyPayrollReport = async (req: Request, res: Response) => {
             data: report,
         });
     } catch (error: unknown) {
-        console.error("Monthly payroll report failed:", error);
+        logger.error({ err: error }, "Monthly payroll report failed");
 
         const message =
             error instanceof Error

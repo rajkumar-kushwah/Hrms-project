@@ -9,6 +9,7 @@ import {
     isSuperAdminRole,
     isCompanyAdminRole,
 } from "../utilis/roleUtils.js";
+import { logger } from "../config/logger.js";
 
 export const getAttendanceReport = async (
     req: Request,
@@ -81,7 +82,7 @@ export const getAttendanceReport = async (
             return sendDatabaseUnavailable(res);
         }
 
-        console.error("Attendance report failed:", error);
+        logger.error({ err: error }, "Attendance report failed");
 
         return res.status(500).json({
             success: false,

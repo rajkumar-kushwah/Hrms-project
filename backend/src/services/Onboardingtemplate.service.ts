@@ -359,9 +359,7 @@ export const updateTemplateItem = async (
             data: checklistUpdateData,
         });
 
-        console.log("Template ID:", existing.id);
-        console.log("Linked items updated:", linkedResult.count);
-        console.log("Legacy items updated:", legacyResult.count);
+        
 
         return updatedTemplate;
     });

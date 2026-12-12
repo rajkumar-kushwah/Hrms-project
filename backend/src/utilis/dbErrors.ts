@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { prisma } from "../config/db.js";
+import { logger } from "../config/logger.js";
 
 // ─────────────────────────────────────────────────────────────
 // Database unavailable detection
@@ -77,7 +78,7 @@ export const healthCheck = async (_req: Request, res: Response) => {
             database: "up",
         });
     } catch (error) {
-        console.error("Health check failed:", error);
+        logger.error({ err: error }, "Database health check failed");
 
         return res.status(503).json({
             status: "degraded",
