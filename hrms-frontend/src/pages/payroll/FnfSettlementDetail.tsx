@@ -401,8 +401,7 @@ function PayForm({
     const today = dayjs().format("YYYY-MM-DD");
 
     // Payment approval ya last working day se pehle nahi ho sakta: dono me se baad wali date
-    const minDate = useMemo(
-        () =>
+    const minDate = useMemo(() =>
             [fnf.reviewedAt, fnf.lastWorkingDate]
                 .filter((date): date is string => !!date)
                 .map((date) => date.slice(0, 10))
