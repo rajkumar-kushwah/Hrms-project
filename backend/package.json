@@ -63,6 +63,7 @@
     "libphonenumber-js": "^1.13.18",
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
+    "p-limit": "^7.3.3",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",

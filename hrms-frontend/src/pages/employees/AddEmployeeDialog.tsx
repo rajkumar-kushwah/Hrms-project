@@ -92,6 +92,9 @@ const FIELD_TAB_MAP: Record<string, string> = {
     employmentType: "employment",
     workShift: "employment",
     reportingManagerId: "employment",
+    grossSalary: "employment",
+    basicSalary: "employment",
+    dearnessAllowance: "employment",
 
     panNumber: "bank",
     aadharNumber: "bank",
@@ -100,7 +103,7 @@ const FIELD_TAB_MAP: Record<string, string> = {
     bankIFSC: "bank",
     pfNumber: "bank",
     esiNumber: "bank",
-    grossSalary: "bank",
+
 };
 
 const INITIAL_FORM: CreateEmployeePayload = {
@@ -119,6 +122,8 @@ const INITIAL_FORM: CreateEmployeePayload = {
     permanentAddress: "",
     designation: "",
     grossSalary: undefined,
+    basicSalary: undefined,
+    dearnessAllowance: undefined,
     joiningDate: "",
     employmentType: "",
     workShift: "",
@@ -302,6 +307,8 @@ const AddEmployeeDialog = ({
                 joiningDate: editEmployee.joiningDate?.split("T")[0] ?? "",
                 designation: editEmployee.designation ?? "",
                 grossSalary: editEmployee.grossSalary ?? undefined,
+                basicSalary: editEmployee.basicSalary ?? undefined,
+                dearnessAllowance: editEmployee.dearnessAllowance ?? undefined,
                 employmentType: editEmployee.employmentType ?? "",
                 workShift: editEmployee.workShift ?? "",
                 reportingManagerId: editEmployee.reportingManager?.id ?? "",
@@ -390,6 +397,8 @@ const AddEmployeeDialog = ({
                     permanentAddress: form.permanentAddress,
                     designation: form.designation,
                     grossSalary: form.grossSalary,
+                    basicSalary: form.basicSalary,
+                    dearnessAllowance: form.dearnessAllowance,
                     joiningDate: form.joiningDate,
                     employmentType: form.employmentType,
                     workShift: form.workShift,
@@ -448,7 +457,7 @@ const AddEmployeeDialog = ({
 
             toast.error(
                 responseMessage ||
-                    (error instanceof Error ? error.message : "Failed to process employee"),
+                (error instanceof Error ? error.message : "Failed to process employee"),
             );
         }
     };
@@ -498,7 +507,7 @@ const AddEmployeeDialog = ({
 
             toast.error(
                 responseMessage ||
-                    (error instanceof Error ? error.message : "Failed to start onboarding"),
+                (error instanceof Error ? error.message : "Failed to start onboarding"),
             );
         }
     };
@@ -902,48 +911,108 @@ const AddEmployeeDialog = ({
                         </TabsContent>
 
                         {/* EMPLOYMENT TAB */}
-                        <TabsContent value="employment" className="flex flex-col gap-3 mt-4">
-                            <div className="flex gap-2">
-                                <div className="flex-1">
+                        <TabsContent value="employment" className="mt-4 space-y-4">
+                            {/* Designation & Joining Date */}
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div className="space-y-1.5">
                                     <Label>Designation</Label>
-                                    <Input {...register("designation")} />
+                                    <Input
+                                        placeholder="Enter designation"
+                                        {...register("designation")}
+                                    />
                                     {errors.designation && (
-                                        <p className="mt-1 text-sm text-red-500">
+                                        <p className="text-xs text-destructive">
                                             {errors.designation.message}
                                         </p>
                                     )}
                                 </div>
 
-                                <div className="flex-1">
-                                    <Label>Gross Monthly Salary</Label>
-                                    <Input
-                                        type="number"
-                                        placeholder="e.g. 25000"
-                                        {...register("grossSalary", {
-                                            setValueAs: (value) =>
-                                                value === "" ? undefined : Number(value),
-                                        })}
-                                    />
-                                    {errors.grossSalary && (
-                                        <p className="mt-1 text-sm text-red-500">
-                                            {errors.grossSalary.message}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="flex-1">
+                                <div className="space-y-1.5">
                                     <Label>Joining Date</Label>
                                     <Input type="date" {...register("joiningDate")} />
                                     {errors.joiningDate && (
-                                        <p className="mt-1 text-sm text-red-500">
+                                        <p className="text-xs text-destructive">
                                             {errors.joiningDate.message}
                                         </p>
                                     )}
                                 </div>
                             </div>
 
-                            <div className="flex gap-2">
-                                <div className="flex-1">
+                            
+                            {/* Salary Details */}
+                            <div className="rounded-lg border p-4 space-y-3">
+                                <div>
+                                    <h3 className="text-sm font-semibold">Salary Details</h3>
+                                    {isEditMode && (
+                                        <p className="text-xs text-muted-foreground mt-1">
+                                            Salary changes can only be made through Employee Upgrade.
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label>Gross Monthly Salary</Label>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            placeholder="e.g. 25000"
+                                            disabled={isEditMode}
+                                            {...register("grossSalary", {
+                                                setValueAs: (value) =>
+                                                    value === "" ? undefined : Number(value),
+                                            })}
+                                        />
+                                        {errors.grossSalary && (
+                                            <p className="text-xs text-destructive">
+                                                {errors.grossSalary.message}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label>Basic Salary</Label>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            placeholder="e.g. 15000"
+                                            disabled={isEditMode}
+                                            {...register("basicSalary", {
+                                                setValueAs: (value) =>
+                                                    value === "" ? undefined : Number(value),
+                                            })}
+                                        />
+                                        {errors.basicSalary && (
+                                            <p className="text-xs text-destructive">
+                                                {errors.basicSalary.message}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <Label>Dearness Allowance (DA)</Label>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            placeholder="e.g. 2000"
+                                            disabled={isEditMode}
+                                            {...register("dearnessAllowance", {
+                                                setValueAs: (value) =>
+                                                    value === "" ? undefined : Number(value),
+                                            })}
+                                        />
+                                        {errors.dearnessAllowance && (
+                                            <p className="text-xs text-destructive">
+                                                {errors.dearnessAllowance.message}
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Employment Details */}
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div className="space-y-1.5">
                                     <Label>Employment Type</Label>
                                     <Controller
                                         name="employmentType"
@@ -953,8 +1022,8 @@ const AddEmployeeDialog = ({
                                                 value={field.value || ""}
                                                 onValueChange={field.onChange}
                                             >
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Select" />
+                                                <SelectTrigger className="w-full">
+                                                    <SelectValue placeholder="Select employment type" />
                                                 </SelectTrigger>
 
                                                 <SelectContent position="popper" align="start">
@@ -968,13 +1037,13 @@ const AddEmployeeDialog = ({
                                         )}
                                     />
                                     {errors.employmentType && (
-                                        <p className="mt-1 text-sm text-red-500">
+                                        <p className="text-xs text-destructive">
                                             {errors.employmentType.message}
                                         </p>
                                     )}
                                 </div>
 
-                                <div className="flex-1">
+                                <div className="space-y-1.5">
                                     <Label>Work Shift</Label>
                                     <Controller
                                         name="workShift"
@@ -984,8 +1053,8 @@ const AddEmployeeDialog = ({
                                                 value={field.value || ""}
                                                 onValueChange={field.onChange}
                                             >
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Select" />
+                                                <SelectTrigger className="w-full">
+                                                    <SelectValue placeholder="Select work shift" />
                                                 </SelectTrigger>
 
                                                 <SelectContent position="popper" align="start">
@@ -999,13 +1068,14 @@ const AddEmployeeDialog = ({
                                         )}
                                     />
                                     {errors.workShift && (
-                                        <p className="mt-1 text-sm text-red-500">
+                                        <p className="text-xs text-destructive">
                                             {errors.workShift.message}
                                         </p>
                                     )}
                                 </div>
                             </div>
                         </TabsContent>
+
 
                         {/* BANK & ID TAB */}
                         <TabsContent value="bank" className="flex flex-col gap-3 mt-4">
@@ -1096,8 +1166,8 @@ const AddEmployeeDialog = ({
                         {isSubmitting
                             ? "Please wait..."
                             : isEditMode
-                              ? "Update Employee"
-                              : "Add Employee"}
+                                ? "Update Employee"
+                                : "Add Employee"}
                     </Button>
                 </DialogContent>
             </Dialog>

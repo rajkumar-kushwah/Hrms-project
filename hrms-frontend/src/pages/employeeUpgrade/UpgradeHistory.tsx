@@ -1,5 +1,13 @@
+
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, RefreshCw, Search, History } from "lucide-react";
+import {
+    ArrowDown,
+    ArrowUp,
+    ArrowUpDown,
+    RefreshCw,
+    Search,
+    History,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -9,7 +17,11 @@ import {
     useReactTable,
 } from "@tanstack/react-table";
 
-import type { ColumnDef, HeaderContext, SortingState } from "@tanstack/react-table";
+import type {
+    ColumnDef,
+    HeaderContext,
+    SortingState,
+} from "@tanstack/react-table";
 
 import { getEmployeeUpgradeHistory } from "@/services/employeeUpgrade.service";
 
@@ -22,9 +34,17 @@ import type {
 
 import { useAuthStore } from "@/store/auth.store";
 
-import { isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
+import {
+    isSuperAdminRole,
+    canViewModule,
+} from "@/utilis/roleUtils";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+    Card,
+    CardContent,
+    CardHeader,
+    CardTitle,
+} from "@/components/ui/card";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,15 +60,20 @@ import {
 } from "@/components/ui/table";
 
 // --------------------------------------------------
-// Constants
+// CONSTANTS
 // --------------------------------------------------
 
 const MODULE_NAME = "upgrade_dashboard";
 
-const changeTypes: EmployeeUpgradeType[] = ["PROMOTION", "INCREMENT", "TRANSFER", "ROLE_CHANGE"];
+const changeTypes: EmployeeUpgradeType[] = [
+    "PROMOTION",
+    "INCREMENT",
+    "TRANSFER",
+    "ROLE_CHANGE",
+];
 
 // --------------------------------------------------
-// Helpers
+// HELPERS
 // --------------------------------------------------
 
 const getChangeTypeClass = (type: EmployeeUpgradeType) => {
@@ -122,35 +147,68 @@ const formatDate = (value?: string | null) => {
 };
 
 const formatSalary = (value?: number | null) => {
-    if (value === null || value === undefined) return "—";
+    if (value === null || value === undefined) {
+        return "—";
+    }
 
-    return `₹${value.toLocaleString("en-IN")}`;
+    return `₹${value.toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
 };
+
+// --------------------------------------------------
+// HISTORY CHANGE SUMMARY
+// --------------------------------------------------
+
+type HistoryField =
+    | "designation"
+    | "categoryId"
+    | "grossSalary"
+    | "basicSalary"
+    | "dearnessAllowance";
 
 const getChangeSummary = (
     item: EmployeeCareerHistory,
-    field: "designation" | "categoryId" | "grossSalary",
+    field: HistoryField,
 ) => {
     const previous = item.previousData?.[field];
     const next = item.newData?.[field];
 
-    if (previous === next) return null;
+    if (previous === next) {
+        return null;
+    }
 
-    if (field === "grossSalary") {
+    if (
+        field === "grossSalary" ||
+        field === "basicSalary" ||
+        field === "dearnessAllowance"
+    ) {
         return {
-            previous: formatSalary(previous as number | null | undefined),
-            next: formatSalary(next as number | null | undefined),
+            previous: formatSalary(
+                previous as number | null | undefined,
+            ),
+            next: formatSalary(
+                next as number | null | undefined,
+            ),
         };
     }
 
     return {
-        previous: previous || "—",
-        next: next || "—",
+        previous:
+            previous === null || previous === undefined
+                ? "—"
+                : String(previous),
+
+        next:
+            next === null || next === undefined
+                ? "—"
+                : String(next),
     };
 };
 
 // --------------------------------------------------
-// Sortable Header
+// SORTABLE HEADER
 // --------------------------------------------------
 
 const sortableHeader =
@@ -164,7 +222,9 @@ const sortableHeader =
                 variant="ghost"
                 size="sm"
                 className="-ml-3 h-8"
-                onClick={() => column.toggleSorting(sorted === "asc")}
+                onClick={() =>
+                    column.toggleSorting(sorted === "asc")
+                }
             >
                 {label}
 
@@ -180,20 +240,119 @@ const sortableHeader =
     };
 
 // --------------------------------------------------
-// Component
+// DETAILS COMPONENT
+// --------------------------------------------------
+
+const HistoryDetails = ({
+    item,
+    type,
+}: {
+    item: EmployeeCareerHistory;
+    type: "previous" | "updated";
+}) => {
+    const designation = getChangeSummary(item, "designation");
+    const category = getChangeSummary(item, "categoryId");
+
+    const grossSalary = getChangeSummary(item, "grossSalary");
+    const basicSalary = getChangeSummary(item, "basicSalary");
+    const dearnessAllowance = getChangeSummary(
+        item,
+        "dearnessAllowance",
+    );
+
+    const isPrevious = type === "previous";
+
+    const details = [
+        {
+            label: "Designation",
+            value: isPrevious
+                ? designation?.previous
+                : designation?.next,
+        },
+        {
+            label: "Gross Salary",
+            value: isPrevious
+                ? grossSalary?.previous
+                : grossSalary?.next,
+        },
+        {
+            label: "Basic Salary",
+            value: isPrevious
+                ? basicSalary?.previous
+                : basicSalary?.next,
+        },
+        {
+            label: "Dearness Allowance",
+            value: isPrevious
+                ? dearnessAllowance?.previous
+                : dearnessAllowance?.next,
+        },
+        {
+            label: "Category",
+            value: isPrevious
+                ? category?.previous
+                : category?.next,
+        },
+    ];
+
+    const hasChanges = details.some(
+        (detail) => detail.value !== undefined,
+    );
+
+    if (!hasChanges) {
+        return (
+            <span className="text-xs text-muted-foreground">
+                —
+            </span>
+        );
+    }
+
+    return (
+        <div className="space-y-1.5 text-xs">
+            {details.map(
+                (detail) =>
+                    detail.value !== undefined && (
+                        <p
+                            key={detail.label}
+                            className="whitespace-nowrap"
+                        >
+                            <span className="text-muted-foreground">
+                                {detail.label}:{" "}
+                            </span>
+
+                            <span
+                                className={
+                                    isPrevious
+                                        ? ""
+                                        : "font-medium"
+                                }
+                            >
+                                {detail.value}
+                            </span>
+                        </p>
+                    ),
+            )}
+        </div>
+    );
+};
+
+// --------------------------------------------------
+// COMPONENT
 // --------------------------------------------------
 
 const UpgradeHistory = () => {
     const { user } = useAuthStore();
 
     const isSuperAdmin = isSuperAdminRole(user);
-    const canViewHistory = canViewModule(user, MODULE_NAME);
+    const canViewHistory = canViewModule(
+        user,
+        MODULE_NAME,
+    );
 
-    // Company is taken only from authenticated session.
     const companyId = String(user?.companyId ?? "");
 
     // --------------------------------------------------
-    // States
+    // STATES
     // --------------------------------------------------
 
     const [history, setHistory] = useState<EmployeeCareerHistory[]>([]);
@@ -207,10 +366,15 @@ const UpgradeHistory = () => {
 
     const [loading, setLoading] = useState(false);
 
-    const [sorting, setSorting] = useState<SortingState>([{ id: "effectiveDate", desc: true }]);
+    const [sorting, setSorting] = useState<SortingState>([
+        {
+            id: "effectiveDate",
+            desc: true,
+        },
+    ]);
 
     // --------------------------------------------------
-    // Fetch History
+    // FETCH HISTORY
     // --------------------------------------------------
 
     const fetchHistory = useCallback(async () => {
@@ -222,17 +386,22 @@ const UpgradeHistory = () => {
             setLoading(true);
 
             const response = await getEmployeeUpgradeHistory({
-                ...(search.trim() ? { search: search.trim() } : {}),
+                ...(search.trim()
+                    ? { search: search.trim() }
+                    : {}),
                 ...(changeType ? { changeType } : {}),
                 page,
                 limit: 10,
             });
 
-            const result = response.data as EmployeeUpgradeHistoryResponse;
+            const result =
+                response.data as EmployeeUpgradeHistoryResponse;
 
             setHistory(result.data ?? []);
             setTotal(result.pagination?.total ?? 0);
-            setTotalPages(result.pagination?.totalPages ?? 1);
+            setTotalPages(
+                result.pagination?.totalPages ?? 1,
+            );
         } catch (error: unknown) {
             const message = (
                 error as {
@@ -244,7 +413,9 @@ const UpgradeHistory = () => {
                 }
             )?.response?.data?.message;
 
-            toast.error(message || "Failed to load upgrade history");
+            toast.error(
+                message || "Failed to load upgrade history",
+            );
 
             setHistory([]);
             setTotal(0);
@@ -252,16 +423,28 @@ const UpgradeHistory = () => {
         } finally {
             setLoading(false);
         }
-    }, [isSuperAdmin, canViewHistory, companyId, search, changeType, page]);
+    }, [
+        isSuperAdmin,
+        canViewHistory,
+        companyId,
+        search,
+        changeType,
+        page,
+    ]);
 
     useEffect(() => {
         if (!isSuperAdmin && canViewHistory && companyId) {
             void fetchHistory();
         }
-    }, [fetchHistory, isSuperAdmin, canViewHistory, companyId]);
+    }, [
+        fetchHistory,
+        isSuperAdmin,
+        canViewHistory,
+        companyId,
+    ]);
 
     // --------------------------------------------------
-    // Filters
+    // FILTERS
     // --------------------------------------------------
 
     const handleSearch = (value: string) => {
@@ -275,18 +458,23 @@ const UpgradeHistory = () => {
     };
 
     // --------------------------------------------------
-    // TanStack Table Columns
+    // TABLE COLUMNS
     // --------------------------------------------------
 
     const columns = useMemo<ColumnDef<EmployeeCareerHistory>[]>(
         () => [
             {
                 id: "employee",
-                accessorFn: (row) => row.employee?.name ?? "",
+                accessorFn: (row) =>
+                    row.employee?.name ?? "",
+
                 header: sortableHeader("Employee"),
+
                 cell: ({ row }) => (
                     <div>
-                        <div className="font-medium">{row.original.employee?.name ?? "—"}</div>
+                        <div className="font-medium">
+                            {row.original.employee?.name ?? "—"}
+                        </div>
 
                         <div className="text-xs text-muted-foreground">
                             {row.original.employee?.employeeCode ?? "—"}
@@ -297,10 +485,13 @@ const UpgradeHistory = () => {
             {
                 accessorKey: "changeType",
                 header: sortableHeader("Change Type"),
+
                 cell: ({ row }) => (
                     <Badge
                         variant="outline"
-                        className={getChangeTypeClass(row.original.changeType)}
+                        className={getChangeTypeClass(
+                            row.original.changeType,
+                        )}
                     >
                         {formatLabel(row.original.changeType)}
                     </Badge>
@@ -308,13 +499,19 @@ const UpgradeHistory = () => {
             },
             {
                 id: "status",
-                accessorFn: (row) => row.upgrade?.status ?? "",
+                accessorFn: (row) =>
+                    row.upgrade?.status ?? "",
+
                 header: sortableHeader("Status"),
+
                 cell: ({ row }) => {
                     const status = row.original.upgrade?.status;
 
                     return status ? (
-                        <Badge variant="outline" className={getHistoryStatusClass(status)}>
+                        <Badge
+                            variant="outline"
+                            className={getHistoryStatusClass(status)}
+                        >
                             {formatLabel(status)}
                         </Badge>
                     ) : (
@@ -326,99 +523,54 @@ const UpgradeHistory = () => {
                 id: "previousDetails",
                 header: "Previous Details",
                 enableSorting: false,
-                cell: ({ row }) => {
-                    const item = row.original;
 
-                    const designation = getChangeSummary(item, "designation");
-                    const salary = getChangeSummary(item, "grossSalary");
-                    const category = getChangeSummary(item, "categoryId");
-
-                    return (
-                        <div className="space-y-1 text-xs">
-                            {designation && (
-                                <p>
-                                    <span className="text-muted-foreground">Designation: </span>
-                                    {designation.previous}
-                                </p>
-                            )}
-
-                            {salary && (
-                                <p>
-                                    <span className="text-muted-foreground">Salary: </span>
-                                    {salary.previous}
-                                </p>
-                            )}
-
-                            {category && (
-                                <p className="max-w-40 truncate">
-                                    <span className="text-muted-foreground">Category: </span>
-                                    {category.previous}
-                                </p>
-                            )}
-
-                            {!designation && !salary && !category && "—"}
-                        </div>
-                    );
-                },
+                cell: ({ row }) => (
+                    <HistoryDetails
+                        item={row.original}
+                        type="previous"
+                    />
+                ),
             },
             {
                 id: "updatedDetails",
                 header: "Updated Details",
                 enableSorting: false,
-                cell: ({ row }) => {
-                    const item = row.original;
 
-                    const designation = getChangeSummary(item, "designation");
-                    const salary = getChangeSummary(item, "grossSalary");
-                    const category = getChangeSummary(item, "categoryId");
-
-                    return (
-                        <div className="space-y-1 text-xs">
-                            {designation && (
-                                <p>
-                                    <span className="text-muted-foreground">Designation: </span>
-                                    <span className="font-medium">{designation.next}</span>
-                                </p>
-                            )}
-
-                            {salary && (
-                                <p>
-                                    <span className="text-muted-foreground">Salary: </span>
-                                    <span className="font-medium">{salary.next}</span>
-                                </p>
-                            )}
-
-                            {category && (
-                                <p className="max-w-40 truncate">
-                                    <span className="text-muted-foreground">Category: </span>
-                                    <span className="font-medium">{category.next}</span>
-                                </p>
-                            )}
-
-                            {!designation && !salary && !category && "—"}
-                        </div>
-                    );
-                },
+                cell: ({ row }) => (
+                    <HistoryDetails
+                        item={row.original}
+                        type="updated"
+                    />
+                ),
             },
             {
                 id: "effectiveDate",
                 accessorFn: (row) =>
-                    row.effectiveDate ? new Date(row.effectiveDate).getTime() : 0,
+                    row.effectiveDate
+                        ? new Date(row.effectiveDate).getTime()
+                        : 0,
+
                 header: sortableHeader("Effective Date"),
-                cell: ({ row }) => formatDate(row.original.effectiveDate),
+
+                cell: ({ row }) =>
+                    formatDate(row.original.effectiveDate),
             },
             {
                 id: "updatedBy",
-                accessorFn: (row) => row.createdBy?.name ?? "",
+                accessorFn: (row) =>
+                    row.createdBy?.name ?? "",
+
                 header: sortableHeader("Updated By"),
-                cell: ({ row }) => row.original.createdBy?.name ?? "—",
+
+                cell: ({ row }) =>
+                    row.original.createdBy?.name ?? "—",
             },
         ],
         [],
     );
 
     // --------------------------------------------------
-    // TanStack Table
+    // TANSTACK TABLE
     // --------------------------------------------------
 
     // eslint-disable-next-line react-hooks/incompatible-library
@@ -434,7 +586,7 @@ const UpgradeHistory = () => {
     });
 
     // --------------------------------------------------
-    // Permission Guard
+    // PERMISSION GUARD
     // --------------------------------------------------
 
     if (isSuperAdmin || !canViewHistory) {
@@ -444,7 +596,9 @@ const UpgradeHistory = () => {
                     <CardContent className="py-10 text-center">
                         <History className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
 
-                        <p className="font-medium">Access Denied</p>
+                        <p className="font-medium">
+                            Access Denied
+                        </p>
 
                         <p className="mt-1 text-sm text-muted-foreground">
                             You do not have permission to view Employee Upgrade History.
@@ -456,7 +610,7 @@ const UpgradeHistory = () => {
     }
 
     // --------------------------------------------------
-    // Render
+    // RENDER
     // --------------------------------------------------
 
     return (
@@ -465,7 +619,9 @@ const UpgradeHistory = () => {
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">Upgrade History</h1>
+                    <h1 className="text-2xl font-semibold tracking-tight">
+                        Upgrade History
+                    </h1>
 
                     <p className="text-sm text-muted-foreground">
                         Track employee promotions, increments and department transfers.
@@ -479,7 +635,11 @@ const UpgradeHistory = () => {
                     onClick={() => void fetchHistory()}
                     disabled={loading || !companyId}
                 >
-                    <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                    <RefreshCw
+                        className={`mr-2 h-4 w-4 ${
+                            loading ? "animate-spin" : ""
+                        }`}
+                    />
                     Refresh
                 </Button>
             </div>
@@ -494,7 +654,9 @@ const UpgradeHistory = () => {
                                 Total History Records
                             </p>
 
-                            <p className="mt-1 text-2xl font-bold">{loading ? "—" : total}</p>
+                            <p className="mt-1 text-2xl font-bold">
+                                {loading ? "—" : total}
+                            </p>
                         </div>
 
                         <History className="h-6 w-6 text-blue-600" />
@@ -509,11 +671,15 @@ const UpgradeHistory = () => {
                             </p>
 
                             <p className="mt-1 text-2xl font-bold">
-                                {loading ? "—" : `${page} / ${totalPages}`}
+                                {loading
+                                    ? "—"
+                                    : `${page} / ${totalPages}`}
                             </p>
                         </div>
 
-                        <Badge variant="secondary">Page</Badge>
+                        <Badge variant="secondary">
+                            Page
+                        </Badge>
                     </CardContent>
                 </Card>
             </div>
@@ -523,7 +689,9 @@ const UpgradeHistory = () => {
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="text-base">Employee Career History</CardTitle>
+                        <CardTitle className="text-base">
+                            Employee Career History
+                        </CardTitle>
 
                         <p className="text-sm text-muted-foreground">
                             Previous and updated employee details.
@@ -541,17 +709,23 @@ const UpgradeHistory = () => {
                             <Input
                                 placeholder="Search employee..."
                                 value={search}
-                                onChange={(event) => handleSearch(event.target.value)}
+                                onChange={(event) =>
+                                    handleSearch(event.target.value)
+                                }
                                 className="pl-9"
                             />
                         </div>
 
                         <select
                             value={changeType}
-                            onChange={(event) => handleChangeType(event.target.value)}
+                            onChange={(event) =>
+                                handleChangeType(event.target.value)
+                            }
                             className="h-10 rounded-md border border-input bg-background px-3 text-sm"
                         >
-                            <option value="">All Types</option>
+                            <option value="">
+                                All Types
+                            </option>
 
                             {changeTypes.map((type) => (
                                 <option key={type} value={type}>
@@ -575,20 +749,24 @@ const UpgradeHistory = () => {
                         <div className="w-full overflow-x-auto">
                             <Table>
                                 <TableHeader>
-                                    {table.getHeaderGroups().map((headerGroup) => (
-                                        <TableRow key={headerGroup.id}>
-                                            {headerGroup.headers.map((header) => (
-                                                <TableHead key={header.id}>
-                                                    {header.isPlaceholder
-                                                        ? null
-                                                        : flexRender(
-                                                              header.column.columnDef.header,
-                                                              header.getContext(),
-                                                          )}
-                                                </TableHead>
-                                            ))}
-                                        </TableRow>
-                                    ))}
+                                    {table.getHeaderGroups().map(
+                                        (headerGroup) => (
+                                            <TableRow key={headerGroup.id}>
+                                                {headerGroup.headers.map(
+                                                    (header) => (
+                                                        <TableHead key={header.id}>
+                                                            {header.isPlaceholder
+                                                                ? null
+                                                                : flexRender(
+                                                                      header.column.columnDef.header,
+                                                                      header.getContext(),
+                                                                  )}
+                                                        </TableHead>
+                                                    ),
+                                                )}
+                                            </TableRow>
+                                        ),
+                                    )}
                                 </TableHeader>
 
                                 <TableBody>
@@ -602,18 +780,25 @@ const UpgradeHistory = () => {
                                             </TableCell>
                                         </TableRow>
                                     ) : (
-                                        table.getRowModel().rows.map((row) => (
-                                            <TableRow key={row.id}>
-                                                {row.getVisibleCells().map((cell) => (
-                                                    <TableCell key={cell.id}>
-                                                        {flexRender(
-                                                            cell.column.columnDef.cell,
-                                                            cell.getContext(),
-                                                        )}
-                                                    </TableCell>
-                                                ))}
-                                            </TableRow>
-                                        ))
+                                        table.getRowModel().rows.map(
+                                            (row) => (
+                                                <TableRow key={row.id}>
+                                                    {row.getVisibleCells().map(
+                                                        (cell) => (
+                                                            <TableCell
+                                                                key={cell.id}
+                                                                className="align-top"
+                                                            >
+                                                                {flexRender(
+                                                                    cell.column.columnDef.cell,
+                                                                    cell.getContext(),
+                                                                )}
+                                                            </TableCell>
+                                                        ),
+                                                    )}
+                                                </TableRow>
+                                            ),
+                                        )
                                     )}
                                 </TableBody>
                             </Table>
@@ -632,7 +817,9 @@ const UpgradeHistory = () => {
                                 variant="outline"
                                 size="sm"
                                 disabled={loading || page <= 1}
-                                onClick={() => setPage((current) => current - 1)}
+                                onClick={() =>
+                                    setPage((current) => current - 1)
+                                }
                             >
                                 Previous
                             </Button>
@@ -644,8 +831,12 @@ const UpgradeHistory = () => {
                             <Button
                                 variant="outline"
                                 size="sm"
-                                disabled={loading || page >= totalPages}
-                                onClick={() => setPage((current) => current + 1)}
+                                disabled={
+                                    loading || page >= totalPages
+                                }
+                                onClick={() =>
+                                    setPage((current) => current + 1)
+                                }
                             >
                                 Next
                             </Button>

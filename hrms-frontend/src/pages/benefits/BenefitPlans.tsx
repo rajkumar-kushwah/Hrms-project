@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -67,10 +67,7 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth.store";
 import { canViewModule } from "@/utilis/roleUtils";
 
-import {
-    getBenefitProviders,
-} from "@/services/benefitProvder.service";
-
+import { getBenefitProviders } from "@/services/benefitProvder.service";
 import {
     createBenefitPlan,
     getBenefitPlans,
@@ -97,6 +94,9 @@ const selectClass =
     "h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 const PAGE_SIZE = 10;
+
+const EMPTY_PROVIDERS: BenefitProvider[] = [];
+const EMPTY_PLANS: BenefitPlan[] = [];
 
 const familyRows = [
     { covers: "coversSpouse", max: "maxSpouse", label: "Spouse", limit: 1 },
@@ -200,7 +200,15 @@ function getPremiumSplit(
     const employer = (amount * percent) / 100;
     const employee = amount - employer;
 
-    const monthlyEmployeeDeduction = frequency === "ONE_TIME" ? null : employee / (frequency === "QUARTERLY" ? 3 : frequency === "ANNUAL" ? 12 : 1);
+    const monthlyEmployeeDeduction =
+        frequency === "ONE_TIME"
+            ? null
+            : employee /
+            (frequency === "QUARTERLY"
+                ? 3
+                : frequency === "ANNUAL"
+                    ? 12
+                    : 1);
 
     return { employer, employee, monthlyEmployeeDeduction };
 }
@@ -250,9 +258,7 @@ function Field({
         <div className={cn("space-y-1.5", className)}>
             <Label htmlFor={id}>{label}</Label>
             {children}
-            {error && (
-                <p className="text-xs text-destructive">{error}</p>
-            )}
+            {error && <p className="text-xs text-destructive">{error}</p>}
             {!error && hint && (
                 <p className="text-xs text-muted-foreground">{hint}</p>
             )}
@@ -337,7 +343,12 @@ export default function BenefitPlans() {
         coverageType,
     ] = useWatch({
         control,
-        name: ["premiumPerEmployee", "employerSharePercent", "premiumFrequency", "currency", "coverageType",
+        name: [
+            "premiumPerEmployee",
+            "employerSharePercent",
+            "premiumFrequency",
+            "currency",
+            "coverageType",
         ],
     });
 
@@ -358,21 +369,34 @@ export default function BenefitPlans() {
         isLoading: providersLoading,
     } = useQuery({
         queryKey: ["benefit-providers", "plan-dropdown"],
-        queryFn: () => getBenefitProviders({ page: 1, limit: 100, status: "ALL", sortBy: "name", sortOrder: "asc", }),
+        queryFn: () =>
+            getBenefitProviders({
+                page: 1,
+                limit: 100,
+                status: "ALL",
+                sortBy: "name",
+                sortOrder: "asc",
+            }),
         enabled: canView,
     });
 
-    const providers: BenefitProvider[] = providerResponse?.data ?? [];
+    const providers: BenefitProvider[] =
+        providerResponse?.data ?? EMPTY_PROVIDERS;
 
     // Benefit plans
     const {
         data: planResponse,
         isLoading,
         isError,
-        error,
         refetch,
     } = useQuery({
-        queryKey: ["benefit-plans", page, search, providerFilter, statusFilter],
+        queryKey: [
+            "benefit-plans",
+            page,
+            search,
+            providerFilter,
+            statusFilter,
+        ],
         queryFn: () =>
             getBenefitPlans({
                 page,
@@ -387,16 +411,20 @@ export default function BenefitPlans() {
         enabled: canView,
     });
 
-    const plans = planResponse?.data ?? [];
+    const plans = planResponse?.data ?? EMPTY_PLANS;
     const pagination = planResponse?.pagination;
 
     const providerMap = useMemo(
-        () => new Map(providers.map((provider) => [provider.id, provider])),
+        () =>
+            new Map(
+                providers.map((provider) => [provider.id, provider]),
+            ),
         [providers],
     );
 
     const providerChoices = providers.filter(
-        (provider) => provider.isActive || provider.id === editing?.providerId,
+        (provider) =>
+            provider.isActive || provider.id === editing?.providerId,
     );
 
     // Save plan
@@ -407,17 +435,27 @@ export default function BenefitPlans() {
         }: {
             id?: string;
             payload: CreateBenefitPlanInput;
-        }) => id ? updateBenefitPlan(id, payload) : createBenefitPlan(payload),
+        }) =>
+            id
+                ? updateBenefitPlan(id, payload)
+                : createBenefitPlan(payload),
 
         onSuccess: async () => {
             toast.success(
-                editing ? "Benefit plan updated successfully" : "Benefit plan created successfully",
+                editing
+                    ? "Benefit plan updated successfully"
+                    : "Benefit plan created successfully",
             );
+
             setFormOpen(false);
             setEditing(null);
             reset(defaultValues);
-            await queryClient.invalidateQueries({ queryKey: ["benefit-plans"], });
+
+            await queryClient.invalidateQueries({
+                queryKey: ["benefit-plans"],
+            });
         },
+
         onError: (err: Error) => toast.error(err.message),
     });
 
@@ -430,24 +468,31 @@ export default function BenefitPlans() {
             id: string;
             isActive: boolean;
         }) => updateBenefitPlanStatus(id, { isActive }),
+
         onSuccess: async (_, variables) => {
             toast.success(
                 `Plan ${variables.isActive ? "activated" : "deactivated"} successfully`,
             );
+
             setStatusTarget(null);
+
             await queryClient.invalidateQueries({
                 queryKey: ["benefit-plans"],
             });
         },
+
         onError: (err: Error) => toast.error(err.message),
     });
 
-    const openForm = (plan: BenefitPlan | null = null) => {
-        setEditing(plan);
-        setViewing(null);
-        reset(plan ? getFormValues(plan) : defaultValues);
-        setFormOpen(true);
-    };
+    const openForm = useCallback(
+        (plan: BenefitPlan | null = null) => {
+            setEditing(plan);
+            setViewing(null);
+            reset(plan ? getFormValues(plan) : defaultValues);
+            setFormOpen(true);
+        },
+        [reset],
+    );
 
     const closeForm = (open: boolean) => {
         setFormOpen(open);
@@ -487,7 +532,11 @@ export default function BenefitPlans() {
                 (plan) => getPlanState(plan) === "INACTIVE",
             ).length,
             expiring: activePlans.filter((plan) => {
-                const days = dayjs(plan.policyEndDate).diff(dayjs(), "day");
+                const days = dayjs(plan.policyEndDate).diff(
+                    dayjs(),
+                    "day",
+                );
+
                 return days >= 0 && days <= 30;
             }).length,
         };
@@ -500,7 +549,9 @@ export default function BenefitPlans() {
                 header: "Plan Details",
                 cell: ({ row }) => (
                     <div>
-                        <p className="font-medium">{row.original.name}</p>
+                        <p className="font-medium">
+                            {row.original.name}
+                        </p>
                         <p className="text-xs text-muted-foreground">
                             {row.original.code}
                         </p>
@@ -578,7 +629,9 @@ export default function BenefitPlans() {
                     return (
                         <Badge
                             variant="outline"
-                            className={planStatusVariants({ status: state })}
+                            className={planStatusVariants({
+                                status: state,
+                            })}
                         >
                             {state}
                         </Badge>
@@ -635,9 +688,9 @@ export default function BenefitPlans() {
                 ),
             },
         ],
-        [providerMap],
+        [providerMap, openForm],
     );
-
+    // eslint-disable-next-line react-hooks/incompatible-library
     const table = useReactTable({
         data: plans,
         columns,
@@ -665,14 +718,20 @@ export default function BenefitPlans() {
                             Benefit Plans
                         </h1>
                     </div>
+
                     <p className="mt-1 text-sm text-muted-foreground">
                         Create and manage employee health insurance plans.
                     </p>
                 </div>
 
-                <Button variant="add" className="cursor-pointer"
+                <Button
+                    variant="add"
+                    className="cursor-pointer"
                     onClick={() => openForm()}
-                    disabled={providersLoading || !providers.some((p) => p.isActive)}
+                    disabled={
+                        providersLoading ||
+                        !providers.some((provider) => provider.isActive)
+                    }
                 >
                     <Plus className="mr-2 h-4 w-4" />
                     Add Benefit Plan
@@ -707,7 +766,10 @@ export default function BenefitPlans() {
                         icon: CalendarDays,
                     },
                 ].map((stat) => (
-                    <Card key={stat.title} className="rounded-xl p-5">
+                    <Card
+                        key={stat.title}
+                        className="rounded-xl p-5"
+                    >
                         <div className="flex items-center justify-between">
                             <div>
                                 <p className="text-sm text-muted-foreground">
@@ -720,6 +782,7 @@ export default function BenefitPlans() {
                                     {stat.note}
                                 </p>
                             </div>
+
                             <div className="rounded-lg bg-primary/10 p-3 text-primary">
                                 <stat.icon className="h-5 w-5" />
                             </div>
@@ -750,6 +813,7 @@ export default function BenefitPlans() {
                             className={`${selectClass} sm:w-52`}
                         >
                             <option value="ALL">All Providers</option>
+
                             {providers.map((provider) => (
                                 <option
                                     key={provider.id}
@@ -777,6 +841,7 @@ export default function BenefitPlans() {
 
                         <div className="relative w-full sm:w-64">
                             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+
                             <Input
                                 value={search}
                                 onChange={(event) => {
@@ -786,6 +851,7 @@ export default function BenefitPlans() {
                                 placeholder="Search plan or code..."
                                 className="pl-9 pr-9"
                             />
+
                             {search && (
                                 <button
                                     type="button"
@@ -806,8 +872,9 @@ export default function BenefitPlans() {
                 {isError ? (
                     <div className="flex flex-col items-center gap-3 p-8 text-center">
                         <p className="text-sm text-destructive">
-                            {error.message = "Unable to load benefit plans"}
+                            Unable to load benefit plans. Please try again.
                         </p>
+
                         <Button
                             variant="add"
                             size="sm"
@@ -834,9 +901,7 @@ export default function BenefitPlans() {
                                                     {header.isPlaceholder
                                                         ? null
                                                         : flexRender(
-                                                            header.column
-                                                                .columnDef
-                                                                .header,
+                                                            header.column.columnDef.header,
                                                             header.getContext(),
                                                         )}
                                                 </th>
@@ -856,30 +921,24 @@ export default function BenefitPlans() {
                                             </td>
                                         </tr>
                                     ) : table.getRowModel().rows.length ? (
-                                        table
-                                            .getRowModel()
-                                            .rows.map((row) => (
-                                                <tr
-                                                    key={row.id}
-                                                    className="border-b last:border-0 hover:bg-muted/30"
-                                                >
-                                                    {row
-                                                        .getVisibleCells()
-                                                        .map((cell) => (
-                                                            <td
-                                                                key={cell.id}
-                                                                className="whitespace-nowrap px-4 py-3"
-                                                            >
-                                                                {flexRender(
-                                                                    cell.column
-                                                                        .columnDef
-                                                                        .cell,
-                                                                    cell.getContext(),
-                                                                )}
-                                                            </td>
-                                                        ))}
-                                                </tr>
-                                            ))
+                                        table.getRowModel().rows.map((row) => (
+                                            <tr
+                                                key={row.id}
+                                                className="border-b last:border-0 hover:bg-muted/30"
+                                            >
+                                                {row.getVisibleCells().map((cell) => (
+                                                    <td
+                                                        key={cell.id}
+                                                        className="whitespace-nowrap px-4 py-3"
+                                                    >
+                                                        {flexRender(
+                                                            cell.column.columnDef.cell,
+                                                            cell.getContext(),
+                                                        )}
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        ))
                                     ) : (
                                         <tr>
                                             <td
@@ -911,7 +970,9 @@ export default function BenefitPlans() {
                                     variant="outline"
                                     size="sm"
                                     disabled={page <= 1 || isLoading}
-                                    onClick={() => setPage((current) => current - 1)}
+                                    onClick={() =>
+                                        setPage((current) => current - 1)
+                                    }
                                 >
                                     <ChevronLeft className="mr-1 h-4 w-4" />
                                     Previous
@@ -919,17 +980,23 @@ export default function BenefitPlans() {
 
                                 <span className="text-xs tabular-nums text-muted-foreground">
                                     Page {page} of{" "}
-                                    {Math.max(pagination?.totalPages ?? 1, 1)}
+                                    {Math.max(
+                                        pagination?.totalPages ?? 1,
+                                        1,
+                                    )}
                                 </span>
 
                                 <Button
                                     variant="outline"
                                     size="sm"
                                     disabled={
-                                        page >= (pagination?.totalPages ?? 1) ||
+                                        page >=
+                                        (pagination?.totalPages ?? 1) ||
                                         isLoading
                                     }
-                                    onClick={() => setPage((current) => current + 1)}
+                                    onClick={() =>
+                                        setPage((current) => current + 1)
+                                    }
                                 >
                                     Next
                                     <ChevronRight className="ml-1 h-4 w-4" />
@@ -945,8 +1012,11 @@ export default function BenefitPlans() {
                 <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">
                     <DialogHeader>
                         <DialogTitle>
-                            {editing ? "Edit Benefit Plan" : "Create Benefit Plan"}
+                            {editing
+                                ? "Edit Benefit Plan"
+                                : "Create Benefit Plan"}
                         </DialogTitle>
+
                         <DialogDescription>
                             Enter the details exactly as mentioned in the insurance policy.
                         </DialogDescription>
@@ -982,7 +1052,10 @@ export default function BenefitPlans() {
                                         disabled={providersLoading}
                                         {...register("providerId")}
                                     >
-                                        <option value="">Select provider</option>
+                                        <option value="">
+                                            Select provider
+                                        </option>
+
                                         {providerChoices.map((provider) => (
                                             <option
                                                 key={provider.id}
@@ -1004,10 +1077,18 @@ export default function BenefitPlans() {
                                         className={selectClass}
                                         {...register("currency")}
                                     >
-                                        <option value="INR">INR - Indian Rupee</option>
-                                        <option value="USD">USD - US Dollar</option>
-                                        <option value="GBP">GBP - British Pound</option>
-                                        <option value="EUR">EUR - Euro</option>
+                                        <option value="INR">
+                                            INR - Indian Rupee
+                                        </option>
+                                        <option value="USD">
+                                            USD - US Dollar
+                                        </option>
+                                        <option value="GBP">
+                                            GBP - British Pound
+                                        </option>
+                                        <option value="EUR">
+                                            EUR - Euro
+                                        </option>
                                     </select>
                                 </Field>
 
@@ -1110,9 +1191,15 @@ export default function BenefitPlans() {
                                         className={selectClass}
                                         {...register("coverageType", {
                                             onChange: (event) => {
-                                                if (event.target.value === "INDIVIDUAL") {
+                                                if (
+                                                    event.target.value ===
+                                                    "INDIVIDUAL"
+                                                ) {
                                                     familyRows.forEach((row) => {
-                                                        setValue(row.covers, false);
+                                                        setValue(
+                                                            row.covers,
+                                                            false,
+                                                        );
                                                         setValue(row.max, 0);
                                                     });
                                                 }
@@ -1134,6 +1221,7 @@ export default function BenefitPlans() {
                                     <p className="text-sm font-medium">
                                         Premium Split
                                     </p>
+
                                     <div className="mt-3 grid gap-3 sm:grid-cols-3">
                                         <div>
                                             <p className="text-xs text-muted-foreground">
@@ -1146,6 +1234,7 @@ export default function BenefitPlans() {
                                                 )}
                                             </p>
                                         </div>
+
                                         <div>
                                             <p className="text-xs text-muted-foreground">
                                                 Employee Pays
@@ -1157,12 +1246,14 @@ export default function BenefitPlans() {
                                                 )}
                                             </p>
                                         </div>
+
                                         <div>
                                             <p className="text-xs text-muted-foreground">
                                                 Monthly Employee Deduction
                                             </p>
                                             <p className="font-semibold">
-                                                {premiumSplit.monthlyEmployeeDeduction === null
+                                                {premiumSplit.monthlyEmployeeDeduction ===
+                                                    null
                                                     ? "One Time"
                                                     : formatAmount(
                                                         premiumSplit.monthlyEmployeeDeduction,
@@ -1237,6 +1328,7 @@ export default function BenefitPlans() {
 
                             <div className="space-y-2">
                                 <Label>Eligible Employee Types *</Label>
+
                                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                                     {employeeTypeOptions.map((option) => (
                                         <label
@@ -1247,12 +1339,15 @@ export default function BenefitPlans() {
                                                 type="checkbox"
                                                 value={option.value}
                                                 className="h-4 w-4 accent-primary"
-                                                {...register("eligibleEmployeeTypes")}
+                                                {...register(
+                                                    "eligibleEmployeeTypes",
+                                                )}
                                             />
                                             {option.label}
                                         </label>
                                     ))}
                                 </div>
+
                                 {errors.eligibleEmployeeTypes && (
                                     <p className="text-xs text-destructive">
                                         {errors.eligibleEmployeeTypes.message}
@@ -1265,7 +1360,8 @@ export default function BenefitPlans() {
                             {coverageType === "INDIVIDUAL" ? (
                                 <p className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
                                     Individual plans cover only the employee.
-                                    Select a family coverage type to include dependents.
+                                    Select a family coverage type to include
+                                    dependents.
                                 </p>
                             ) : (
                                 <div className="grid gap-4 md:grid-cols-3">
@@ -1285,8 +1381,12 @@ export default function BenefitPlans() {
                                                             onChange: (event) =>
                                                                 setValue(
                                                                     row.max,
-                                                                    event.target.checked ? 1 : 0,
-                                                                    { shouldValidate: true },
+                                                                    event.target.checked
+                                                                        ? 1
+                                                                        : 0,
+                                                                    {
+                                                                        shouldValidate: true,
+                                                                    },
                                                                 ),
                                                         })}
                                                     />
@@ -1304,7 +1404,10 @@ export default function BenefitPlans() {
                                                         min="0"
                                                         max={row.limit}
                                                         readOnly={!covered}
-                                                        className={cn(!covered && "bg-muted")}
+                                                        className={cn(
+                                                            !covered &&
+                                                            "bg-muted",
+                                                        )}
                                                         {...register(row.max, {
                                                             valueAsNumber: true,
                                                         })}
@@ -1330,7 +1433,8 @@ export default function BenefitPlans() {
                         </div>
 
                         <DialogFooter>
-                            <Button className="cursor-pointer"
+                            <Button
+                                className="cursor-pointer"
                                 type="button"
                                 variant="outline"
                                 onClick={() => closeForm(false)}
@@ -1338,7 +1442,9 @@ export default function BenefitPlans() {
                                 Cancel
                             </Button>
 
-                            <Button variant="add" className="cursor-pointer"
+                            <Button
+                                variant="add"
+                                className="cursor-pointer"
                                 type="submit"
                                 disabled={saveMutation.isPending}
                             >
@@ -1364,7 +1470,8 @@ export default function BenefitPlans() {
                                 <DialogTitle>{viewing.name}</DialogTitle>
                                 <DialogDescription>
                                     {viewing.code} ·{" "}
-                                    {providerMap.get(viewing.providerId)?.name ?? "—"}
+                                    {providerMap.get(viewing.providerId)?.name ??
+                                        "—"}
                                 </DialogDescription>
                             </DialogHeader>
 
@@ -1378,8 +1485,12 @@ export default function BenefitPlans() {
                                     >
                                         {getPlanState(viewing)}
                                     </Badge>
+
                                     <Badge variant="secondary">
-                                        {getLabel(coverageTypeOptions, viewing.coverageType)}
+                                        {getLabel(
+                                            coverageTypeOptions,
+                                            viewing.coverageType,
+                                        )}
                                     </Badge>
                                 </div>
 
@@ -1397,6 +1508,7 @@ export default function BenefitPlans() {
                                             viewing.currency,
                                         )}
                                     />
+
                                     <Detail
                                         label="Premium Per Employee"
                                         value={`${formatAmount(
@@ -1407,6 +1519,7 @@ export default function BenefitPlans() {
                                             viewing.premiumFrequency,
                                         )}`}
                                     />
+
                                     <Detail
                                         label={`Company Pays (${viewing.employerSharePercent}%)`}
                                         value={formatAmount(
@@ -1414,6 +1527,7 @@ export default function BenefitPlans() {
                                             viewing.currency,
                                         )}
                                     />
+
                                     <Detail
                                         label="Employee Pays"
                                         value={formatAmount(
@@ -1421,18 +1535,22 @@ export default function BenefitPlans() {
                                             viewing.currency,
                                         )}
                                     />
+
                                     <Detail
                                         label="Policy Start"
                                         value={formatDate(viewing.policyStartDate)}
                                     />
+
                                     <Detail
                                         label="Policy End"
                                         value={formatDate(viewing.policyEndDate)}
                                     />
+
                                     <Detail
                                         label="Waiting Period"
                                         value={`${viewing.waitingPeriodDays} days`}
                                     />
+
                                     <Detail
                                         label="Minimum Service"
                                         value={`${viewing.minTenureDays} days`}
@@ -1443,12 +1561,21 @@ export default function BenefitPlans() {
                                     <p className="mb-2 text-sm font-semibold">
                                         Eligible Employee Types
                                     </p>
+
                                     <div className="flex flex-wrap gap-2">
-                                        {viewing.eligibleEmployeeTypes.map((type) => (
-                                            <Badge key={type} variant="secondary">
-                                                {getLabel(employeeTypeOptions, type)}
-                                            </Badge>
-                                        ))}
+                                        {viewing.eligibleEmployeeTypes.map(
+                                            (type) => (
+                                                <Badge
+                                                    key={type}
+                                                    variant="secondary"
+                                                >
+                                                    {getLabel(
+                                                        employeeTypeOptions,
+                                                        type,
+                                                    )}
+                                                </Badge>
+                                            ),
+                                        )}
                                     </div>
                                 </div>
 
@@ -1456,6 +1583,7 @@ export default function BenefitPlans() {
                                     <p className="mb-2 text-sm font-semibold">
                                         Family Coverage
                                     </p>
+
                                     <div className="grid gap-3 sm:grid-cols-3">
                                         {familyRows.map((row) => (
                                             <Detail
@@ -1473,13 +1601,19 @@ export default function BenefitPlans() {
                             </div>
 
                             <DialogFooter>
-                                <Button className="cursor-pointer"
+                                <Button
+                                    className="cursor-pointer"
                                     variant="outline"
                                     onClick={() => setViewing(null)}
                                 >
                                     Close
                                 </Button>
-                                <Button variant="add" className="cursor-pointer" onClick={() => openForm(viewing)}>
+
+                                <Button
+                                    variant="add"
+                                    className="cursor-pointer"
+                                    onClick={() => openForm(viewing)}
+                                >
                                     <Pencil className="mr-2 h-4 w-4" />
                                     Edit Plan
                                 </Button>
@@ -1492,7 +1626,9 @@ export default function BenefitPlans() {
             {/* Activate / Deactivate Confirmation */}
             <AlertDialog
                 open={Boolean(statusTarget)}
-                onOpenChange={(open) => !open && setStatusTarget(null)}
+                onOpenChange={(open) =>
+                    !open && setStatusTarget(null)
+                }
             >
                 <AlertDialogContent>
                     <AlertDialogHeader>
@@ -1501,6 +1637,7 @@ export default function BenefitPlans() {
                                 ? "Deactivate plan?"
                                 : "Activate plan?"}
                         </AlertDialogTitle>
+
                         <AlertDialogDescription>
                             {statusTarget?.isActive
                                 ? `${statusTarget.name} will stop accepting new enrollments. Existing enrollments will remain unchanged.`
@@ -1509,8 +1646,13 @@ export default function BenefitPlans() {
                     </AlertDialogHeader>
 
                     <AlertDialogFooter>
-                        <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
-                        <AlertDialogAction variant="add" className="cursor-pointer"
+                        <AlertDialogCancel className="cursor-pointer">
+                            Cancel
+                        </AlertDialogCancel>
+
+                        <AlertDialogAction
+                            variant="add"
+                            className="cursor-pointer"
                             onClick={confirmStatusChange}
                             disabled={statusMutation.isPending}
                         >

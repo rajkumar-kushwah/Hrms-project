@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useState, type ElementType, type ReactNode } from "react";
+import {
+    useEffect,
+    useMemo,
+    useState,
+    type ElementType,
+    type ReactNode,
+} from "react";
 
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
+
 import {
     ArrowLeft,
     ArrowRight,
@@ -24,6 +31,7 @@ import {
 
 import { getEmployees } from "@/services/employee.service";
 import { getCategories } from "@/services/category.service";
+
 import {
     createUpgradeRequest,
     getUpgradeRequestById,
@@ -31,6 +39,7 @@ import {
 } from "@/services/employeeUpgrade.service";
 
 import { useAuthStore } from "@/store/auth.store";
+
 import {
     canCreateInModule,
     canEditInModule,
@@ -38,10 +47,18 @@ import {
     isSuperAdminRole,
 } from "@/utilis/roleUtils";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from "@/components/ui/card";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
 import {
     Select,
     SelectContent,
@@ -49,6 +66,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+
 import { Textarea } from "@/components/ui/textarea";
 
 // TYPES
@@ -59,6 +77,8 @@ interface Employee {
     employeeCode?: string | null;
     designation?: string | null;
     grossSalary?: number | null;
+    basicSalary?: number | null;
+    dearnessAllowance?: number | null;
     categoryId?: string | null;
     branchId?: string | null;
     employmentStatus?: string | null;
@@ -96,15 +116,43 @@ interface UpgradeRequest {
     approvals?: Approval[];
 }
 
-type FieldKey = "designation" | "grossSalary" | "categoryId";
-type FieldKind = "text" | "money" | "category";
+type FieldKey =
+    | "designation"
+    | "grossSalary"
+    | "basicSalary"
+    | "dearnessAllowance"
+    | "categoryId";
 
-interface FieldConfig {
-    key: FieldKey;
-    label: string;
-    kind: FieldKind;
-    placeholder: string;
-}
+type TextFieldKey = "designation";
+
+type MoneyFieldKey =
+    | "grossSalary"
+    | "basicSalary"
+    | "dearnessAllowance";
+
+type InputFieldKey = TextFieldKey | MoneyFieldKey;
+
+type FieldConfig =
+    | {
+          key: TextFieldKey;
+          label: string;
+          kind: "text";
+          placeholder: string;
+      }
+    | {
+          key: MoneyFieldKey;
+          label: string;
+          kind: "money";
+          placeholder: string;
+      }
+    | {
+          key: "categoryId";
+          label: string;
+          kind: "category";
+          placeholder: string;
+      };
+
+type FieldKind = "text" | "money" | "category";
 
 type Changes = Partial<Record<FieldKey, string | number>>;
 
@@ -116,11 +164,15 @@ const INITIAL_VALUES: InitiateUpgradeFormValues = {
     selectedEmployeeId: "",
     upgradeType: "",
     effectiveDate: "",
+
     proposedData: {
         designation: "",
         grossSalary: "",
+        basicSalary: "",
+        dearnessAllowance: "",
         categoryId: "",
     },
+
     reason: "",
     remarks: "",
 };
@@ -143,6 +195,18 @@ const FIELDS: FieldConfig[] = [
         label: "Gross Salary",
         kind: "money",
         placeholder: "Enter new gross salary",
+    },
+    {
+        key: "basicSalary",
+        label: "Basic Salary",
+        kind: "money",
+        placeholder: "Enter new basic salary",
+    },
+    {
+        key: "dearnessAllowance",
+        label: "Dearness Allowance (DA)",
+        kind: "money",
+        placeholder: "Enter new dearness allowance",
     },
     {
         key: "categoryId",
@@ -221,51 +285,111 @@ const getErrorMessage = (error: unknown): string | undefined => {
         };
     };
 
-    return err.response?.data?.message || err.response?.data?.error || err.message || undefined;
+    return (
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        err.message ||
+        undefined
+    );
 };
 
 const toEmployee = (item: Record<string, unknown>): Employee => {
-    const branch = item.branch as { id?: string | number } | null | undefined;
+    const branch = item.branch as
+        | { id?: string | number }
+        | null
+        | undefined;
 
     return {
         id: String(item.id ?? ""),
-        name: String(item.name ?? item.fullName ?? item.employeeName ?? ""),
-        employeeCode: item.employeeCode ? String(item.employeeCode) : null,
-        designation: item.designation ? String(item.designation) : null,
-        grossSalary: item.grossSalary == null ? null : Number(item.grossSalary),
-        categoryId: item.categoryId == null ? null : String(item.categoryId),
+
+        name: String(
+            item.name ??
+                item.fullName ??
+                item.employeeName ??
+                "",
+        ),
+
+        employeeCode:
+            item.employeeCode == null
+                ? null
+                : String(item.employeeCode),
+
+        designation:
+            item.designation == null
+                ? null
+                : String(item.designation),
+
+        grossSalary:
+            item.grossSalary == null
+                ? null
+                : Number(item.grossSalary),
+
+        basicSalary:
+            item.basicSalary == null
+                ? null
+                : Number(item.basicSalary),
+
+        dearnessAllowance:
+            item.dearnessAllowance == null
+                ? null
+                : Number(item.dearnessAllowance),
+
+        categoryId:
+            item.categoryId == null
+                ? null
+                : String(item.categoryId),
+
         branchId:
             item.branchId != null
                 ? String(item.branchId)
                 : branch?.id != null
-                    ? String(branch.id)
-                    : null,
-        employmentStatus: item.employmentStatus ? String(item.employmentStatus) : null,
+                  ? String(branch.id)
+                  : null,
+
+        employmentStatus:
+            item.employmentStatus == null
+                ? null
+                : String(item.employmentStatus),
     };
 };
 
-const toOptions = (rows: Record<string, unknown>[]): Option[] =>
+const toOptions = (
+    rows: Record<string, unknown>[],
+): Option[] =>
     rows
         .map((item) => {
-            const branch = item.branch as { id?: string | number } | null | undefined;
+            const branch = item.branch as
+                | { id?: string | number }
+                | null
+                | undefined;
 
             return {
                 id: String(item.id ?? ""),
+
                 name: String(
-                    item.name ?? item.categoryName ?? item.displayName ?? item.title ?? "",
+                    item.name ??
+                        item.categoryName ??
+                        item.displayName ??
+                        item.title ??
+                        "",
                 ),
+
                 branchId:
                     item.branchId != null
                         ? String(item.branchId)
                         : branch?.id != null
-                            ? String(branch.id)
-                            : undefined,
+                          ? String(branch.id)
+                          : undefined,
             };
         })
         .filter((item) => item.id && item.name);
 
-const nameOf = (options: Option[], id?: string | null): string => {
+const nameOf = (
+    options: Option[],
+    id?: string | null,
+): string => {
     if (!id) return "—";
+
     return options.find((item) => item.id === id)?.name ?? "—";
 };
 
@@ -273,7 +397,7 @@ const formatCurrency = (value: number): string =>
     new Intl.NumberFormat("en-IN", {
         style: "currency",
         currency: "INR",
-        maximumFractionDigits: 0,
+        maximumFractionDigits: 2,
     }).format(value);
 
 const toDateInput = (value?: string | Date | null): string => {
@@ -290,6 +414,9 @@ const toDateInput = (value?: string | Date | null): string => {
     return `${year}-${month}-${day}`;
 };
 
+const toFormValue = (value: unknown): string =>
+    value == null ? "" : String(value);
+
 // REUSABLE COMPONENTS
 
 interface SectionProps {
@@ -299,7 +426,12 @@ interface SectionProps {
     children: ReactNode;
 }
 
-const FormSection = ({ icon: Icon, title, description, children }: SectionProps) => (
+const FormSection = ({
+    icon: Icon,
+    title,
+    description,
+    children,
+}: SectionProps) => (
     <Card className={CARD_CLASS}>
         <CardHeader className={SECTION_HEADER_CLASS}>
             <div className="flex items-start gap-3">
@@ -308,7 +440,9 @@ const FormSection = ({ icon: Icon, title, description, children }: SectionProps)
                 </div>
 
                 <div className="min-w-0">
-                    <CardTitle className="text-sm font-semibold">{title}</CardTitle>
+                    <CardTitle className="text-sm font-semibold">
+                        {title}
+                    </CardTitle>
 
                     {description && (
                         <CardDescription className="mt-1 text-xs leading-5">
@@ -319,7 +453,9 @@ const FormSection = ({ icon: Icon, title, description, children }: SectionProps)
             </div>
         </CardHeader>
 
-        <CardContent className={SECTION_CONTENT_CLASS}>{children}</CardContent>
+        <CardContent className={SECTION_CONTENT_CLASS}>
+            {children}
+        </CardContent>
     </Card>
 );
 
@@ -328,7 +464,11 @@ interface FieldErrorProps {
 }
 
 const FieldError = ({ message }: FieldErrorProps) =>
-    message ? <p className="text-xs font-medium text-destructive">{message}</p> : null;
+    message ? (
+        <p className="text-xs font-medium text-destructive">
+            {message}
+        </p>
+    ) : null;
 
 // MAIN COMPONENT
 
@@ -369,7 +509,6 @@ const InitiateUpgrade = () => {
         formState: { errors },
     } = form;
 
-    // useWatch ensures nested form values trigger a component re-render.
     const selectedEmployeeId = useWatch({
         control,
         name: "selectedEmployeeId",
@@ -389,8 +528,11 @@ const InitiateUpgrade = () => {
 
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [categories, setCategories] = useState<Option[]>([]);
-    const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
-    const [upgradeRequest, setUpgradeRequest] = useState<UpgradeRequest | null>(null);
+    const [selectedEmployee, setSelectedEmployee] =
+        useState<Employee | null>(null);
+
+    const [upgradeRequest, setUpgradeRequest] =
+        useState<UpgradeRequest | null>(null);
 
     const [loading, setLoading] = useState(false);
     const [detailLoading, setDetailLoading] = useState(false);
@@ -412,7 +554,11 @@ const InitiateUpgrade = () => {
                 if (!active) return;
 
                 setCategories(
-                    toOptions(getResponseData<Record<string, unknown>>(categoryResponse)),
+                    toOptions(
+                        getResponseData<Record<string, unknown>>(
+                            categoryResponse,
+                        ),
+                    ),
                 );
 
                 if (!isEditMode) {
@@ -421,15 +567,23 @@ const InitiateUpgrade = () => {
                     if (!active) return;
 
                     setEmployees(
-                        getResponseData<Record<string, unknown>>(employeeResponse)
+                        getResponseData<Record<string, unknown>>(
+                            employeeResponse,
+                        )
                             .map(toEmployee)
-                            .filter((employee) => employee.id && employee.name),
+                            .filter(
+                                (employee) =>
+                                    employee.id && employee.name,
+                            ),
                     );
                 }
             } catch (error) {
                 if (!active) return;
 
-                toast.error(getErrorMessage(error) || "Unable to load employee data");
+                toast.error(
+                    getErrorMessage(error) ||
+                        "Unable to load employee data",
+                );
             } finally {
                 if (active) setLoading(false);
             }
@@ -445,7 +599,12 @@ const InitiateUpgrade = () => {
     // LOAD SENT-BACK REQUEST
 
     useEffect(() => {
-        if (isAccessDenied || !isEditMode || !upgradeId || !companyId) {
+        if (
+            isAccessDenied ||
+            !isEditMode ||
+            !upgradeId ||
+            !companyId
+        ) {
             return;
         }
 
@@ -459,26 +618,35 @@ const InitiateUpgrade = () => {
 
                 if (!active) return;
 
-                const request = getResponseRecord<UpgradeRequest>(response);
+                const request =
+                    getResponseRecord<UpgradeRequest>(response);
 
                 if (!request) {
                     throw new Error("Upgrade request not found");
                 }
 
                 if (request.status !== "SENT_BACK") {
-                    toast.error("Only sent-back requests can be edited");
+                    toast.error(
+                        "Only sent-back requests can be edited",
+                    );
                     navigate("/employee-upgrade/dashboard");
                     return;
                 }
 
-                if (request.requestedById !== String(user?.id ?? "")) {
-                    toast.error("You are not allowed to edit this request");
+                if (
+                    request.requestedById !== String(user?.id ?? "")
+                ) {
+                    toast.error(
+                        "You are not allowed to edit this request",
+                    );
                     navigate("/employee-upgrade/dashboard");
                     return;
                 }
 
                 if (request.companyId !== companyId) {
-                    toast.error("This request belongs to another company");
+                    toast.error(
+                        "This request belongs to another company",
+                    );
                     navigate("/employee-upgrade/dashboard");
                     return;
                 }
@@ -492,9 +660,26 @@ const InitiateUpgrade = () => {
                     ...employeeData,
                     id: request.employeeId,
                     name: employeeData.name ?? "Employee",
-                    designation: employeeData.designation ?? currentData.designation,
-                    grossSalary: employeeData.grossSalary ?? currentData.grossSalary,
-                    categoryId: employeeData.categoryId ?? currentData.categoryId,
+
+                    designation:
+                        employeeData.designation ??
+                        currentData.designation,
+
+                    grossSalary:
+                        employeeData.grossSalary ??
+                        currentData.grossSalary,
+
+                    basicSalary:
+                        employeeData.basicSalary ??
+                        currentData.basicSalary,
+
+                    dearnessAllowance:
+                        employeeData.dearnessAllowance ??
+                        currentData.dearnessAllowance,
+
+                    categoryId:
+                        employeeData.categoryId ??
+                        currentData.categoryId,
                 });
 
                 setSelectedEmployee(employee);
@@ -502,28 +687,42 @@ const InitiateUpgrade = () => {
                 reset({
                     selectedEmployeeId: request.employeeId,
                     upgradeType: request.upgradeType,
-                    effectiveDate: toDateInput(request.effectiveDate),
+                    effectiveDate: toDateInput(
+                        request.effectiveDate,
+                    ),
+
                     proposedData: {
-                        designation:
-                            request.proposedData?.designation == null
-                                ? ""
-                                : String(request.proposedData.designation),
-                        grossSalary:
-                            request.proposedData?.grossSalary == null
-                                ? ""
-                                : String(request.proposedData.grossSalary),
-                        categoryId:
-                            request.proposedData?.categoryId == null
-                                ? ""
-                                : String(request.proposedData.categoryId),
+                        designation: toFormValue(
+                            request.proposedData?.designation,
+                        ),
+
+                        grossSalary: toFormValue(
+                            request.proposedData?.grossSalary,
+                        ),
+
+                        basicSalary: toFormValue(
+                            request.proposedData?.basicSalary,
+                        ),
+
+                        dearnessAllowance: toFormValue(
+                            request.proposedData?.dearnessAllowance,
+                        ),
+
+                        categoryId: toFormValue(
+                            request.proposedData?.categoryId,
+                        ),
                     },
+
                     reason: request.reason ?? "",
                     remarks: request.remarks ?? "",
                 });
             } catch (error) {
                 if (!active) return;
 
-                toast.error(getErrorMessage(error) || "Unable to load upgrade request");
+                toast.error(
+                    getErrorMessage(error) ||
+                        "Unable to load upgrade request",
+                );
             } finally {
                 if (active) setDetailLoading(false);
             }
@@ -534,15 +733,32 @@ const InitiateUpgrade = () => {
         return () => {
             active = false;
         };
-    }, [isAccessDenied, isEditMode, upgradeId, companyId, user?.id, navigate, reset]);
+    }, [
+        isAccessDenied,
+        isEditMode,
+        upgradeId,
+        companyId,
+        user?.id,
+        navigate,
+        reset,
+    ]);
 
     // CURRENT EMPLOYEE
 
     const currentEmployee = useMemo(() => {
         if (isEditMode) return selectedEmployee;
 
-        return employees.find((employee) => employee.id === selectedEmployeeId) ?? null;
-    }, [isEditMode, selectedEmployee, employees, selectedEmployeeId]);
+        return (
+            employees.find(
+                (employee) => employee.id === selectedEmployeeId,
+            ) ?? null
+        );
+    }, [
+        isEditMode,
+        selectedEmployee,
+        employees,
+        selectedEmployeeId,
+    ]);
 
     // BRANCH-WISE CATEGORY OPTIONS
 
@@ -551,7 +767,9 @@ const InitiateUpgrade = () => {
 
         if (!branchId) return [];
 
-        return categories.filter((category) => category.branchId === branchId);
+        return categories.filter(
+            (category) => category.branchId === branchId,
+        );
     }, [categories, currentEmployee?.branchId]);
 
     // EMPLOYEE CHANGE
@@ -578,6 +796,7 @@ const InitiateUpgrade = () => {
         FIELDS.forEach(({ key, kind }) => {
             const value = String(proposedData[key] ?? "").trim();
 
+            // Blank field means no change.
             if (!value) return;
 
             const currentValue = currentEmployee[key];
@@ -606,11 +825,16 @@ const InitiateUpgrade = () => {
 
     // DISPLAY VALUE
 
-    const displayValue = (kind: FieldKind, value: unknown): string => {
+    const displayValue = (
+        kind: FieldKind,
+        value: unknown,
+    ): string => {
         if (value == null || value === "") return "—";
 
         if (kind === "money") {
-            return Number.isFinite(Number(value)) ? formatCurrency(Number(value)) : "—";
+            return Number.isFinite(Number(value))
+                ? formatCurrency(Number(value))
+                : "—";
         }
 
         if (kind === "category") {
@@ -629,7 +853,13 @@ const InitiateUpgrade = () => {
             return null;
         }
 
-        return Math.round(((Number(changes.grossSalary) - oldSalary) / oldSalary) * 1000) / 10;
+        return (
+            Math.round(
+                ((Number(changes.grossSalary) - oldSalary) /
+                    oldSalary) *
+                    1000,
+            ) / 10
+        );
     }, [currentEmployee?.grossSalary, changes]);
 
     // APPROVAL COMMENTS
@@ -644,7 +874,9 @@ const InitiateUpgrade = () => {
 
     // SUBMIT
 
-    const onSubmit = async (values: InitiateUpgradeFormValues) => {
+    const onSubmit = async (
+        values: InitiateUpgradeFormValues,
+    ) => {
         if (isAccessDenied) {
             toast.error("You do not have permission");
             return;
@@ -661,7 +893,9 @@ const InitiateUpgrade = () => {
         }
 
         if (!Object.keys(changes).length) {
-            toast.error("Please change at least one employee detail");
+            toast.error(
+                "Please change at least one employee detail",
+            );
             return;
         }
 
@@ -669,11 +903,23 @@ const InitiateUpgrade = () => {
             ...(changes.designation !== undefined && {
                 designation: String(changes.designation),
             }),
+
             ...(changes.categoryId !== undefined && {
                 categoryId: String(changes.categoryId),
             }),
+
             ...(changes.grossSalary !== undefined && {
                 grossSalary: Number(changes.grossSalary),
+            }),
+
+            ...(changes.basicSalary !== undefined && {
+                basicSalary: Number(changes.basicSalary),
+            }),
+
+            ...(changes.dearnessAllowance !== undefined && {
+                dearnessAllowance: Number(
+                    changes.dearnessAllowance,
+                ),
             }),
         };
 
@@ -688,7 +934,9 @@ const InitiateUpgrade = () => {
                     remarks: values.remarks.trim() || null,
                 });
 
-                toast.success("Upgrade request resubmitted successfully");
+                toast.success(
+                    "Upgrade request resubmitted successfully",
+                );
             } else {
                 await createUpgradeRequest({
                     employeeId: currentEmployee.id,
@@ -699,16 +947,18 @@ const InitiateUpgrade = () => {
                     remarks: values.remarks.trim() || undefined,
                 });
 
-                toast.success("Upgrade request created successfully");
+                toast.success(
+                    "Upgrade request created successfully",
+                );
             }
 
             navigate("/employee-upgrade/dashboard");
         } catch (error) {
             toast.error(
                 getErrorMessage(error) ||
-                (isEditMode
-                    ? "Unable to resubmit upgrade request"
-                    : "Unable to create upgrade request"),
+                    (isEditMode
+                        ? "Unable to resubmit upgrade request"
+                        : "Unable to create upgrade request"),
             );
         } finally {
             setSubmitting(false);
@@ -730,13 +980,20 @@ const InitiateUpgrade = () => {
                             <Lock className="h-5 w-5 text-muted-foreground" />
                         </div>
 
-                        <h3 className="text-base font-semibold">Access Denied</h3>
+                        <h3 className="text-base font-semibold">
+                            Access Denied
+                        </h3>
 
                         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                             You do not have permission to access this page.
                         </p>
 
-                        <Button type="button" variant="outline" className="mt-5" onClick={goBack}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="mt-5"
+                            onClick={goBack}
+                        >
                             <ArrowLeft className="mr-2 h-4 w-4" />
                             Go Back
                         </Button>
@@ -768,11 +1025,15 @@ const InitiateUpgrade = () => {
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                             <h2 className="text-lg font-semibold tracking-tight">
-                                {isEditMode ? "Edit upgrade request" : "Initiate upgrade"}
+                                {isEditMode
+                                    ? "Edit upgrade request"
+                                    : "Initiate upgrade"}
                             </h2>
 
                             <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                                {isEditMode ? "Resubmission" : "New request"}
+                                {isEditMode
+                                    ? "Resubmission"
+                                    : "New request"}
                             </span>
                         </div>
 
@@ -808,7 +1069,8 @@ const InitiateUpgrade = () => {
                 >
                     <div className={FIELD_CLASS}>
                         <Label htmlFor="employee">
-                            Employee <span className="text-destructive">*</span>
+                            Employee{" "}
+                            <span className="text-destructive">*</span>
                         </Label>
 
                         {isEditMode ? (
@@ -818,7 +1080,8 @@ const InitiateUpgrade = () => {
 
                                     <div className="min-w-0">
                                         <p className="truncate text-sm font-medium">
-                                            {currentEmployee?.name ?? "Loading employee..."}
+                                            {currentEmployee?.name ??
+                                                "Loading employee..."}
                                         </p>
 
                                         {currentEmployee?.employeeCode && (
@@ -846,13 +1109,22 @@ const InitiateUpgrade = () => {
                                         }}
                                         disabled={!companyId || loading}
                                     >
-                                        <SelectTrigger id="employee" className={INPUT_CLASS}>
+                                        <SelectTrigger
+                                            id="employee"
+                                            className={INPUT_CLASS}
+                                        >
                                             <SelectValue placeholder="Choose an employee" />
                                         </SelectTrigger>
 
-                                        <SelectContent position="popper" className="max-h-72">
+                                        <SelectContent
+                                            position="popper"
+                                            className="max-h-72"
+                                        >
                                             {employees.map((employee) => (
-                                                <SelectItem key={employee.id} value={employee.id}>
+                                                <SelectItem
+                                                    key={employee.id}
+                                                    value={employee.id}
+                                                >
                                                     {employee.name}
                                                     {employee.employeeCode
                                                         ? ` (${employee.employeeCode})`
@@ -865,32 +1137,67 @@ const InitiateUpgrade = () => {
                             />
                         )}
 
-                        <FieldError message={errors.selectedEmployeeId?.message} />
+                        <FieldError
+                            message={errors.selectedEmployeeId?.message}
+                        />
                     </div>
 
                     {currentEmployee && (
-                        <div className="grid grid-cols-1 gap-3 rounded-lg border bg-slate-50/70 p-3 dark:bg-muted/20 sm:grid-cols-3">
+                        <div className="grid grid-cols-1 gap-3 rounded-lg border bg-slate-50/70 p-3 dark:bg-muted/20 sm:grid-cols-2 lg:grid-cols-3">
                             {[
                                 {
                                     label: "Employee ID",
-                                    value: currentEmployee.employeeCode || "—",
+                                    value:
+                                        currentEmployee.employeeCode || "—",
                                 },
                                 {
                                     label: "Current designation",
-                                    value: currentEmployee.designation || "—",
+                                    value:
+                                        currentEmployee.designation || "—",
                                 },
                                 {
                                     label: "Current gross salary",
                                     value:
                                         currentEmployee.grossSalary != null
-                                            ? formatCurrency(Number(currentEmployee.grossSalary))
+                                            ? formatCurrency(
+                                                  Number(
+                                                      currentEmployee.grossSalary,
+                                                  ),
+                                              )
+                                            : "—",
+                                },
+                                {
+                                    label: "Current basic salary",
+                                    value:
+                                        currentEmployee.basicSalary != null
+                                            ? formatCurrency(
+                                                  Number(
+                                                      currentEmployee.basicSalary,
+                                                  ),
+                                              )
+                                            : "—",
+                                },
+                                {
+                                    label: "Current DA",
+                                    value:
+                                        currentEmployee.dearnessAllowance !=
+                                        null
+                                            ? formatCurrency(
+                                                  Number(
+                                                      currentEmployee.dearnessAllowance,
+                                                  ),
+                                              )
                                             : "—",
                                 },
                             ].map((item) => (
-                                <div key={item.label} className="min-w-0">
+                                <div
+                                    key={item.label}
+                                    className="min-w-0"
+                                >
                                     <p className="text-[11px] font-medium text-muted-foreground">
                                         {item.label}
                                     </p>
+
                                     <p className="mt-1 truncate text-sm font-medium">
                                         {item.value}
                                     </p>
@@ -910,28 +1217,40 @@ const InitiateUpgrade = () => {
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div className={FIELD_CLASS}>
                             <Label>
-                                Upgrade type <span className="text-destructive">*</span>
+                                Upgrade type{" "}
+                                <span className="text-destructive">*</span>
                             </Label>
 
                             {isEditMode ? (
                                 <div className="flex h-10 items-center gap-2 rounded-lg border bg-slate-50 px-3 text-sm dark:bg-muted/30">
                                     <Lock className="h-4 w-4 text-muted-foreground" />
-                                    {UPGRADE_TYPES.find((item) => item.value === upgradeType)
-                                        ?.label ?? upgradeType}
+
+                                    {UPGRADE_TYPES.find(
+                                        (item) =>
+                                            item.value === upgradeType,
+                                    )?.label ?? upgradeType}
                                 </div>
                             ) : (
                                 <Controller
                                     name="upgradeType"
                                     control={control}
                                     render={({ field }) => (
-                                        <Select value={field.value} onValueChange={field.onChange}>
-                                            <SelectTrigger className={INPUT_CLASS}>
+                                        <Select
+                                            value={field.value}
+                                            onValueChange={field.onChange}
+                                        >
+                                            <SelectTrigger
+                                                className={INPUT_CLASS}
+                                            >
                                                 <SelectValue placeholder="Choose upgrade type" />
                                             </SelectTrigger>
 
                                             <SelectContent position="popper">
                                                 {UPGRADE_TYPES.map((item) => (
-                                                    <SelectItem key={item.value} value={item.value}>
+                                                    <SelectItem
+                                                        key={item.value}
+                                                        value={item.value}
+                                                    >
                                                         {item.label}
                                                     </SelectItem>
                                                 ))}
@@ -942,13 +1261,18 @@ const InitiateUpgrade = () => {
                             )}
 
                             <FieldError
-                                message={!isEditMode ? errors.upgradeType?.message : undefined}
+                                message={
+                                    !isEditMode
+                                        ? errors.upgradeType?.message
+                                        : undefined
+                                }
                             />
                         </div>
 
                         <div className={FIELD_CLASS}>
                             <Label htmlFor="effectiveDate">
-                                Effective date <span className="text-destructive">*</span>
+                                Effective date{" "}
+                                <span className="text-destructive">*</span>
                             </Label>
 
                             <div className="relative">
@@ -962,7 +1286,9 @@ const InitiateUpgrade = () => {
                                 />
                             </div>
 
-                            <FieldError message={errors.effectiveDate?.message} />
+                            <FieldError
+                                message={errors.effectiveDate?.message}
+                            />
                         </div>
                     </div>
                 </FormSection>
@@ -983,11 +1309,15 @@ const InitiateUpgrade = () => {
                                 >
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <p className="text-sm font-semibold">
-                                            {approval.approver?.name ?? "Approver"}
+                                            {approval.approver?.name ??
+                                                "Approver"}
                                         </p>
 
                                         <span className="rounded-full bg-white px-2 py-1 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                                            {approval.status.replaceAll("_", " ")}
+                                            {approval.status.replaceAll(
+                                                "_",
+                                                " ",
+                                            )}
                                         </span>
                                     </div>
 
@@ -1011,10 +1341,15 @@ const InitiateUpgrade = () => {
                         {FIELDS.map((field) => (
                             <div
                                 key={field.key}
-                                className={`${FIELD_CLASS} ${field.kind === "text" ? "md:col-span-2" : ""
-                                    }`}
+                                className={`${FIELD_CLASS} ${
+                                    field.kind === "text"
+                                        ? "md:col-span-2"
+                                        : ""
+                                }`}
                             >
-                                <Label htmlFor={field.key}>New {field.label}</Label>
+                                <Label htmlFor={field.key}>
+                                    New {field.label}
+                                </Label>
 
                                 {field.kind === "category" ? (
                                     <Controller
@@ -1023,10 +1358,13 @@ const InitiateUpgrade = () => {
                                         render={({ field: categoryField }) => (
                                             <Select
                                                 value={categoryField.value}
-                                                onValueChange={categoryField.onChange}
+                                                onValueChange={
+                                                    categoryField.onChange
+                                                }
                                                 disabled={
                                                     !currentEmployee?.branchId ||
-                                                    categoryOptions.length === 0 ||
+                                                    categoryOptions.length ===
+                                                        0 ||
                                                     detailLoading
                                                 }
                                             >
@@ -1038,9 +1376,10 @@ const InitiateUpgrade = () => {
                                                         placeholder={
                                                             !currentEmployee?.branchId
                                                                 ? "Employee branch not assigned"
-                                                                : categoryOptions.length === 0
-                                                                    ? "No categories available for this branch"
-                                                                    : field.placeholder
+                                                                : categoryOptions.length ===
+                                                                    0
+                                                                  ? "No categories available for this branch"
+                                                                  : field.placeholder
                                                         }
                                                     />
                                                 </SelectTrigger>
@@ -1049,14 +1388,18 @@ const InitiateUpgrade = () => {
                                                     position="popper"
                                                     className="max-h-72"
                                                 >
-                                                    {categoryOptions.map((category) => (
-                                                        <SelectItem
-                                                            key={category.id}
-                                                            value={category.id}
-                                                        >
-                                                            {category.name}
-                                                        </SelectItem>
-                                                    ))}
+                                                    {categoryOptions.map(
+                                                        (category) => (
+                                                            <SelectItem
+                                                                key={category.id}
+                                                                value={
+                                                                    category.id
+                                                                }
+                                                            >
+                                                                {category.name}
+                                                            </SelectItem>
+                                                        ),
+                                                    )}
                                                 </SelectContent>
                                             </Select>
                                         )}
@@ -1064,35 +1407,57 @@ const InitiateUpgrade = () => {
                                 ) : (
                                     <Input
                                         id={field.key}
-                                        type={field.kind === "money" ? "number" : "text"}
-                                        min={field.kind === "money" ? "0" : undefined}
-                                        step={field.kind === "money" ? "0.01" : undefined}
+                                        type={
+                                            field.kind === "money"
+                                                ? "number"
+                                                : "text"
+                                        }
+                                        min={
+                                            field.kind === "money"
+                                                ? "0"
+                                                : undefined
+                                        }
+                                        step={
+                                            field.kind === "money"
+                                                ? "0.01"
+                                                : undefined
+                                        }
                                         placeholder={field.placeholder}
                                         className={INPUT_CLASS}
-                                        disabled={!currentEmployee || detailLoading}
+                                        disabled={
+                                            !currentEmployee || detailLoading
+                                        }
                                         {...register(
-                                            `proposedData.${field.key}` as
-                                            | "proposedData.designation"
-                                            | "proposedData.grossSalary",
+                                            `proposedData.${field.key as InputFieldKey}`,
                                         )}
                                     />
                                 )}
 
                                 {field.kind === "text" && (
                                     <FieldError
-                                        message={errors.proposedData?.designation?.message}
+                                        message={
+                                            errors.proposedData?.designation
+                                                ?.message
+                                        }
                                     />
                                 )}
 
                                 {field.kind === "money" && (
                                     <FieldError
-                                        message={errors.proposedData?.grossSalary?.message}
+                                        message={
+                                            errors.proposedData?.[
+                                                field.key
+                                            ]?.message
+                                        }
                                     />
                                 )}
 
                                 {field.kind === "category" && (
                                     <FieldError
-                                        message={errors.proposedData?.categoryId?.message}
+                                        message={
+                                            errors.proposedData?.categoryId
+                                                ?.message
+                                        }
                                     />
                                 )}
                             </div>
@@ -1100,8 +1465,9 @@ const InitiateUpgrade = () => {
                     </div>
 
                     <p className="rounded-lg bg-blue-50 px-3 py-2.5 text-xs leading-5 text-blue-700 dark:bg-blue-950/30 dark:text-blue-300">
-                        Only changed fields will be included in the upgrade request. Existing
-                        employee details will remain unchanged for blank fields.
+                        Only changed fields will be included in the upgrade
+                        request. Existing employee details will remain
+                        unchanged for blank fields.
                     </p>
                 </FormSection>
 
@@ -1115,9 +1481,17 @@ const InitiateUpgrade = () => {
                     >
                         <div className="overflow-hidden rounded-lg border">
                             <div className="grid grid-cols-[1fr_1fr_1fr] bg-slate-50 text-xs font-semibold text-muted-foreground dark:bg-muted/30">
-                                <div className="px-3 py-3">Field</div>
-                                <div className="px-3 py-3">Current</div>
-                                <div className="px-3 py-3">Proposed</div>
+                                <div className="px-3 py-3">
+                                    Field
+                                </div>
+
+                                <div className="px-3 py-3">
+                                    Current
+                                </div>
+
+                                <div className="px-3 py-3">
+                                    Proposed
+                                </div>
                             </div>
 
                             {FIELDS.map((field) => {
@@ -1126,26 +1500,36 @@ const InitiateUpgrade = () => {
                                 return (
                                     <div
                                         key={field.key}
-                                        className={`grid grid-cols-[1fr_1fr_1fr] border-t text-sm ${changed
-                                            ? "bg-blue-50/60 dark:bg-blue-950/20"
-                                            : "bg-white dark:bg-background"
-                                            }`}
+                                        className={`grid grid-cols-[1fr_1fr_1fr] border-t text-sm ${
+                                            changed
+                                                ? "bg-blue-50/60 dark:bg-blue-950/20"
+                                                : "bg-white dark:bg-background"
+                                        }`}
                                     >
                                         <div className="flex items-center px-3 py-3 font-medium">
                                             {field.label}
                                         </div>
 
                                         <div
-                                            className={`flex min-w-0 items-center break-words px-3 py-3 ${changed ? "text-muted-foreground line-through" : ""
-                                                }`}
+                                            className={`flex min-w-0 items-center break-words px-3 py-3 ${
+                                                changed
+                                                    ? "text-muted-foreground line-through"
+                                                    : ""
+                                            }`}
                                         >
-                                            {displayValue(field.kind, currentEmployee[field.key])}
+                                            {displayValue(
+                                                field.kind,
+                                                currentEmployee[field.key],
+                                            )}
                                         </div>
 
                                         <div className="flex min-w-0 items-center break-words px-3 py-3">
                                             {changed ? (
                                                 <span className="font-semibold text-blue-700 dark:text-blue-300">
-                                                    {displayValue(field.kind, changes[field.key])}
+                                                    {displayValue(
+                                                        field.kind,
+                                                        changes[field.key],
+                                                    )}
                                                 </span>
                                             ) : (
                                                 <span className="text-xs text-muted-foreground">
@@ -1163,6 +1547,7 @@ const InitiateUpgrade = () => {
                                 <p className="text-xs text-muted-foreground">
                                     Total fields being updated
                                 </p>
+
                                 <p className="text-lg font-semibold">
                                     {Object.keys(changes).length}
                                 </p>
@@ -1171,8 +1556,9 @@ const InitiateUpgrade = () => {
                             {hikePercent !== null && (
                                 <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-900 dark:bg-emerald-950/20">
                                     <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                                        Salary change
+                                        Gross salary change
                                     </p>
+
                                     <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-300">
                                         {hikePercent >= 0 ? "+" : ""}
                                         {hikePercent}%
@@ -1192,7 +1578,8 @@ const InitiateUpgrade = () => {
                 >
                     <div className={FIELD_CLASS}>
                         <Label htmlFor="reason">
-                            Reason <span className="text-destructive">*</span>
+                            Reason{" "}
+                            <span className="text-destructive">*</span>
                         </Label>
 
                         <Textarea
@@ -1207,7 +1594,9 @@ const InitiateUpgrade = () => {
                     </div>
 
                     <div className={FIELD_CLASS}>
-                        <Label htmlFor="remarks">Remarks</Label>
+                        <Label htmlFor="remarks">
+                            Remarks
+                        </Label>
 
                         <Textarea
                             id="remarks"
@@ -1223,7 +1612,8 @@ const InitiateUpgrade = () => {
 
                 <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 px-3 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
                     <p className="hidden text-xs text-muted-foreground sm:block">
-                        <span className="text-destructive">*</span> Required fields
+                        <span className="text-destructive">*</span>{" "}
+                        Required fields
                     </p>
 
                     <div className="ml-auto flex flex-wrap justify-end gap-2">
@@ -1240,17 +1630,24 @@ const InitiateUpgrade = () => {
                             className="cursor-pointer"
                             variant="add"
                             type="submit"
-                            disabled={submitting || loading || detailLoading || !currentEmployee}
+                            disabled={
+                                submitting ||
+                                loading ||
+                                detailLoading ||
+                                !currentEmployee
+                            }
                         >
                             <Save className="mr-2 h-4 w-4" />
 
                             {submitting
                                 ? "Submitting..."
                                 : isEditMode
-                                    ? "Resubmit request"
-                                    : "Submit request"}
+                                  ? "Resubmit request"
+                                  : "Submit request"}
 
-                            {!submitting && <ArrowRight className="ml-2 h-4 w-4" />}
+                            {!submitting && (
+                                <ArrowRight className="ml-2 h-4 w-4" />
+                            )}
                         </Button>
                     </div>
                 </div>

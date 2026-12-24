@@ -22,6 +22,13 @@ export default function Layout() {
     const { user } = useAuthStore();
 
     const getPageTitle = () => {
+        if (
+            location.pathname.startsWith("/payroll/gratuity/") &&
+            location.pathname.endsWith("/rules")
+        ) {
+            return "Gratuity Rules";
+        }
+
         switch (location.pathname) {
             case "/dashboard":
                 return "Dashboard";
@@ -98,8 +105,23 @@ export default function Layout() {
             case "/leave/approval":
                 return "Leave Approval";
 
-            case "/payroll":
+            case "/payroll/processing":
                 return "Payroll";
+
+            case "/payroll/gratuity/configurations":
+                return "Gratuity Configurations"
+
+            case "/payroll/gratuity/configurations/:configurationId/rules":
+                return "Gratuity Rules"
+
+            case "/payroll/gratuity/settlements":
+                return "Gratuity Settlements"
+
+            case "/payroll/fnf":
+                return "FNF Settlements"
+
+            case "/payroll/fnf/:id":
+                return "FNFSettlementDetail"
 
             case "/benefits":
                 return "Benefits Dashboard";
@@ -108,12 +130,13 @@ export default function Layout() {
                 return "Benefit Providers";
 
             case "/benefits/providers/:id":
-                return "Provider Details"
+                return "Provider Details";
 
             case "/benefits/plans":
-                return "Benefit Plans"
+                return "Benefit Plans";
+
             case "/benefits/enrollments":
-                return "Benefit Enrollments"
+                return "Benefit Enrollments";
 
             case "/reports/payroll":
                 return "Payroll Report";

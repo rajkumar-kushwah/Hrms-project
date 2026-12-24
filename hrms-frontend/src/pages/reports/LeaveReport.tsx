@@ -23,7 +23,7 @@ import {
 
 import { useAuthStore } from "@/store/auth.store";
 import { getCompanies } from "@/services/company.service";
-import { getLeaveReport, exportLeaveReport, } from "@/services/leaveReport.service";
+import { getLeaveReport, exportLeaveReport } from "@/services/leaveReport.service";
 import { getUserName, isSuperAdminRole, canViewModule } from "@/utilis/roleUtils";
 
 import type {
@@ -129,8 +129,6 @@ const getCompanyList = (payload: unknown): Company[] => {
 
     return [];
 };
-
-
 
 // TABLE COLUMNS
 
@@ -443,7 +441,6 @@ const LeaveReport = () => {
         setPage(1);
     };
 
-
     const handleExport = async () => {
         if (!canViewLeaveReport) return;
 
@@ -492,7 +489,6 @@ const LeaveReport = () => {
         }
     };
 
-
     // PERMISSION CHECK
 
     if (!canViewLeaveReport) {
@@ -523,8 +519,8 @@ const LeaveReport = () => {
                                         companiesLoading
                                             ? "Loading companies..."
                                             : companies.length === 0
-                                                ? "No companies available"
-                                                : "Select company"
+                                              ? "No companies available"
+                                              : "Select company"
                                     }
                                 />
                             </SelectTrigger>
@@ -538,7 +534,6 @@ const LeaveReport = () => {
                             </SelectContent>
                         </Select>
                     )}
-
 
                     <Button
                         className="cursor-pointer"
@@ -554,7 +549,6 @@ const LeaveReport = () => {
                         )}
                         {exporting ? "Exporting..." : "Export Excel"}
                     </Button>
-
 
                     <Button
                         className="cursor-pointer"

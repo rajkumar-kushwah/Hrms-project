@@ -44,6 +44,13 @@ model Company {
   benefitProviders   BenefitProvider[]
   benefitPlans       BenefitPlan[]
   benefitEnrollments BenefitEnrollment[]
+
+  gratuityRules       GratuityRule[]
+  gratuitySettlements GratuitySettlement[]
+
+  gratuityConfigurations GratuityConfiguration[]
+
+  fnfSettlements FnfSettlement[]
 }
 
 model User {
@@ -85,6 +92,8 @@ model User {
   reportingManagerId    String?
   workShift             String?
   grossSalary           Float?
+  basicSalary           Decimal?         @db.Decimal(14, 2)
+  dearnessAllowance     Decimal?         @default(0) @db.Decimal(14, 2)
   employmentStatus      EmploymentStatus @default(ONBOARDING)
   attendances           Attendance[]
   approvedLeaves        LeaveRequest[]   @relation("ApprovedLeaves")
@@ -114,6 +123,14 @@ model User {
   benefitEnrollments         BenefitEnrollment[] @relation("BenefitEnrollmentEmployee")
   benefitEnrollmentsCreated  BenefitEnrollment[] @relation("BenefitEnrollmentCreator")
   benefitEnrollmentsReviewed BenefitEnrollment[] @relation("BenefitEnrollmentReviewer")
+
+  gratuitySettlements         GratuitySettlement[] @relation("GratuityEmployee")
+  gratuitySettlementsReviewed GratuitySettlement[] @relation("GratuityReviewer")
+
+  // FNF Relations
+  fnfSettlements FnfSettlement[] @relation("FnfEmployee")
+  fnfReviewed    FnfSettlement[] @relation("FnfReviewer")
+  fnfCreated     FnfSettlement[] @relation("FnfCreator")
 
   @@unique([companyId, employeeCode])
 }
@@ -310,6 +327,7 @@ model Payroll {
   updatedAt           DateTime      @updatedAt
   month               Int
   holidayDays         Int           @default(0)
+  halfDays            Float         @default(0)
   confirmedAt         DateTime?
   earnedSalary        Float         @default(0)
   elapsedCalendarDays Int           @default(0)
@@ -701,6 +719,244 @@ model BenefitDependent {
 
   @@index([enrollmentId])
 }
+
+model GratuityRule {
+  id              String @id @default(uuid())
+  companyId       String
+  configurationId String
+
+  name         String
+  contractType GratuityContractType @default(PERMANENT)
+
+  minServiceYears Decimal @default(5) @db.Decimal(4, 2)
+  wageDays        Int     @default(15)
+  monthDays       Int     @default(26)
+  percent         Decimal @default(100) @db.Decimal(5, 2)
+  ceilingAmount   Decimal @default(2000000) @db.Decimal(14, 2)
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company       Company               @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  configuration GratuityConfiguration @relation(fields: [configurationId], references: [id], onDelete: Restrict)
+  settlements   GratuitySettlement[]
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@index([configurationId])
+}
+
+model GratuitySettlement {
+  id         String @id @default(uuid())
+  companyId  String
+  employeeId String
+  ruleId     String
+
+  settlementCode String
+  status         GratuitySettlementStatus @default(DRAFT)
+
+  joiningDate DateTime
+  exitDate    DateTime
+  exitReason  GratuityExitReason
+
+  // Calculation ka snapshot (rule baad me badle to purana hisaab na bigde)
+  wagesBase     Decimal @db.Decimal(14, 2)
+  yearsCounted  Int
+  grossAmount   Decimal @db.Decimal(14, 2)
+  payableAmount Decimal @db.Decimal(14, 2) // ceiling lagne ke baad
+
+  notes           String?
+  rejectionReason String?
+
+  submittedAt   DateTime?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  paidAt        DateTime?
+  paymentMethod GratuityPaymentMethod?
+  paymentRef    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company    Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee   User         @relation("GratuityEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  rule       GratuityRule @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+  reviewedBy User?        @relation("GratuityReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, settlementCode])
+  @@index([companyId, status])
+  @@index([employeeId])
+  @@index([ruleId])
+}
+
+model GratuityConfiguration {
+  id        String @id @default(uuid())
+  companyId String
+
+  name         String
+  contractType GratuityConfigurationContractType
+
+  startDate DateTime?
+  endDate   DateTime?
+
+  isActive Boolean @default(true)
+
+  // Accounting integration: optional until accounting module exists.
+  journalId       String?
+  creditAccountId String?
+  debitAccountId  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  rules   GratuityRule[]
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+  @@index([companyId, contractType])
+}
+
+model FnfSettlement {
+  id         String @id @default(uuid())
+  companyId  String
+  employeeId String
+
+  fnfCode String
+  status  FnfStatus @default(DRAFT)
+
+  exitReason          GratuityExitReason
+  resignationDate     DateTime           @db.Date
+  lastWorkingDate     DateTime           @db.Date
+  noticePeriodDays    Int                @default(0)
+  noticeServedDays    Int                @default(0)
+  waiveNoticeRecovery Boolean            @default(false)
+
+  wagesDueDate    DateTime @db.Date
+  gratuityDueDate DateTime @db.Date
+
+  // Snapshot. wagesNet ki deadline 2 din, gratuityAmount alag se paid hoti hai
+  totalEarnings   Decimal @default(0) @db.Decimal(14, 2)
+  totalDeductions Decimal @default(0) @db.Decimal(14, 2)
+  wagesNet        Decimal @default(0) @db.Decimal(14, 2)
+  gratuityAmount  Decimal @default(0) @db.Decimal(14, 2)
+  netPayable      Decimal @default(0) @db.Decimal(14, 2)
+
+  notes           String?
+  rejectionReason String?
+
+  createdById   String?
+  submittedAt   DateTime?
+  reviewedById  String?
+  reviewedAt    DateTime?
+  paidAt        DateTime?
+  paymentMethod GratuityPaymentMethod?
+  paymentRef    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  employee   User      @relation("FnfEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  reviewedBy User?     @relation("FnfReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  createdBy  User?     @relation("FnfCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  lines      FnfLine[]
+
+  @@unique([companyId, fnfCode])
+  @@index([companyId, status])
+  @@index([employeeId])
+  @@index([lastWorkingDate])
+}
+
+model FnfLine {
+  id    String @id @default(uuid())
+  fnfId String
+
+  type           FnfLineType
+  category       FnfLineCategory
+  label          String
+  days           Decimal?        @db.Decimal(6, 2)
+  amount         Decimal         @db.Decimal(14, 2)
+  isAuto         Boolean         @default(false)
+  paidSeparately Boolean         @default(false) // gratuity: apni settlement se paid hoti hai
+  sourceId       String? // gratuity settlement ki id
+  notes          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  fnf FnfSettlement @relation(fields: [fnfId], references: [id], onDelete: Cascade)
+
+  @@index([fnfId])
+}
+
+enum FnfStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+enum FnfLineType {
+  EARNING
+  DEDUCTION
+}
+
+enum FnfLineCategory {
+  LAST_SALARY
+  LEAVE_ENCASHMENT
+  GRATUITY
+  BONUS
+  INCENTIVE
+  NOTICE_RECOVERY
+  ADVANCE_RECOVERY
+  ASSET_RECOVERY
+  TAX_ADJUSTMENT
+  OTHER
+}
+
+// start gratuity types 
+
+enum GratuityConfigurationContractType {
+  LIMITED
+  UNLIMITED
+}
+
+enum GratuityContractType {
+  PERMANENT
+  FIXED_TERM
+}
+
+enum GratuityExitReason {
+  RESIGNATION
+  RETIREMENT
+  TERMINATION
+  DEATH
+  DISABILITY
+  OTHER
+}
+
+enum GratuityPaymentMethod {
+  NEFT
+  RTGS
+  IMPS
+  UPI
+  CHEQUE
+  OTHER
+}
+
+enum GratuitySettlementStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+// end gratuity 
 
 // start health benefits enum
 

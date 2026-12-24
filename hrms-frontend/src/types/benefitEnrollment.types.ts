@@ -9,27 +9,13 @@ import type {
 } from "@/validation/benefitEnrollment.validation";
 
 export type BenefitEnrollmentStatus =
-    | "DRAFT"
-    | "PENDING"
-    | "ACTIVE"
-    | "REJECTED"
-    | "CANCELLED"
-    | "EXPIRED";
+    "DRAFT" | "PENDING" | "ACTIVE" | "REJECTED" | "CANCELLED" | "EXPIRED";
 
 export type BenefitEnrollmentType =
-    | "NEW_HIRE"
-    | "OPEN_ENROLLMENT"
-    | "LIFE_EVENT"
-    | "ADMIN_ENROLLMENT";
+    "NEW_HIRE" | "OPEN_ENROLLMENT" | "LIFE_EVENT" | "ADMIN_ENROLLMENT";
 
 export type BenefitDependentRelationship =
-    | "SPOUSE"
-    | "CHILD"
-    | "FATHER"
-    | "MOTHER"
-    | "FATHER_IN_LAW"
-    | "MOTHER_IN_LAW"
-    | "OTHER";
+    "SPOUSE" | "CHILD" | "FATHER" | "MOTHER" | "FATHER_IN_LAW" | "MOTHER_IN_LAW" | "OTHER";
 
 export type BenefitDependentGender = "MALE" | "FEMALE" | "OTHER";
 

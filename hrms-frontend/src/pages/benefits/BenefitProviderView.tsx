@@ -1,6 +1,5 @@
-
 import { useQuery } from "@tanstack/react-query";
-import {  useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
     ArrowLeft,
     Building2,
@@ -23,10 +22,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { canViewModule } from "@/utilis/roleUtils";
 import { getBenefitProviderById } from "@/services/benefitProvder.service";
 
-import type {
-    BenefitProviderDetails,
-    BenefitProviderType,
-} from "@/types/benefitsProvider.types";
+import type { BenefitProviderDetails, BenefitProviderType } from "@/types/benefitsProvider.types";
 
 // type ProviderDetails = BenefitProvider & {
 //     plans?: {
@@ -60,9 +56,7 @@ const formatDate = (date?: string | null) => {
 const getWebsiteUrl = (website?: string | null) => {
     if (!website) return null;
 
-    return /^https?:\/\//i.test(website)
-        ? website
-        : `https://${website}`;
+    return /^https?:\/\//i.test(website) ? website : `https://${website}`;
 };
 
 export default function BenefitProviderView() {
@@ -103,10 +97,7 @@ export default function BenefitProviderView() {
     if (isError || !provider) {
         return (
             <div className="space-y-4 p-4 md:p-6">
-                <Button
-                    variant="outline"
-                    onClick={() => navigate("/benefits/providers")}
-                >
+                <Button variant="outline" onClick={() => navigate("/benefits/providers")}>
                     <ArrowLeft className="mr-2 h-4 w-4" />
                     Back to Providers
                 </Button>
@@ -118,12 +109,7 @@ export default function BenefitProviderView() {
                             : "Unable to load provider details."}
                     </p>
 
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="mt-4"
-                        onClick={() => refetch()}
-                    >
+                    <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()}>
                         Try Again
                     </Button>
                 </Card>
@@ -148,19 +134,14 @@ export default function BenefitProviderView() {
                     </Button>
 
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight">
-                            Provider Details
-                        </h1>
+                        <h1 className="text-2xl font-bold tracking-tight">Provider Details</h1>
                         <p className="mt-1 text-sm text-muted-foreground">
                             View complete benefit provider information
                         </p>
                     </div>
                 </div>
 
-                <Button
-                    variant="outline"
-                    onClick={() => navigate("/benefits/providers")}
-                >
+                <Button variant="outline" onClick={() => navigate("/benefits/providers")}>
                     <Building2 className="mr-2 h-4 w-4" />
                     Provider Directory
                 </Button>
@@ -175,9 +156,7 @@ export default function BenefitProviderView() {
                         </div>
 
                         <div className="min-w-0">
-                            <CardTitle className="text-xl">
-                                {provider.name}
-                            </CardTitle>
+                            <CardTitle className="text-xl">{provider.name}</CardTitle>
 
                             <CardDescription className="mt-1">
                                 Provider Code: {provider.code}
@@ -208,9 +187,7 @@ export default function BenefitProviderView() {
             <Card className="rounded-xl p-5">
                 <div className="mb-5 flex items-center gap-2">
                     <UserRound className="h-5 w-5 text-primary" />
-                    <CardTitle className="text-base">
-                        Contact Information
-                    </CardTitle>
+                    <CardTitle className="text-base">Contact Information</CardTitle>
                 </div>
 
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -286,9 +263,7 @@ export default function BenefitProviderView() {
             <Card className="rounded-xl p-5">
                 <div className="mb-4 flex items-center gap-2">
                     <MapPin className="h-5 w-5 text-primary" />
-                    <CardTitle className="text-base">
-                        Address Information
-                    </CardTitle>
+                    <CardTitle className="text-base">Address Information</CardTitle>
                 </div>
 
                 <p className="whitespace-pre-wrap text-sm text-muted-foreground">
@@ -300,9 +275,7 @@ export default function BenefitProviderView() {
             <Card className="rounded-xl p-5">
                 <div className="mb-4 flex items-center gap-2">
                     <FileText className="h-5 w-5 text-primary" />
-                    <CardTitle className="text-base">
-                        Additional Notes
-                    </CardTitle>
+                    <CardTitle className="text-base">Additional Notes</CardTitle>
                 </div>
 
                 <p className="whitespace-pre-wrap text-sm text-muted-foreground">
@@ -314,9 +287,7 @@ export default function BenefitProviderView() {
             <Card className="rounded-xl p-5">
                 <div className="mb-4 flex items-center gap-2">
                     <ShieldCheck className="h-5 w-5 text-primary" />
-                    <CardTitle className="text-base">
-                        Linked Benefit Plans
-                    </CardTitle>
+                    <CardTitle className="text-base">Linked Benefit Plans</CardTitle>
                 </div>
 
                 {provider.plans?.length ? (
@@ -324,35 +295,20 @@ export default function BenefitProviderView() {
                         <table className="w-full text-sm">
                             <thead className="bg-muted/40">
                                 <tr className="border-y">
-                                    <th className="px-4 py-3 text-left font-medium">
-                                        Plan Name
-                                    </th>
-                                    <th className="px-4 py-3 text-left font-medium">
-                                        Plan Code
-                                    </th>
-                                    <th className="px-4 py-3 text-left font-medium">
-                                        Status
-                                    </th>
+                                    <th className="px-4 py-3 text-left font-medium">Plan Name</th>
+                                    <th className="px-4 py-3 text-left font-medium">Plan Code</th>
+                                    <th className="px-4 py-3 text-left font-medium">Status</th>
                                 </tr>
                             </thead>
 
                             <tbody>
                                 {provider.plans.map((plan) => (
-                                    <tr
-                                        key={plan.id}
-                                        className="border-b last:border-0"
-                                    >
-                                        <td className="px-4 py-3 font-medium">
-                                            {plan.name}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            {plan.code}
-                                        </td>
+                                    <tr key={plan.id} className="border-b last:border-0">
+                                        <td className="px-4 py-3 font-medium">{plan.name}</td>
+                                        <td className="px-4 py-3">{plan.code}</td>
                                         <td className="px-4 py-3">
                                             <Badge variant="outline">
-                                                {plan.isActive
-                                                    ? "Active"
-                                                    : "Inactive"}
+                                                {plan.isActive ? "Active" : "Inactive"}
                                             </Badge>
                                         </td>
                                     </tr>
@@ -386,9 +342,7 @@ function DetailItem({
                 {label}
             </p>
 
-            <div className="break-words text-sm font-medium">
-                {value || "—"}
-            </div>
+            <div className="break-words text-sm font-medium">{value || "—"}</div>
         </div>
     );
 }

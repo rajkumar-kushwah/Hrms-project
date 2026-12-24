@@ -455,7 +455,6 @@ const PayrollReport = () => {
         getSortedRowModel: getSortedRowModel(),
     });
 
-    
     const employeeTable = useReactTable({
         data: filteredEmployees,
         columns: EMPLOYEE_COLUMNS,

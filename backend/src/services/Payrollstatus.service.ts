@@ -1,162 +1,286 @@
+
 import { prisma } from "../config/db.js";
 
-// ─────────────────────────────────────────────────────────────
-// Guard: block recalculation once payroll is Confirmed/Paid
-// ─────────────────────────────────────────────────────────────
+type PayrollPeriod = {
+    month: number;
+    year: number;
+};
 
-export const getLockedPayrollIfExists = async (
-    userId: string,
-    month: number,
-    year: number
-) => {
-    const existing = await prisma.payroll.findUnique({
-        where: {
-            userId_month_year: { userId, month, year },
-        },
-    });
-
-    if (existing && existing.status !== "DRAFT") {
-        return existing;
+const validatePeriod = ({ month, year }: PayrollPeriod): void => {
+    if (!Number.isInteger(month) || month < 1 || month > 12) {
+        throw new Error("Month must be between 1 and 12");
     }
 
-    return null;
+    if (!Number.isInteger(year) || year < 2000 || year > 9999) {
+        throw new Error("Invalid payroll year");
+    }
 };
 
-// ─────────────────────────────────────────────────────────────
-// Confirm Payroll (Draft -> Confirmed)
-// ─────────────────────────────────────────────────────────────
+const validateCompanyId = (companyId: string): void => {
+    if (!companyId?.trim()) {
+        throw new Error("Company context is required");
+    }
+};
 
-export const confirmPayroll = async (
-    userIds: string[],
+const validateUserIds = (userIds: string[]): string[] => {
+    if (
+        !Array.isArray(userIds) ||
+        userIds.length === 0 ||
+        userIds.some(
+            (id) => typeof id !== "string" || !id.trim()
+        )
+    ) {
+        throw new Error("Valid employee IDs are required");
+    }
+
+    const ids = userIds.map((id) => id.trim());
+
+    if (new Set(ids).size !== ids.length) {
+        throw new Error("Duplicate employee IDs are not allowed");
+    }
+
+    return ids;
+};
+
+const getCompanyPayrollWhere = (
+    userId: string,
+    companyId: string,
+    month: number,
+    year: number
+) => ({
+    userId,
+    month,
+    year,
+    user: {
+        is: {
+            companyId,
+        },
+    },
+});
+
+// Prevent recalculation of Confirmed / Paid payroll.
+export const getLockedPayrollIfExists = async (
+    userId: string,
+    companyId: string,
     month: number,
     year: number
 ) => {
-    const results = await Promise.allSettled(
-        userIds.map(async (userId) => {
-            await prisma.payroll.update({
-                where: {
-                    userId_month_year: { userId, month, year },
-                },
-                data: {
-                    status: "CONFIRMED",
-                    confirmedAt: new Date(),
-                },
-            });
+    validatePeriod({ month, year });
+    validateCompanyId(companyId);
 
-            // userId ko result ke saath hi carry karo, baad mein
-            // array index [i] se dobara nikalna nahi padega
-            return userId;
-        })
-    );
-
-    // results aur userIds ko saath-saath process karo (index se alag se access nahi)
-    const failedIds: string[] = [];
-    let confirmedCount = 0;
-
-    results.forEach((result, index) => {
-        const userId = userIds[index];
-
-        if (result.status === "fulfilled") {
-            confirmedCount++;
-        } else if (userId) {
-            failedIds.push(userId);
-        }
+    return prisma.payroll.findFirst({
+        where: {
+            ...getCompanyPayrollWhere(
+                userId,
+                companyId,
+                month,
+                year
+            ),
+            status: {
+                not: "DRAFT",
+            },
+        },
     });
-
-    return {
-        confirmedCount,
-        failed: failedIds,
-    };
 };
 
-// ─────────────────────────────────────────────────────────────
-// Mark Payroll as Paid (Confirmed -> Paid)
-// ─────────────────────────────────────────────────────────────
-
-export const markPayrollAsPaid = async (
+// Draft -> Confirmed
+export const confirmPayroll = async (
     userIds: string[],
+    companyId: string,
     month: number,
-    year: number,
-    paymentRef?: string
+    year: number
 ) => {
-    const results = await Promise.allSettled(
-        userIds.map(async (userId) => {
-            const existing = await prisma.payroll.findUnique({
-                where: { userId_month_year: { userId, month, year } },
-            });
+    validatePeriod({ month, year });
+    validateCompanyId(companyId);
 
-            if (!existing) {
-                throw new Error("Payroll record not found");
+    const ids = validateUserIds(userIds);
+
+    const results = await Promise.all(
+        ids.map(async (userId) => {
+            try {
+                const result = await prisma.payroll.updateMany({
+                    where: {
+                        ...getCompanyPayrollWhere(
+                            userId,
+                            companyId,
+                            month,
+                            year
+                        ),
+                        status: "DRAFT",
+                    },
+                    data: {
+                        status: "CONFIRMED",
+                        confirmedAt: new Date(),
+                    },
+                });
+
+                return {
+                    userId,
+                    success: result.count === 1,
+                    reason:
+                        result.count === 0
+                            ? "Payroll not found or is not in Draft status"
+                            : undefined,
+                };
+            } catch (error: unknown) {
+                return {
+                    userId,
+                    success: false,
+                    reason:
+                        error instanceof Error
+                            ? error.message
+                            : "Unable to confirm payroll",
+                };
             }
-
-            if (existing.status !== "CONFIRMED") {
-                throw new Error(
-                    "Payroll must be Confirmed before it can be marked Paid"
-                );
-            }
-
-            await prisma.payroll.update({
-                where: { userId_month_year: { userId, month, year } },
-                data: {
-                    status: "PAID",
-                    paidAt: new Date(),
-                    ...(paymentRef && { paymentRef }),
-                },
-            });
-
-            return userId;
         })
     );
 
-    const failed: { userId: string; reason: string }[] = [];
-    let paidCount = 0;
-
-    results.forEach((result, index) => {
-        const userId = userIds[index];
-        if (!userId) return;
-
-        if (result.status === "fulfilled") {
-            paidCount++;
-        } else {
-            failed.push({
-                userId,
-                reason: (result.reason as Error).message,
-            });
-        }
-    });
+    const failed = results
+        .filter((result) => !result.success)
+        .map(({ userId, reason }) => ({
+            userId,
+            reason: reason ?? "Unable to confirm payroll",
+        }));
 
     return {
-        paidCount,
+        confirmedCount: results.length - failed.length,
         failed,
     };
 };
 
-// ─────────────────────────────────────────────────────────────
-// Revert to Draft (undo confirm, e.g. mistake before payment)
-// ─────────────────────────────────────────────────────────────
+// Confirmed -> Paid
+export const markPayrollAsPaid = async (
+    userIds: string[],
+    companyId: string,
+    month: number,
+    year: number,
+    paymentRef?: string
+) => {
+    validatePeriod({ month, year });
+    validateCompanyId(companyId);
 
+    const ids = validateUserIds(userIds);
+    const normalizedPaymentRef = paymentRef?.trim();
+
+    if (normalizedPaymentRef && normalizedPaymentRef.length > 100) {
+        throw new Error("Payment reference cannot exceed 100 characters");
+    }
+
+    const results = await Promise.all(
+        ids.map(async (userId) => {
+            try {
+                const result = await prisma.payroll.updateMany({
+                    where: {
+                        ...getCompanyPayrollWhere(
+                            userId,
+                            companyId,
+                            month,
+                            year
+                        ),
+                        status: "CONFIRMED",
+                    },
+                    data: {
+                        status: "PAID",
+                        paidAt: new Date(),
+                        ...(normalizedPaymentRef
+                            ? { paymentRef: normalizedPaymentRef }
+                            : {}),
+                    },
+                });
+
+                return {
+                    userId,
+                    success: result.count === 1,
+                    reason:
+                        result.count === 0
+                            ? "Payroll not found or is not Confirmed"
+                            : undefined,
+                };
+            } catch (error: unknown) {
+                return {
+                    userId,
+                    success: false,
+                    reason:
+                        error instanceof Error
+                            ? error.message
+                            : "Unable to mark payroll as paid",
+                };
+            }
+        })
+    );
+
+    const failed = results
+        .filter((result) => !result.success)
+        .map(({ userId, reason }) => ({
+            userId,
+            reason: reason ?? "Unable to mark payroll as paid",
+        }));
+
+    return {
+        paidCount: results.length - failed.length,
+        failed,
+    };
+};
+
+// Confirmed -> Draft
+// Paid payroll cannot be reverted.
 export const revertPayrollToDraft = async (
     userId: string,
+    companyId: string,
     month: number,
     year: number
 ) => {
-    const existing = await prisma.payroll.findUnique({
-        where: { userId_month_year: { userId, month, year } },
-    });
+    validatePeriod({ month, year });
+    validateCompanyId(companyId);
 
-    if (!existing) {
-        throw new Error("Payroll record not found");
+    if (!userId?.trim()) {
+        throw new Error("Valid employee ID is required");
     }
 
-    if (existing.status === "PAID") {
-        throw new Error("Cannot revert a Paid payroll to Draft");
-    }
+    const where = getCompanyPayrollWhere(
+        userId,
+        companyId,
+        month,
+        year
+    );
 
-    return prisma.payroll.update({
-        where: { userId_month_year: { userId, month, year } },
+    const result = await prisma.payroll.updateMany({
+        where: {
+            ...where,
+            status: "CONFIRMED",
+        },
         data: {
             status: "DRAFT",
             confirmedAt: null,
+        },
+    });
+
+    if (result.count === 0) {
+        const existing = await prisma.payroll.findFirst({
+            where,
+            select: {
+                status: true,
+            },
+        });
+
+        if (!existing) {
+            throw new Error("Payroll record not found");
+        }
+
+        if (existing.status === "PAID") {
+            throw new Error("Cannot revert a Paid payroll to Draft");
+        }
+
+        throw new Error("Only Confirmed payroll can be reverted");
+    }
+
+    return prisma.payroll.findUnique({
+        where: {
+            userId_month_year: {
+                userId,
+                month,
+                year,
+            },
         },
     });
 };

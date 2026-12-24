@@ -15,6 +15,8 @@ export interface Employee {
     category?: { id: string; name: string };
     company?: { id: string; name: string };
     grossSalary: number | null;
+    basicSalary?: number | null;
+    dearnessAllowance?: number | null;
     onboarding: {
         status: "IN_PROGRESS" | "ON_HOLD" | "COMPLETED";
         currentStage: "OFFER" | "JOINING" | "DOCUMENTS" | "TRAINING" | "ACTIVE";
@@ -73,6 +75,8 @@ export interface CreateEmployeePayload {
     emergencyContactName?: string;
     emergencyContactPhone?: string;
     grossSalary?: number;
+    basicSalary?: number;
+    dearnessAllowance?: number;
 }
 
 export interface UpdateEmployeePayload extends Partial<CreateEmployeePayload> {

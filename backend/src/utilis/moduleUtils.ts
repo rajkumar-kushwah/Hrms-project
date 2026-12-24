@@ -12,6 +12,9 @@ export const MODULES = {
     ATTENDANCE_LIST: "attendance_list",
     LEAVE: "leave",
     PAYROLL: "payroll",
+    PAYROLL_PROCESSING: "payroll_processing",
+    GRATUITY_CONFIGURATIONS: "gratuity_configurations",
+    FNF_SETTLEMENTS: "fnf_settlements",
     COMPANY: "company",
     CATEGORY: "category",
     BRANCH: "branch",
@@ -21,4 +24,6 @@ export const MODULES = {
     LEAVE_POLICY: "leave_policy",
     ROLES: "roles",
     SETTINGS: "settings",
+    GRATUITY_RULES: "gratuity_rules",
+    GRATUITY_SETTLEMENTS: "gratuity_settlements",
 } as const;

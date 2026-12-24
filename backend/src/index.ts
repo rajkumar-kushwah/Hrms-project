@@ -42,6 +42,8 @@ import { errorHandler } from "./middleware/errorHandler.js";
 import benefitProviderRoutes from "./routes/benefitProvider.routes.js";
 import benefitPlanRoutes from "./routes/benefitPlan.routes.js";
 import benefitEnrollmentRoutes from "./routes/benefitEnrollment.routes.js"
+import gratuityRoutes from "./routes/gratuity.routes.js"
+import fnfRoutes from "./routes/fnf.routes.js";
 
 // dotenv.config();
 const app = express();
@@ -434,6 +436,8 @@ app.use("/api/employee-upgrades", employeeUpgradeRoutes);
 app.use("/api/benefit-providers", benefitProviderRoutes);
 app.use("/api/benefit-plans", benefitPlanRoutes);
 app.use("/api/benefit-enrollments", benefitEnrollmentRoutes)
+app.use("/api/gratuity", gratuityRoutes)
+app.use("/api/fnf", fnfRoutes);
 
 app.use('/checkin', checkInRouter)
 app.use('/monthly-attendance', monthlyRouter)

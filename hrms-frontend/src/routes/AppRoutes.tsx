@@ -8,7 +8,6 @@ import Unauthorized from "@/Unauthorized/Unauthorized";
 import ErrorPage from "@/ErrorHandling/ErrorPage";
 
 
-
 // Lazy-loaded pages
 const LandingPage = lazy(() => import("@/pages/LandingPage"));
 const Signin = lazy(() => import("@/pages/Auth/Signin"));
@@ -22,8 +21,8 @@ const Roles = lazy(() => import("@/pages/Roles"));
 const BranchList = lazy(() => import("@/pages/BranchList"));
 const CategoryList = lazy(() => import("@/pages/CategoryList"));
 
-const EmployeeList = lazy(() => import("@/pages/EmployeeList"));
-const EmployeeView = lazy(() => import("@/pages/EmployeeView"));
+const EmployeeList = lazy(() => import("@/pages/employees/EmployeeList"));
+const EmployeeView = lazy(() => import("@/pages/employees/EmployeeView"));
 
 const AttendanceList = lazy(() => import("@/pages/punchCard/AttendanceList"));
 const AttendanceLive = lazy(() => import("@/pages/punchCard/AttendanceLive"));
@@ -55,14 +54,18 @@ const InitiateUpgrade = lazy(() => import("@/pages/employeeUpgrade/InitiateUpgra
 const ApprovalRequests = lazy(() => import("@/pages/employeeUpgrade/ApprovalRequests"));
 const UpgradeHistory = lazy(() => import("@/pages/employeeUpgrade/UpgradeHistory"));
 
-
-
 const BenefitsDashboard = lazy(() => import("@/pages/benefits/BenefitsDashboard"));
 const BenefitProviders = lazy(() => import("@/pages/benefits/BenefitProviders"));
 const BenefitProviderView = lazy(() => import("@/pages/benefits/BenefitProviderView"));
 const BenefitPlans = lazy(() => import("@/pages/benefits/BenefitPlans"));
 const BenefitEnrollments = lazy(() => import("@/pages/benefits/BenefitEnrollments"));
+const GratuityRules = lazy(() => import("@/pages/payroll/gratuity/GratuityRules"));
 
+const GratuitySettlements = lazy(() => import("@/pages/payroll/gratuity/GratuitySettlements"));
+const GratuityConfigurations = lazy(() => import("@/pages/payroll/gratuity/GratuityConfigurations"));
+
+const FnfSettlements = lazy(() => import("@/pages/payroll/FnfSettlements"));
+const FnfSettlementDetail = lazy(() => import("@/pages/payroll/FnfSettlementDetail"));
 
 // Reusable lazy page fallback
 const PageLoader = ({ children }: { children: React.ReactNode }) => (
@@ -79,17 +82,14 @@ const AppRoutes = () => {
             <Toaster position="top-right" />
 
             <Routes>
-                <Route path="/" element={<PageLoader> {" "} <LandingPage />{" "}</PageLoader>}
-                />
-
-                <Route path="/signin" element={<PageLoader> {" "} <Signin />{" "} </PageLoader>}
-                />
+                <Route path="/" element={<PageLoader>{" "}<LandingPage />{" "}</PageLoader>} />
+                <Route path="/signin" element={<PageLoader>{" "}<Signin />{" "}</PageLoader>} />
 
                 <Route element={<ProtectedRoute />}>
                     <Route element={<Layout />}>
-                        <Route path="/dashboard" element={<PageLoader><Dashboard /> </PageLoader>}
+                        <Route path="/dashboard" element={<PageLoader><Dashboard />{" "}</PageLoader>}
                         />
-                        <Route path="/profile" element={<PageLoader><Profile /> </PageLoader>}
+                        <Route path="/profile" element={<PageLoader> <Profile />{" "}</PageLoader>}
                         />
                         <Route path="/company" element={<PageLoader><CompanyList /></PageLoader>}
                         />
@@ -121,7 +121,7 @@ const AppRoutes = () => {
                         />
                         <Route path="/leave/policy" element={<PageLoader><LeavePolicy /></PageLoader>}
                         />
-                        <Route path="/payroll" element={<PageLoader><PayrollPage /></PageLoader>}
+                        <Route path="/payroll/processing" element={<PageLoader><PayrollPage /></PageLoader>}
                         />
                         <Route path="/holiday" element={<PageLoader><HolidayPage /></PageLoader>}
                         />
@@ -143,7 +143,7 @@ const AppRoutes = () => {
                         />
                         <Route path="/employee-upgrade/dashboard" element={<PageLoader><UpgradeDashboard /></PageLoader>}
                         />
-                        <Route path="/employee-upgrade/initiate" element={<PageLoader>{" "}  <InitiateUpgrade /></PageLoader>}
+                        <Route path="/employee-upgrade/initiate" element={<PageLoader>{" "}<InitiateUpgrade /></PageLoader>}
                         />
                         <Route path="/employee-upgrade/approvals" element={<PageLoader><ApprovalRequests /></PageLoader>}
                         />
@@ -152,7 +152,6 @@ const AppRoutes = () => {
                         />
                         <Route path="/employee-upgrade/history" element={<PageLoader><UpgradeHistory />{" "}</PageLoader>}
                         />
-
 
                         <Route path="/benefits" element={<PageLoader><BenefitsDashboard /></PageLoader>}
                         />
@@ -164,7 +163,16 @@ const AppRoutes = () => {
                         />
                         <Route path="/benefits/enrollments" element={<PageLoader><BenefitEnrollments /></PageLoader>}
                         />
+                        <Route path="/payroll/gratuity/:configurationId/rules" element={<PageLoader><GratuityRules /></PageLoader>}
+                        />
 
+                        <Route path="/payroll/gratuity/settlements" element={<PageLoader><GratuitySettlements /></PageLoader>}
+                        />
+                        <Route path="/payroll/gratuity/configurations" element={<GratuityConfigurations />}
+                        />
+
+                        <Route path="/payroll/fnf" element={<PageLoader><FnfSettlements /></PageLoader>} />
+                        <Route path="/payroll/fnf/:id" element={<PageLoader><FnfSettlementDetail /></PageLoader>} />
                     </Route>
                 </Route>
 

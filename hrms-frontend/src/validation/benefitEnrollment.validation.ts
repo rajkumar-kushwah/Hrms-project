@@ -1,12 +1,10 @@
-
 import dayjs from "dayjs";
 import { z } from "zod";
 
 const blankToNull = (value: string | null | undefined) =>
     value === undefined ? undefined : value || null;
 
-const optionalText = (max: number) =>
-    z.string().trim().max(max).nullish().transform(blankToNull);
+const optionalText = (max: number) => z.string().trim().max(max).nullish().transform(blankToNull);
 
 const dateSchema = z.iso.date("Enter a valid date");
 
@@ -46,12 +44,7 @@ export const createBenefitEnrollmentSchema = z
         planId: z.uuid("Select a valid benefit plan"),
 
         enrollmentType: z
-            .enum([
-                "NEW_HIRE",
-                "OPEN_ENROLLMENT",
-                "LIFE_EVENT",
-                "ADMIN_ENROLLMENT",
-            ])
+            .enum(["NEW_HIRE", "OPEN_ENROLLMENT", "LIFE_EVENT", "ADMIN_ENROLLMENT"])
             .default("ADMIN_ENROLLMENT"),
 
         enrollmentDate: dateSchema.optional(),
@@ -72,20 +65,15 @@ export const createBenefitEnrollmentSchema = z
             ctx.addIssue({
                 code: "custom",
                 path: ["endDate"],
-                message:
-                    "End date must be after or equal to effective date",
+                message: "End date must be after or equal to effective date",
             });
         }
 
-        if (
-            data.enrollmentDate &&
-            data.effectiveDate < data.enrollmentDate
-        ) {
+        if (data.enrollmentDate && data.effectiveDate < data.enrollmentDate) {
             ctx.addIssue({
                 code: "custom",
                 path: ["effectiveDate"],
-                message:
-                    "Coverage cannot start before the enrollment date",
+                message: "Coverage cannot start before the enrollment date",
             });
         }
     });
@@ -104,31 +92,25 @@ export const updateBenefitEnrollmentSchema = z
             .optional(),
     })
     .refine(
-        (data) =>
-            Object.values(data).some(
-                (value) => value !== undefined,
-            ),
+        (data) => Object.values(data).some((value) => value !== undefined),
         "Send at least one field to update",
     );
 
-export const reviewBenefitEnrollmentSchema = z.discriminatedUnion(
-    "action",
-    [
-        z.object({
-            action: z.literal("APPROVE"),
-            comments: optionalText(500),
-        }),
+export const reviewBenefitEnrollmentSchema = z.discriminatedUnion("action", [
+    z.object({
+        action: z.literal("APPROVE"),
+        comments: optionalText(500),
+    }),
 
-        z.object({
-            action: z.literal("REJECT"),
-            rejectionReason: z
-                .string()
-                .trim()
-                .min(3, "Rejection reason is required")
-                .max(500, "Rejection reason cannot exceed 500 characters"),
-        }),
-    ],
-);
+    z.object({
+        action: z.literal("REJECT"),
+        rejectionReason: z
+            .string()
+            .trim()
+            .min(3, "Rejection reason is required")
+            .max(500, "Rejection reason cannot exceed 500 characters"),
+    }),
+]);
 
 export const cancelBenefitEnrollmentSchema = z.object({
     reason: z
@@ -150,15 +132,7 @@ export const getBenefitEnrollmentsSchema = z.object({
     planId: z.uuid().optional(),
 
     status: z
-        .enum([
-            "ALL",
-            "DRAFT",
-            "PENDING",
-            "ACTIVE",
-            "REJECTED",
-            "CANCELLED",
-            "EXPIRED",
-        ])
+        .enum(["ALL", "DRAFT", "PENDING", "ACTIVE", "REJECTED", "CANCELLED", "EXPIRED"])
         .default("ALL"),
 
     page: z.coerce.number().int().min(1).default(1),
@@ -166,45 +140,26 @@ export const getBenefitEnrollmentsSchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(10),
 
     sortBy: z
-        .enum([
-            "enrollmentCode",
-            "enrollmentDate",
-            "effectiveDate",
-            "createdAt",
-        ])
+        .enum(["enrollmentCode", "enrollmentDate", "effectiveDate", "createdAt"])
         .default("createdAt"),
 
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 
 // Input types: React Hook Form ke liye
-export type CreateBenefitEnrollmentFormValues = z.input<
-    typeof createBenefitEnrollmentSchema
->;
+export type CreateBenefitEnrollmentFormValues = z.input<typeof createBenefitEnrollmentSchema>;
 
-export type UpdateBenefitEnrollmentFormValues = z.input<
-    typeof updateBenefitEnrollmentSchema
->;
+export type UpdateBenefitEnrollmentFormValues = z.input<typeof updateBenefitEnrollmentSchema>;
 
 // Output types: validated API payload ke liye
 export type DependentInput = z.output<typeof dependentSchema>;
 
-export type CreateBenefitEnrollmentInput = z.output<
-    typeof createBenefitEnrollmentSchema
->;
+export type CreateBenefitEnrollmentInput = z.output<typeof createBenefitEnrollmentSchema>;
 
-export type UpdateBenefitEnrollmentInput = z.output<
-    typeof updateBenefitEnrollmentSchema
->;
+export type UpdateBenefitEnrollmentInput = z.output<typeof updateBenefitEnrollmentSchema>;
 
-export type ReviewBenefitEnrollmentInput = z.output<
-    typeof reviewBenefitEnrollmentSchema
->;
+export type ReviewBenefitEnrollmentInput = z.output<typeof reviewBenefitEnrollmentSchema>;
 
-export type CancelBenefitEnrollmentInput = z.output<
-    typeof cancelBenefitEnrollmentSchema
->;
+export type CancelBenefitEnrollmentInput = z.output<typeof cancelBenefitEnrollmentSchema>;
 
-export type GetBenefitEnrollmentsInput = z.output<
-    typeof getBenefitEnrollmentsSchema
->;
+export type GetBenefitEnrollmentsInput = z.output<typeof getBenefitEnrollmentsSchema>;

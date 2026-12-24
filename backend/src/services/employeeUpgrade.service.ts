@@ -26,6 +26,8 @@ export interface UpgradeData {
     designation?: string | null;
     categoryId?: string | null;
     grossSalary?: number | null;
+    basicSalary?: number | null;
+    dearnessAllowance?: number;
 }
 
 export interface CreateUpgradeInput {
@@ -100,12 +102,16 @@ interface ApprovalAssignment {
 type UpgradeField =
     | "designation"
     | "categoryId"
-    | "grossSalary";
+    | "grossSalary"
+    | "basicSalary"
+    | "dearnessAllowance";
 
 const ALLOWED_FIELDS: readonly UpgradeField[] = [
     "designation",
     "categoryId",
     "grossSalary",
+    "basicSalary",
+    "dearnessAllowance",
 ];
 
 const COMPLETED_APPROVAL_STATUSES =
@@ -186,6 +192,32 @@ const normalizeProposedData = (
             normalized.grossSalary = salary;
         }
     }
+    if (data.basicSalary !== undefined) {
+        if (data.basicSalary === null) {
+            normalized.basicSalary = null;
+        } else {
+            const salary = Number(data.basicSalary);
+
+            if (!Number.isFinite(salary) || salary < 0) {
+                throw new Error(
+                    "Basic salary must be a valid non-negative number",
+                );
+            }
+
+            normalized.basicSalary = salary;
+        }
+    }
+    if (data.dearnessAllowance !== undefined) {
+        const allowance = Number(data.dearnessAllowance);
+
+        if (!Number.isFinite(allowance) || allowance < 0) {
+            throw new Error(
+                "Dearness allowance must be a valid non-negative number",
+            );
+        }
+
+        normalized.dearnessAllowance = allowance;
+    }
 
     if (!Object.keys(normalized).length) {
         throw new Error(
@@ -208,13 +240,13 @@ const getChangedFields = (
 };
 
 const getCurrentEmployeeData = (employee: {
-    designation: string | null;
-    categoryId: string | null;
-    grossSalary: number | null;
+    designation: string | null; categoryId: string | null; grossSalary: number | null; basicSalary: Prisma.Decimal | null;
+    dearnessAllowance: Prisma.Decimal | null;
 }): UpgradeData => ({
-    designation: employee.designation,
-    categoryId: employee.categoryId,
-    grossSalary: employee.grossSalary,
+    designation: employee.designation, categoryId: employee.categoryId, grossSalary: employee.grossSalary, basicSalary: employee.basicSalary
+        ? Number(employee.basicSalary)
+        : null,
+    dearnessAllowance: Number(employee.dearnessAllowance ?? 0),
 });
 
 const validateProposedData = async (
@@ -591,6 +623,8 @@ export const applyApprovedUpgrade = async (
                 designation: true,
                 categoryId: true,
                 grossSalary: true,
+                basicSalary: true,
+                dearnessAllowance: true,
             },
         });
 
@@ -699,20 +733,38 @@ export const applyApprovedUpgrade = async (
                     employeeUpdate.grossSalary =
                         value as number | null;
                     break;
+
+                case "basicSalary":
+                    if (value === undefined) {
+                        break;
+                    }
+                    employeeUpdate.basicSalary =
+                        value === null ? null : new Prisma.Decimal(value);
+                    break;
+
+                case "dearnessAllowance":
+                    employeeUpdate.dearnessAllowance =
+                        new Prisma.Decimal(value as number);
+                    break;
             }
         }
 
-        await tx.user.update({
+        const updatedEmployee = await tx.user.update({
             where: {
                 id: employee.id,
             },
             data: employeeUpdate,
+            select: {
+                designation: true,
+                categoryId: true,
+                grossSalary: true,
+                basicSalary: true,
+                dearnessAllowance: true,
+            },
         });
 
-        const newData: UpgradeData = {
-            ...currentData,
-            ...proposedData,
-        };
+        const newData: UpgradeData =
+            getCurrentEmployeeData(updatedEmployee);
 
         await tx.employeeCareerHistory.upsert({
             where: {

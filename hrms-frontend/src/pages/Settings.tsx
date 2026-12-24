@@ -41,17 +41,17 @@ function Settings() {
     const firstAllowedRoute = canViewGeneral
         ? SETTINGS_ROUTES.general
         : canViewAttendance
-            ? SETTINGS_ROUTES.attendance
-            : canViewOnboarding
-                ? SETTINGS_ROUTES.onboardingchecklist
-                : null;
+          ? SETTINGS_ROUTES.attendance
+          : canViewOnboarding
+            ? SETTINGS_ROUTES.onboardingchecklist
+            : null;
 
     const activeTab: SettingsTab =
         currentPath === SETTINGS_ROUTES.attendance
             ? "attendance"
             : currentPath === SETTINGS_ROUTES.onboardingchecklist
-                ? "onboardingchecklist"
-                : "general";
+              ? "onboardingchecklist"
+              : "general";
 
     // Redirect to the first permitted settings tab
     useEffect(() => {

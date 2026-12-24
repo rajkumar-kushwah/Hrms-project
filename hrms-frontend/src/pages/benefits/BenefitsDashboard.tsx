@@ -23,7 +23,10 @@ import { getBenefitProviders } from "@/services/benefitProvder.service";
 import { getBenefitPlans } from "@/services/benefitPlan.service";
 import { useBenefitEnrollments } from "@/hooks/benefitEnrollment.hooks";
 
-import type { GetBenefitEnrollmentsInput, BenefitEnrollmentStatus } from "@/types/benefitEnrollment.types";
+import type {
+    GetBenefitEnrollmentsInput,
+    BenefitEnrollmentStatus,
+} from "@/types/benefitEnrollment.types";
 
 import { useAuthStore } from "@/store/auth.store";
 import { canViewModule } from "@/utilis/roleUtils";
@@ -36,37 +39,37 @@ const enrollmentStatusOptions: {
     label: string;
     className: string;
 }[] = [
-        {
-            value: "DRAFT",
-            label: "Draft",
-            className: "border-muted bg-muted text-muted-foreground",
-        },
-        {
-            value: "PENDING",
-            label: "Pending",
-            className: "border-orange-200 bg-orange-50 text-orange-700",
-        },
-        {
-            value: "ACTIVE",
-            label: "Active",
-            className: "border-green-200 bg-green-50 text-green-700",
-        },
-        {
-            value: "REJECTED",
-            label: "Rejected",
-            className: "border-red-200 bg-red-50 text-red-700",
-        },
-        {
-            value: "CANCELLED",
-            label: "Cancelled",
-            className: "border-muted bg-muted text-muted-foreground",
-        },
-        {
-            value: "EXPIRED",
-            label: "Expired",
-            className: "border-muted bg-muted text-muted-foreground",
-        },
-    ];
+    {
+        value: "DRAFT",
+        label: "Draft",
+        className: "border-muted bg-muted text-muted-foreground",
+    },
+    {
+        value: "PENDING",
+        label: "Pending",
+        className: "border-orange-200 bg-orange-50 text-orange-700",
+    },
+    {
+        value: "ACTIVE",
+        label: "Active",
+        className: "border-green-200 bg-green-50 text-green-700",
+    },
+    {
+        value: "REJECTED",
+        label: "Rejected",
+        className: "border-red-200 bg-red-50 text-red-700",
+    },
+    {
+        value: "CANCELLED",
+        label: "Cancelled",
+        className: "border-muted bg-muted text-muted-foreground",
+    },
+    {
+        value: "EXPIRED",
+        label: "Expired",
+        className: "border-muted bg-muted text-muted-foreground",
+    },
+];
 
 const getStatusOption = (status: BenefitEnrollmentStatus) =>
     enrollmentStatusOptions.find((option) => option.value === status);
@@ -90,10 +93,8 @@ export default function BenefitsDashboard() {
             }
 
             const remainingPages = await Promise.all(
-                Array.from(
-                    { length: firstPage.pagination.totalPages - 1 },
-                    (_, index) =>
-                        getBenefitProviders({ ...filters, page: index + 2 }),
+                Array.from({ length: firstPage.pagination.totalPages - 1 }, (_, index) =>
+                    getBenefitProviders({ ...filters, page: index + 2 }),
                 ),
             );
 
@@ -126,10 +127,8 @@ export default function BenefitsDashboard() {
             }
 
             const remainingPages = await Promise.all(
-                Array.from(
-                    { length: firstPage.pagination.totalPages - 1 },
-                    (_, index) =>
-                        getBenefitPlans({ ...filters, page: index + 2 }),
+                Array.from({ length: firstPage.pagination.totalPages - 1 }, (_, index) =>
+                    getBenefitPlans({ ...filters, page: index + 2 }),
                 ),
             );
 
@@ -244,9 +243,7 @@ export default function BenefitsDashboard() {
                 planName: plan.name,
                 providerName: plan.provider?.name ?? "—",
                 endDate: plan.policyEndDate,
-                daysLeft: dayjs(plan.policyEndDate)
-                    .startOf("day")
-                    .diff(today, "day"),
+                daysLeft: dayjs(plan.policyEndDate).startOf("day").diff(today, "day"),
             }))
             .sort((first, second) => first.daysLeft - second.daysLeft);
 
@@ -256,12 +253,9 @@ export default function BenefitsDashboard() {
             totalPlans: plansQuery.data?.pagination.total ?? plans.length,
             activePlans: activePlans.length,
             expiredPolicies: expiredPolicies.length,
-            totalEnrollments:
-                recentEnrollmentsQuery.data?.pagination.total ?? 0,
-            activeEnrollments:
-                activeEnrollmentsQuery.data?.pagination.total ?? 0,
-            pendingEnrollments:
-                pendingEnrollmentsQuery.data?.pagination.total ?? 0,
+            totalEnrollments: recentEnrollmentsQuery.data?.pagination.total ?? 0,
+            activeEnrollments: activeEnrollmentsQuery.data?.pagination.total ?? 0,
+            pendingEnrollments: pendingEnrollmentsQuery.data?.pagination.total ?? 0,
             renewals,
             recent: recentEnrollments,
         };
@@ -280,57 +274,57 @@ export default function BenefitsDashboard() {
     const stats = [
         ...(canViewProviders
             ? [
-                {
-                    title: "Total Providers",
-                    value: data.totalProviders,
-                    note: `${data.activeProviders} active`,
-                    icon: Building2,
-                    tone: "bg-card-blue-light text-card-blue",
-                },
-            ]
+                  {
+                      title: "Total Providers",
+                      value: data.totalProviders,
+                      note: `${data.activeProviders} active`,
+                      icon: Building2,
+                      tone: "bg-card-blue-light text-card-blue",
+                  },
+              ]
             : []),
         ...(canViewPlans
             ? [
-                {
-                    title: "Active Policies",
-                    value: data.activePlans,
-                    note: `${data.totalPlans} total plans`,
-                    icon: ShieldCheck,
-                    tone: "bg-card-green-light text-card-green",
-                },
-                {
-                    title: "Upcoming Renewals",
-                    value: data.renewals.length,
-                    note: "Expiring within 30 days",
-                    icon: CalendarClock,
-                    tone: "bg-card-orange-light text-card-orange",
-                },
-            ]
+                  {
+                      title: "Active Policies",
+                      value: data.activePlans,
+                      note: `${data.totalPlans} total plans`,
+                      icon: ShieldCheck,
+                      tone: "bg-card-green-light text-card-green",
+                  },
+                  {
+                      title: "Upcoming Renewals",
+                      value: data.renewals.length,
+                      note: "Expiring within 30 days",
+                      icon: CalendarClock,
+                      tone: "bg-card-orange-light text-card-orange",
+                  },
+              ]
             : []),
         ...(canViewEnrollments
             ? [
-                {
-                    title: "Total Enrollments",
-                    value: data.totalEnrollments,
-                    note: "All enrollment records",
-                    icon: Users,
-                    tone: "bg-card-purple-light text-card-purple",
-                },
-                {
-                    title: "Active Enrollments",
-                    value: data.activeEnrollments,
-                    note: "Currently active coverage",
-                    icon: CheckCircle,
-                    tone: "bg-card-green-light text-card-green",
-                },
-                {
-                    title: "Pending Approvals",
-                    value: data.pendingEnrollments,
-                    note: "Waiting for HR review",
-                    icon: Clock3,
-                    tone: "bg-card-orange-light text-card-orange",
-                },
-            ]
+                  {
+                      title: "Total Enrollments",
+                      value: data.totalEnrollments,
+                      note: "All enrollment records",
+                      icon: Users,
+                      tone: "bg-card-purple-light text-card-purple",
+                  },
+                  {
+                      title: "Active Enrollments",
+                      value: data.activeEnrollments,
+                      note: "Currently active coverage",
+                      icon: CheckCircle,
+                      tone: "bg-card-green-light text-card-green",
+                  },
+                  {
+                      title: "Pending Approvals",
+                      value: data.pendingEnrollments,
+                      note: "Waiting for HR review",
+                      icon: Clock3,
+                      tone: "bg-card-orange-light text-card-orange",
+                  },
+              ]
             : []),
     ];
 
@@ -391,12 +385,7 @@ export default function BenefitsDashboard() {
                 <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     Failed to load some benefits data. Please try again.
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="ml-auto"
-                        onClick={retryQueries}
-                    >
+                    <Button variant="outline" size="sm" className="ml-auto" onClick={retryQueries}>
                         Retry
                     </Button>
                 </div>
@@ -413,14 +402,10 @@ export default function BenefitsDashboard() {
                             </div>
                             <div className="min-w-0">
                                 <p className="text-sm font-medium">{stat.title}</p>
-                                <p className="text-2xl font-bold tabular-nums">
-                                    {stat.value}
-                                </p>
+                                <p className="text-2xl font-bold tabular-nums">{stat.value}</p>
                             </div>
                         </div>
-                        <p className="mt-2 text-xs text-muted-foreground">
-                            {stat.note}
-                        </p>
+                        <p className="mt-2 text-xs text-muted-foreground">{stat.note}</p>
                     </Card>
                 ))}
             </div>
@@ -441,13 +426,9 @@ export default function BenefitsDashboard() {
                             >
                                 <div className="flex items-center gap-2">
                                     <item.icon className={`h-5 w-5 ${item.color}`} />
-                                    <span className="text-sm font-medium">
-                                        {item.title}
-                                    </span>
+                                    <span className="text-sm font-medium">{item.title}</span>
                                 </div>
-                                <span className="text-xl font-bold tabular-nums">
-                                    {item.value}
-                                </span>
+                                <span className="text-xl font-bold tabular-nums">{item.value}</span>
                             </div>
                         ))}
                     </div>
@@ -459,9 +440,7 @@ export default function BenefitsDashboard() {
                     <Card className="overflow-hidden rounded-xl">
                         <div className="flex items-center justify-between gap-3 p-4">
                             <div>
-                                <CardTitle className="text-base">
-                                    Recent Enrollments
-                                </CardTitle>
+                                <CardTitle className="text-base">Recent Enrollments</CardTitle>
                                 <CardDescription className="mt-1">
                                     Latest employee benefit enrollments
                                 </CardDescription>
@@ -516,7 +495,8 @@ export default function BenefitsDashboard() {
                                                             variant="outline"
                                                             className={statusOption?.className}
                                                         >
-                                                            {statusOption?.label ?? enrollment.status}
+                                                            {statusOption?.label ??
+                                                                enrollment.status}
                                                         </Badge>
                                                     </td>
                                                 </tr>
@@ -573,9 +553,7 @@ export default function BenefitsDashboard() {
                                                 <td className="px-4 py-3 font-medium">
                                                     {item.planName}
                                                 </td>
-                                                <td className="px-4 py-3">
-                                                    {item.providerName}
-                                                </td>
+                                                <td className="px-4 py-3">{item.providerName}</td>
                                                 <td className="whitespace-nowrap px-4 py-3">
                                                     {formatDate(item.endDate)}
                                                     <span className="ml-2 text-xs text-orange-600">

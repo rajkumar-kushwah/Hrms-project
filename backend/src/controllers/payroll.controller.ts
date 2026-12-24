@@ -169,6 +169,12 @@ export const getEmployeePayrollDetail = async (
             });
         }
 
+        if (!companyId) {
+            return res.status(400).json({
+                success: false,
+                message: "Company context is required",
+            });
+        }
         if (isAdmin && !companyId) {
             return res.status(400).json({
                 success: false,

@@ -74,6 +74,10 @@ export const seedModules = async () => {
     where: { name: "employee_benefits" },
   });
 
+  const payroll = await prisma.module.findUnique({
+    where: { name: "payroll" },
+  });
+
   if (
     !employeeManagement ||
     !employeeUpgrade ||
@@ -81,7 +85,8 @@ export const seedModules = async () => {
     !leave ||
     !reports ||
     !employeeBenefits ||
-    !settings
+    !settings ||
+    !payroll
   ) {
     throw new Error("Required parent modules not found");
   }
@@ -161,7 +166,7 @@ export const seedModules = async () => {
     },
 
     // Employee Benefits & Welfare
-    { name: "benefits_dashboard", displayName: "Dashboard", icon: "LayoutDashboard", url: "/benefits", order: 1, parentId: employeeBenefits.id },
+    { name: "benefits_dashboard", displayName: "benefits_dashboard", icon: "LayoutDashboard", url: "/benefits", order: 1, parentId: employeeBenefits.id },
     {
       name: "benefit_providers", displayName: "Providers", icon: "Building2", url: "/benefits/providers", order: 2, parentId: employeeBenefits.id,
     },
@@ -172,6 +177,20 @@ export const seedModules = async () => {
       name: "benefit_enrollments", displayName: "Enrollments", icon: "Users", url: "/benefits/enrollments", order: 4, parentId: employeeBenefits.id,
     },
 
+    // Payroll - Gratuity
+    // Payroll
+    {
+      name: "payroll_processing", displayName: "Payroll Processing", icon: "Calculator", url: "/payroll/processing", order: 1, parentId: payroll.id,
+    },
+    {
+      name: "gratuity_configurations", displayName: "Gratuity Configurations", icon: "Settings", url: "/payroll/gratuity/configurations", order: 2, parentId: payroll.id,
+    },
+    {
+      name: "gratuity_settlements", displayName: "Gratuity Settlement", icon: "Calculator", url: "/payroll/gratuity/settlements", order: 3, parentId: payroll.id,
+    },
+    {
+      name: "fnf_settlements", displayName: "Full & Final Settlement", icon: "Calculator", url: "/payroll/fnf", order: 4, parentId: payroll.id,
+    },
   ];
 
   // Seed Sub Modules
@@ -188,6 +207,7 @@ export const seedModules = async () => {
       create: sub,
     });
   }
+
 
   console.log("Sub modules seeded!");
   console.log("All modules seeded successfully!");

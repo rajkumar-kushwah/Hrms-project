@@ -1,4 +1,3 @@
-
 import type {
     BenefitProvider,
     BenefitProviderDetails,
@@ -26,12 +25,8 @@ export const getBenefitProviders = async (
 };
 
 // Get provider details by ID
-export const getBenefitProviderById = async (
-    id: string,
-): Promise<BenefitProviderDetails> => {
-    const { data } = await api.get<BenefitProviderResponse>(
-        `${BASE_URL}/${id}`,
-    );
+export const getBenefitProviderById = async (id: string): Promise<BenefitProviderDetails> => {
+    const { data } = await api.get<BenefitProviderResponse>(`${BASE_URL}/${id}`);
 
     return data.data as BenefitProviderDetails;
 };
@@ -40,10 +35,7 @@ export const getBenefitProviderById = async (
 export const createBenefitProvider = async (
     payload: CreateBenefitProviderInput,
 ): Promise<BenefitProvider> => {
-    const { data } = await api.post<BenefitProviderResponse>(
-        BASE_URL,
-        payload,
-    );
+    const { data } = await api.post<BenefitProviderResponse>(BASE_URL, payload);
 
     return data.data as BenefitProvider;
 };
@@ -53,10 +45,7 @@ export const updateBenefitProvider = async (
     id: string,
     payload: UpdateBenefitProviderInput,
 ): Promise<BenefitProvider> => {
-    const { data } = await api.patch<BenefitProviderResponse>(
-        `${BASE_URL}/${id}`,
-        payload,
-    );
+    const { data } = await api.patch<BenefitProviderResponse>(`${BASE_URL}/${id}`, payload);
 
     return data.data as BenefitProvider;
 };
@@ -66,21 +55,14 @@ export const updateBenefitProviderStatus = async (
     id: string,
     payload: UpdateBenefitProviderStatusInput,
 ): Promise<BenefitProvider> => {
-    const { data } = await api.patch<BenefitProviderResponse>(
-        `${BASE_URL}/${id}/status`,
-        payload,
-    );
+    const { data } = await api.patch<BenefitProviderResponse>(`${BASE_URL}/${id}/status`, payload);
 
     return data.data as BenefitProvider;
 };
 
 // Delete provider
-export const deleteBenefitProvider = async (
-    id: string,
-): Promise<string> => {
-    const { data } = await api.delete<BenefitProviderResponse>(
-        `${BASE_URL}/${id}`,
-    );
+export const deleteBenefitProvider = async (id: string): Promise<string> => {
+    const { data } = await api.delete<BenefitProviderResponse>(`${BASE_URL}/${id}`);
 
     return data.message ?? "Benefit provider deleted successfully";
 };

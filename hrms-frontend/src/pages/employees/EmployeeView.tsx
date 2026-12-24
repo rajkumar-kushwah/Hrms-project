@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { formatRole, getRoleName } from "@/utilis/roleUtils";
-import UserAvatar from "./common/UserAvatar";
+import UserAvatar from "../common/UserAvatar";
 
 // Constants
 
@@ -249,9 +249,18 @@ const EmployeeView = () => {
             value: employee.reportingManager?.name,
         },
         {
+            label: "Basic Salary",
+            value: formatSalary(employee.basicSalary),
+        },
+        {
+            label: "Dearness Allowance (DA)",
+            value: formatSalary(employee.dearnessAllowance),
+        },
+        {
             label: "Gross Monthly Salary",
             value: formatSalary(employee.grossSalary),
         },
+
     ];
 
     const bankDetails: DetailItem[] = [

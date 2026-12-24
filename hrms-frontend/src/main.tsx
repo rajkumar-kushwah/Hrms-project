@@ -11,12 +11,12 @@ import { ErrorBoundary } from "react-error-boundary";
 const queryClient = new QueryClient();
 
 createRoot(document.getElementById("root")!).render(
-     <QueryClientProvider client={queryClient}>
-    <AuthProvider>
-        <SocketProvider>
-            <ThemeProvider>
-                {/* <StrictMode> */}
-                 {/* <StrictMode> */}
+    <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+            <SocketProvider>
+                <ThemeProvider>
+                    {/* <StrictMode> */}
+                    {/* <StrictMode> */}
                     <ErrorBoundary
                         fallbackRender={({ error }) => (
                             <div className="p-6 text-red-600">
@@ -24,11 +24,12 @@ createRoot(document.getElementById("root")!).render(
                             </div>
                         )}
                     >
-                <App />
-                {/* </StrictMode> */}
-                </ErrorBoundary>
-            </ThemeProvider>
-        </SocketProvider>
-    </AuthProvider>,
+                        <App />
+                        {/* </StrictMode> */}
+                    </ErrorBoundary>
+                </ThemeProvider>
+            </SocketProvider>
+        </AuthProvider>
+        ,
     </QueryClientProvider>,
 );

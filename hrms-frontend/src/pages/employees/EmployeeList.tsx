@@ -73,9 +73,9 @@ import {
 } from "@/services/employee.service";
 import { startOnboarding } from "@/services/onboarding.service";
 
-import AddEmployeeDialog from "@/pages/AddEmployeeDialog";
+import AddEmployeeDialog from "@/pages/employees/AddEmployeeDialog";
 import { CompanySelector } from "@/pages/common/CompanySelector";
-import UserAvatar from "./common/UserAvatar";
+import UserAvatar from "../common/UserAvatar";
 
 import {
     formatRole,

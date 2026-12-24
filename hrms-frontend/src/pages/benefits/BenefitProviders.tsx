@@ -2,16 +2,11 @@
 import { useCallback, useMemo, useState } from "react";
 import type { ComponentProps } from "react";
 import { useNavigate } from "react-router-dom";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import {
-    flexRender,
-    getCoreRowModel,
-    useReactTable,
-    type ColumnDef,
-} from "@tanstack/react-table";
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import {
     Building2,
     CheckCircle,
@@ -79,12 +74,12 @@ import { createBenefitProviderSchema } from "@/validation/benefitProvider.valida
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 
-
-
 type ProviderFormInput = z.input<typeof createBenefitProviderSchema>;
 type ProviderFormOutput = z.output<typeof createBenefitProviderSchema>;
 
 const PAGE_SIZE = 10;
+
+const EMPTY_PROVIDERS: BenefitProvider[] = [];
 
 const providerTypeOptions: {
     value: BenefitProviderType;
@@ -153,30 +148,23 @@ const inactiveBadgeClass =
 
 export default function BenefitProviders() {
     const { user } = useAuthStore();
-
     const navigate = useNavigate();
-
     const queryClient = useQueryClient();
 
     const canView = canViewModule(user, "benefit_providers");
 
     const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] =
-        useState<BenefitProviderStatusFilter>("ALL");
-
+    const [statusFilter, setStatusFilter] = useState<BenefitProviderStatusFilter>("ALL");
     const [page, setPage] = useState(1);
     const [dialogOpen, setDialogOpen] = useState(false);
 
     const [editing, setEditing] = useState<BenefitProvider | null>(null);
-    const [statusTarget, setStatusTarget] =
-        useState<BenefitProvider | null>(null);
+    const [statusTarget, setStatusTarget] = useState<BenefitProvider | null>(null);
 
-    // ─── Form ────────────────────────────────────────
-
+    // Form
     const {
         register,
         control,
-        watch,
         setValue,
         handleSubmit,
         reset,
@@ -188,14 +176,15 @@ export default function BenefitProviders() {
         reValidateMode: "onChange",
     });
 
-    const phone = watch("phone");
-    const isPhoneValid = Boolean(
-        phone && isValidPhoneNumber(phone),
-    );
+    const phone = useWatch({
+        control,
+        name: "phone",
+    });
+
+    const isPhoneValid = Boolean(phone && isValidPhoneNumber(phone));
     const isPhoneInvalid = Boolean(phone && !isPhoneValid);
 
-    // ─── Fetch Providers ─────────────────────────────
-
+    // Fetch Providers
     const {
         data: response,
         isLoading,
@@ -203,10 +192,7 @@ export default function BenefitProviders() {
         error,
         refetch,
     } = useQuery({
-        queryKey: [
-            "benefit-providers",
-            { search, statusFilter, page, limit: PAGE_SIZE },
-        ],
+        queryKey: ["benefit-providers", { search, statusFilter, page, limit: PAGE_SIZE }],
         queryFn: () =>
             getBenefitProviders({
                 search: search.trim() || undefined,
@@ -220,28 +206,17 @@ export default function BenefitProviders() {
         placeholderData: (previousData) => previousData,
     });
 
-    const providers = response?.data ?? [];
+    const providers = response?.data ?? EMPTY_PROVIDERS;
     const pagination = response?.pagination;
 
-    // ─── Create / Update ─────────────────────────────
-
+    // Create / Update
     const saveMutation = useMutation({
-        mutationFn: ({
-            id,
-            payload,
-        }: {
-            id?: string;
-            payload: ProviderFormOutput;
-        }) =>
-            id
-                ? updateBenefitProvider(id, payload)
-                : createBenefitProvider(payload),
+        mutationFn: ({ id, payload }: { id?: string; payload: ProviderFormOutput }) =>
+            id ? updateBenefitProvider(id, payload) : createBenefitProvider(payload),
 
         onSuccess: async () => {
             toast.success(
-                editing
-                    ? "Provider updated successfully"
-                    : "Provider created successfully",
+                editing ? "Provider updated successfully" : "Provider created successfully",
             );
 
             setDialogOpen(false);
@@ -258,16 +233,10 @@ export default function BenefitProviders() {
         },
     });
 
-    // ─── Activate / Deactivate ───────────────────────
-
+    // Activate / Deactivate
     const statusMutation = useMutation({
-        mutationFn: ({
-            id,
-            isActive,
-        }: {
-            id: string;
-            isActive: boolean;
-        }) => updateBenefitProviderStatus(id, { isActive }),
+        mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
+            updateBenefitProviderStatus(id, { isActive }),
 
         onSuccess: async (_, variables) => {
             toast.success(
@@ -286,8 +255,7 @@ export default function BenefitProviders() {
         },
     });
 
-    // ─── Dialog ──────────────────────────────────────
-
+    // Dialog
     const openDialog = useCallback(
         (provider: BenefitProvider | null) => {
             setEditing(provider);
@@ -329,8 +297,7 @@ export default function BenefitProviders() {
         });
     };
 
-    // ─── Status Confirmation ─────────────────────────
-
+    // Status Confirmation
     const confirmStatusChange = () => {
         if (!statusTarget) return;
 
@@ -340,8 +307,7 @@ export default function BenefitProviders() {
         });
     };
 
-    // ─── Statistics ──────────────────────────────────
-
+    // Statistics
     const stats = useMemo(() => {
         const active = providers.filter((provider) => provider.isActive).length;
 
@@ -352,8 +318,7 @@ export default function BenefitProviders() {
         };
     }, [providers, pagination?.total]);
 
-    // ─── Table Columns ───────────────────────────────
-
+    // Table Columns
     const columns = useMemo<ColumnDef<BenefitProvider>[]>(
         () => [
             {
@@ -366,12 +331,8 @@ export default function BenefitProviders() {
                         </div>
 
                         <div className="min-w-0">
-                            <p className="truncate font-medium">
-                                {row.original.name}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                                {row.original.code}
-                            </p>
+                            <p className="truncate font-medium">{row.original.name}</p>
+                            <p className="text-xs text-muted-foreground">{row.original.code}</p>
                         </div>
                     </div>
                 ),
@@ -390,9 +351,7 @@ export default function BenefitProviders() {
                 header: "Contact Person",
                 cell: ({ row }) => (
                     <div>
-                        <p className="text-sm">
-                            {row.original.contactPerson || "—"}
-                        </p>
+                        <p className="text-sm">{row.original.contactPerson || "—"}</p>
                         <p className="text-xs text-muted-foreground">
                             {row.original.email || "—"}
                         </p>
@@ -410,11 +369,7 @@ export default function BenefitProviders() {
                 cell: ({ row }) => (
                     <Badge
                         variant="outline"
-                        className={
-                            row.original.isActive
-                                ? activeBadgeClass
-                                : inactiveBadgeClass
-                        }
+                        className={row.original.isActive ? activeBadgeClass : inactiveBadgeClass}
                     >
                         {row.original.isActive ? "Active" : "Inactive"}
                     </Badge>
@@ -426,34 +381,25 @@ export default function BenefitProviders() {
                 cell: ({ row }) => (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label="Provider actions"
-                            >
+                            <Button variant="ghost" size="icon" aria-label="Provider actions">
                                 <MoreHorizontal className="h-4 w-4" />
                             </Button>
                         </DropdownMenuTrigger>
 
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem
-                                onClick={() =>
-                                    navigate(`/benefits/providers/${row.original.id}`)
-                                }
+                                onClick={() => navigate(`/benefits/providers/${row.original.id}`)}
                             >
                                 <Eye className="mr-2 h-4 w-4" />
                                 View Provider
                             </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onClick={() => openDialog(row.original)}
-                            >
+
+                            <DropdownMenuItem onClick={() => openDialog(row.original)}>
                                 <Edit className="mr-2 h-4 w-4" />
                                 Edit Provider
                             </DropdownMenuItem>
 
-                            <DropdownMenuItem
-                                onClick={() => setStatusTarget(row.original)}
-                            >
+                            <DropdownMenuItem onClick={() => setStatusTarget(row.original)}>
                                 {row.original.isActive ? (
                                     <>
                                         <XCircle className="mr-2 h-4 w-4" />
@@ -471,9 +417,9 @@ export default function BenefitProviders() {
                 ),
             },
         ],
-        [openDialog],
+        [navigate, openDialog],
     );
-
+    // eslint-disable-next-line react-hooks/incompatible-library
     const table = useReactTable({
         data: providers,
         columns,
@@ -493,25 +439,25 @@ export default function BenefitProviders() {
     return (
         <div className="space-y-5 p-4 md:p-6">
             {/* Header */}
-
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight">
-                        Benefit Providers
-                    </h1>
+                    <h1 className="text-2xl font-bold tracking-tight">Benefit Providers</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
                         Manage insurance companies, TPAs and brokers
                     </p>
                 </div>
 
-                <Button variant="add" className="cursor-pointer" onClick={() => openDialog(null)}>
+                <Button
+                    variant="add"
+                    className="cursor-pointer"
+                    onClick={() => openDialog(null)}
+                >
                     <CirclePlus className="mr-2 h-4 w-4" />
                     Add Provider
                 </Button>
             </div>
 
             {/* Statistics */}
-
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {[
                     {
@@ -536,9 +482,7 @@ export default function BenefitProviders() {
                     <Card key={stat.title} className="rounded-xl p-4">
                         <div className="flex items-center justify-between">
                             <CardDescription>{stat.title}</CardDescription>
-                            <stat.icon
-                                className={`h-5 w-5 ${stat.color}`}
-                            />
+                            <stat.icon className={`h-5 w-5 ${stat.color}`} />
                         </div>
                         <CardTitle className="mt-2 text-2xl tabular-nums">
                             {stat.value}
@@ -548,7 +492,6 @@ export default function BenefitProviders() {
             </div>
 
             {/* Provider Directory */}
-
             {isError ? (
                 <Card className="flex flex-col items-center gap-3 rounded-xl p-8 text-center">
                     <p className="text-sm text-destructive">
@@ -557,11 +500,7 @@ export default function BenefitProviders() {
                             : "Unable to load benefit providers"}
                     </p>
 
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => refetch()}
-                    >
+                    <Button variant="outline" size="sm" onClick={() => refetch()}>
                         Try again
                     </Button>
                 </Card>
@@ -569,9 +508,7 @@ export default function BenefitProviders() {
                 <Card className="overflow-hidden rounded-xl border">
                     <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
                         <div>
-                            <CardTitle className="text-base">
-                                Provider Directory
-                            </CardTitle>
+                            <CardTitle className="text-base">Provider Directory</CardTitle>
                             <CardDescription className="mt-1">
                                 View and manage registered benefit providers
                             </CardDescription>
@@ -622,8 +559,7 @@ export default function BenefitProviders() {
                                                 {header.isPlaceholder
                                                     ? null
                                                     : flexRender(
-                                                        header.column
-                                                            .columnDef.header,
+                                                        header.column.columnDef.header,
                                                         header.getContext(),
                                                     )}
                                             </th>
@@ -635,10 +571,7 @@ export default function BenefitProviders() {
                             <tbody>
                                 {isLoading ? (
                                     <tr>
-                                        <td
-                                            colSpan={columns.length}
-                                            className="py-10 text-center"
-                                        >
+                                        <td colSpan={columns.length} className="py-10 text-center">
                                             <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
                                         </td>
                                     </tr>
@@ -654,8 +587,7 @@ export default function BenefitProviders() {
                                                     className="whitespace-nowrap px-4 py-3"
                                                 >
                                                     {flexRender(
-                                                        cell.column.columnDef
-                                                            .cell,
+                                                        cell.column.columnDef.cell,
                                                         cell.getContext(),
                                                     )}
                                                 </td>
@@ -677,7 +609,6 @@ export default function BenefitProviders() {
                     </div>
 
                     {/* Pagination */}
-
                     <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-center sm:justify-between">
                         <p className="text-xs text-muted-foreground">
                             Showing {from} - {to} of {total} providers
@@ -702,11 +633,7 @@ export default function BenefitProviders() {
                                 variant="outline"
                                 size="sm"
                                 onClick={() => setPage((current) => current + 1)}
-                                disabled={
-                                    page >= totalPages ||
-                                    isLoading ||
-                                    totalPages === 0
-                                }
+                                disabled={page >= totalPages || isLoading || totalPages === 0}
                             >
                                 Next
                                 <ChevronRight className="ml-1 h-4 w-4" />
@@ -717,41 +644,27 @@ export default function BenefitProviders() {
             )}
 
             {/* Add / Edit Provider */}
-
             <Dialog open={dialogOpen} onOpenChange={closeDialog}>
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
                     <DialogHeader>
                         <DialogTitle>
-                            {editing
-                                ? "Edit Provider"
-                                : "Add Benefit Provider"}
+                            {editing ? "Edit Provider" : "Add Benefit Provider"}
                         </DialogTitle>
 
                         <DialogDescription>
-                            Enter details of the insurer, TPA or broker your
-                            company works with.
+                            Enter details of the insurer, TPA or broker your company works with.
                         </DialogDescription>
                     </DialogHeader>
 
-                    <form
-                        onSubmit={handleSubmit(onSubmit)}
-                        className="space-y-4"
-                        noValidate
-                    >
+                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             {textFields.map((field) => (
                                 <div key={field.name} className="space-y-2">
-                                    <Label htmlFor={field.name}>
-                                        {field.label}
-                                    </Label>
+                                    <Label htmlFor={field.name}>{field.label}</Label>
 
                                     <Input
                                         id={field.name}
-                                        type={
-                                            "type" in field
-                                                ? field.type
-                                                : "text"
-                                        }
+                                        type={"type" in field ? field.type : "text"}
                                         placeholder={field.placeholder}
                                         {...register(field.name)}
                                     />
@@ -775,16 +688,16 @@ export default function BenefitProviders() {
                                             id="phone"
                                             international
                                             defaultCountry="IN"
-                                            value={field.value as ComponentProps<typeof PhoneInput>["value"]}
-                                            onChange={(value) =>
-                                                field.onChange(value ?? "")
+                                            value={
+                                                field.value as ComponentProps<
+                                                    typeof PhoneInput
+                                                >["value"]
                                             }
+                                            onChange={(value) => field.onChange(value ?? "")}
                                             onCountryChange={(country) =>
-                                                setValue(
-                                                    "countryCode",
-                                                    country ?? "",
-                                                    { shouldValidate: true },
-                                                )
+                                                setValue("countryCode", country ?? "", {
+                                                    shouldValidate: true,
+                                                })
                                             }
                                             onBlur={field.onBlur}
                                             numberInputProps={{
@@ -814,9 +727,7 @@ export default function BenefitProviders() {
                             </div>
 
                             <div className="space-y-2">
-                                <Label htmlFor="providerType">
-                                    Provider Type *
-                                </Label>
+                                <Label htmlFor="providerType">Provider Type *</Label>
 
                                 <select
                                     id="providerType"
@@ -824,10 +735,7 @@ export default function BenefitProviders() {
                                     {...register("providerType")}
                                 >
                                     {providerTypeOptions.map((option) => (
-                                        <option
-                                            key={option.value}
-                                            value={option.value}
-                                        >
+                                        <option key={option.value} value={option.value}>
                                             {option.label}
                                         </option>
                                     ))}
@@ -859,7 +767,8 @@ export default function BenefitProviders() {
                         </div>
 
                         <DialogFooter>
-                            <Button className="cursor-pointer"
+                            <Button
+                                className="cursor-pointer"
                                 type="button"
                                 variant="outline"
                                 onClick={() => closeDialog(false)}
@@ -867,7 +776,9 @@ export default function BenefitProviders() {
                                 Cancel
                             </Button>
 
-                            <Button className="cursor-pointer" variant="add"
+                            <Button
+                                className="cursor-pointer"
+                                variant="add"
                                 type="submit"
                                 disabled={saveMutation.isPending}
                             >
@@ -888,19 +799,14 @@ export default function BenefitProviders() {
             </Dialog>
 
             {/* Activate / Deactivate Confirmation */}
-
             <AlertDialog
                 open={!!statusTarget}
-                onOpenChange={(open) =>
-                    !open && setStatusTarget(null)
-                }
+                onOpenChange={(open) => !open && setStatusTarget(null)}
             >
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>
-                            {statusTarget?.isActive
-                                ? "Deactivate provider?"
-                                : "Activate provider?"}
+                            {statusTarget?.isActive ? "Deactivate provider?" : "Activate provider?"}
                         </AlertDialogTitle>
 
                         <AlertDialogDescription>
@@ -915,7 +821,9 @@ export default function BenefitProviders() {
                             Cancel
                         </AlertDialogCancel>
 
-                        <AlertDialogAction className="cursor-pointer" variant="add"
+                        <AlertDialogAction
+                            className="cursor-pointer"
+                            variant="add"
                             onClick={confirmStatusChange}
                             disabled={statusMutation.isPending}
                         >

@@ -1,5 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { useForm, useFieldArray } from "react-hook-form";
+
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useForm, useFieldArray, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
@@ -57,10 +58,7 @@ import type {
     ReviewBenefitEnrollmentInput,
     CancelBenefitEnrollmentInput,
 } from "@/types/benefitEnrollment.types";
-import type {
-    BenefitPlan,
-    GetBenefitPlansInput,
-} from "@/types/benefitPlan.types";
+import type { BenefitPlan, GetBenefitPlansInput } from "@/types/benefitPlan.types";
 import { useAuthStore } from "@/store/auth.store";
 import {
     canViewModule,
@@ -123,6 +121,9 @@ type EmployeeApiRecord = {
     isActive?: unknown;
 };
 
+const EMPTY_BENEFIT_PLANS: BenefitPlan[] = [];
+const EMPTY_ENROLLMENTS: BenefitEnrollment[] = [];
+
 const selectClass =
     "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
@@ -131,40 +132,37 @@ const statusOptions: {
     label: string;
     className: string;
 }[] = [
-        {
-            value: "DRAFT",
-            label: "Draft",
-            className: "bg-muted text-muted-foreground",
-        },
-        {
-            value: "PENDING",
-            label: "Pending",
-            className:
-                "border-amber-500/30 bg-amber-500/10 text-amber-700",
-        },
-        {
-            value: "ACTIVE",
-            label: "Active",
-            className:
-                "border-green-500/30 bg-green-500/10 text-green-700",
-        },
-        {
-            value: "REJECTED",
-            label: "Rejected",
-            className:
-                "border-red-500/30 bg-red-500/10 text-red-700",
-        },
-        {
-            value: "CANCELLED",
-            label: "Cancelled",
-            className: "border-muted bg-muted text-muted-foreground",
-        },
-        {
-            value: "EXPIRED",
-            label: "Expired",
-            className: "border-muted bg-muted text-muted-foreground",
-        },
-    ];
+    {
+        value: "DRAFT",
+        label: "Draft",
+        className: "bg-muted text-muted-foreground",
+    },
+    {
+        value: "PENDING",
+        label: "Pending",
+        className: "border-amber-500/30 bg-amber-500/10 text-amber-700",
+    },
+    {
+        value: "ACTIVE",
+        label: "Active",
+        className: "border-green-500/30 bg-green-500/10 text-green-700",
+    },
+    {
+        value: "REJECTED",
+        label: "Rejected",
+        className: "border-red-500/30 bg-red-500/10 text-red-700",
+    },
+    {
+        value: "CANCELLED",
+        label: "Cancelled",
+        className: "border-muted bg-muted text-muted-foreground",
+    },
+    {
+        value: "EXPIRED",
+        label: "Expired",
+        className: "border-muted bg-muted text-muted-foreground",
+    },
+];
 
 const relationshipOptions = [
     ["SPOUSE", "Spouse"],
@@ -193,10 +191,7 @@ const enrollmentTypeOptions = [
 const formatDate = (value?: string | null) =>
     value ? dayjs(value).format("DD MMM YYYY") : "—";
 
-const formatMoney = (
-    value: number | string,
-    currency: string,
-) =>
+const formatMoney = (value: number | string, currency: string) =>
     new Intl.NumberFormat("en-IN", {
         style: "currency",
         currency: currency || "INR",
@@ -206,18 +201,13 @@ const formatMoney = (
 const labelFor = (
     options: readonly (readonly [string, string])[],
     value?: string | null,
-) =>
-    options.find(([key]) => key === value)?.[1] ??
-    value ??
-    "—";
+) => options.find(([key]) => key === value)?.[1] ?? value ?? "—";
 
 const statusLabel = (status: BenefitEnrollmentStatus) =>
-    statusOptions.find((item) => item.value === status)?.label ??
-    status;
+    statusOptions.find((item) => item.value === status)?.label ?? status;
 
 const statusClass = (status: BenefitEnrollmentStatus) =>
-    statusOptions.find((item) => item.value === status)?.className ??
-    "";
+    statusOptions.find((item) => item.value === status)?.className ?? "";
 
 function Field({
     id,
@@ -234,9 +224,7 @@ function Field({
         <div className="space-y-1.5">
             <Label htmlFor={id}>{label}</Label>
             {children}
-            {error && (
-                <p className="text-xs text-destructive">{error}</p>
-            )}
+            {error && <p className="text-xs text-destructive">{error}</p>}
         </div>
     );
 }
@@ -261,19 +249,11 @@ function Section({
     );
 }
 
-function Detail({
-    label,
-    value,
-}: {
-    label: string;
-    value: ReactNode;
-}) {
+function Detail({ label, value }: { label: string; value: ReactNode }) {
     return (
         <div className="rounded-lg border p-3">
             <p className="text-xs text-muted-foreground">{label}</p>
-            <div className="mt-1 text-sm font-semibold">
-                {value}
-            </div>
+            <div className="mt-1 text-sm font-semibold">{value}</div>
         </div>
     );
 }
@@ -292,8 +272,8 @@ function readEmployeeOptions(response: unknown): EmployeeOption[] {
     const records = Array.isArray(body)
         ? body
         : Array.isArray(bodyObject?.data)
-            ? bodyObject.data
-            : [];
+          ? bodyObject.data
+          : [];
 
     return records.flatMap((record): EmployeeOption[] => {
         if (!record || typeof record !== "object") return [];
@@ -312,10 +292,7 @@ function readEmployeeOptions(response: unknown): EmployeeOption[] {
             {
                 id: item.id,
                 name: item.name,
-                email:
-                    typeof item.email === "string"
-                        ? item.email
-                        : "",
+                email: typeof item.email === "string" ? item.email : "",
                 employeeCode: item.employeeCode,
                 designation:
                     typeof item.designation === "string"
@@ -349,10 +326,7 @@ function getPlanDependentLimits(plan: BenefitPlan) {
 }
 
 function normalizeEmploymentType(value: string) {
-    return value
-        .trim()
-        .toUpperCase()
-        .replace(/[\s-]+/g, "_");
+    return value.trim().toUpperCase().replace(/[\s-]+/g, "_");
 }
 
 function isPlanEligible(
@@ -374,8 +348,7 @@ function isPlanEligible(
         );
 
         const isTypeEligible = eligibleTypes.some(
-            (type) =>
-                normalizeEmploymentType(type) === employeeType,
+            (type) => normalizeEmploymentType(type) === employeeType,
         );
 
         if (!isTypeEligible) return false;
@@ -415,22 +388,10 @@ function getDefaultValues(): CreateBenefitEnrollmentFormValues {
 export default function BenefitEnrollments() {
     const user = useAuthStore((state) => state.user);
 
-    const canView = canViewModule(
-        user,
-        "benefit_enrollments",
-    );
-    const canCreate = canCreateModule(
-        user,
-        "benefit_enrollments",
-    );
-    const canEdit = canEditModule(
-        user,
-        "benefit_enrollments",
-    );
-    const canDelete = canDeleteModule(
-        user,
-        "benefit_enrollments",
-    );
+    const canView = canViewModule(user, "benefit_enrollments");
+    const canCreate = canCreateModule(user, "benefit_enrollments");
+    const canEdit = canEditModule(user, "benefit_enrollments");
+    const canDelete = canDeleteModule(user, "benefit_enrollments");
 
     const [search, setSearch] = useState("");
     const [status, setStatus] =
@@ -439,10 +400,8 @@ export default function BenefitEnrollments() {
     const [page, setPage] = useState(1);
 
     const [formOpen, setFormOpen] = useState(false);
-    const [editing, setEditing] =
-        useState<BenefitEnrollment | null>(null);
-    const [viewing, setViewing] =
-        useState<BenefitEnrollment | null>(null);
+    const [editing, setEditing] = useState<BenefitEnrollment | null>(null);
+    const [viewing, setViewing] = useState<BenefitEnrollment | null>(null);
 
     const [reviewing, setReviewing] = useState<{
         enrollment: BenefitEnrollment;
@@ -470,19 +429,15 @@ export default function BenefitEnrollments() {
         sortOrder: "desc",
     };
 
-    const enrollmentQuery = useBenefitEnrollments(
-        filters,
-        canView,
-    );
+    const enrollmentQuery = useBenefitEnrollments(filters, canView);
 
-    const enrollments = enrollmentQuery.data?.data ?? [];
+    const enrollments = enrollmentQuery.data?.data ?? EMPTY_ENROLLMENTS;
     const pagination = enrollmentQuery.data?.pagination;
 
     // Employees
     const employeeQuery = useQuery({
         queryKey: ["benefit-enrollment-employees"],
-        queryFn: async () =>
-            readEmployeeOptions(await getEmployees()),
+        queryFn: async () => readEmployeeOptions(await getEmployees()),
         enabled: canView,
         staleTime: 60_000,
     });
@@ -505,8 +460,7 @@ export default function BenefitEnrollments() {
         staleTime: 60_000,
     });
 
-    // API response: { success, data: BenefitPlan[], pagination }
-    const plans = planQuery.data?.data ?? [];
+    const plans = planQuery.data?.data ?? EMPTY_BENEFIT_PLANS;
 
     const createMutation = useCreateBenefitEnrollment();
     const updateMutation = useUpdateBenefitEnrollment();
@@ -524,38 +478,39 @@ export default function BenefitEnrollments() {
         mode: "onTouched",
     });
 
-    const {
-        fields,
-        append,
-        remove,
-        replace,
-    } = useFieldArray({
+    const { fields, append, remove, replace } = useFieldArray({
         control: form.control,
         name: "dependents",
     });
 
-    const employeeId = form.watch("employeeId");
-    const planId = form.watch("planId");
-    const enrollmentDate = form.watch("enrollmentDate") ?? "";
+    // useWatch keeps field subscriptions reactive without form.watch().
+    const employeeId = useWatch({
+        control: form.control,
+        name: "employeeId",
+    });
+
+    const planId = useWatch({
+        control: form.control,
+        name: "planId",
+    });
+
+    const enrollmentDate =
+        useWatch({
+            control: form.control,
+            name: "enrollmentDate",
+        }) ?? "";
 
     const selectedEmployee = employees.find(
         (item) => item.id === employeeId,
     );
 
-    const selectedPlan = plans.find(
-        (item) => item.id === planId,
-    );
+    const selectedPlan = plans.find((item) => item.id === planId);
 
-    // Keep eligibility separate from the complete plan list.
     const eligiblePlans = useMemo(() => {
         if (!selectedEmployee) return [];
 
         return plans.filter((plan) =>
-            isPlanEligible(
-                selectedEmployee,
-                plan,
-                enrollmentDate,
-            ),
+            isPlanEligible(selectedEmployee, plan, enrollmentDate),
         );
     }, [plans, selectedEmployee, enrollmentDate]);
 
@@ -569,36 +524,33 @@ export default function BenefitEnrollments() {
         setFormOpen(true);
     };
 
-    const openEdit = (enrollment: BenefitEnrollment) => {
-        setEditing(enrollment);
+    const openEdit = useCallback(
+        (enrollment: BenefitEnrollment) => {
+            setEditing(enrollment);
 
-        form.reset({
-            employeeId: enrollment.employeeId,
-            planId: enrollment.planId,
-            enrollmentType: enrollment.enrollmentType,
-            enrollmentDate:
-                enrollment.enrollmentDate.slice(0, 10),
-            effectiveDate:
-                enrollment.effectiveDate.slice(0, 10),
-            endDate:
-                enrollment.endDate?.slice(0, 10) ?? null,
-            notes: enrollment.notes,
-            dependents: enrollment.dependents.map(
-                (dependent) => ({
+            form.reset({
+                employeeId: enrollment.employeeId,
+                planId: enrollment.planId,
+                enrollmentType: enrollment.enrollmentType,
+                enrollmentDate: enrollment.enrollmentDate.slice(0, 10),
+                effectiveDate: enrollment.effectiveDate.slice(0, 10),
+                endDate: enrollment.endDate?.slice(0, 10) ?? null,
+                notes: enrollment.notes,
+                dependents: enrollment.dependents.map((dependent) => ({
                     firstName: dependent.firstName,
                     lastName: dependent.lastName,
                     relationship: dependent.relationship,
-                    dateOfBirth:
-                        dependent.dateOfBirth.slice(0, 10),
+                    dateOfBirth: dependent.dateOfBirth.slice(0, 10),
                     gender: dependent.gender,
                     isCovered: dependent.isCovered,
-                }),
-            ),
-        });
+                })),
+            });
 
-        setViewing(null);
-        setFormOpen(true);
-    };
+            setViewing(null);
+            setFormOpen(true);
+        },
+        [form],
+    );
 
     const closeForm = () => {
         setFormOpen(false);
@@ -630,9 +582,7 @@ export default function BenefitEnrollments() {
         replace([]);
     };
 
-    const handlePlanChange = (
-        selectedPlanId: string,
-    ) => {
+    const handlePlanChange = (selectedPlanId: string) => {
         replace([]);
 
         const plan = plans.find(
@@ -717,23 +667,21 @@ export default function BenefitEnrollments() {
         const rawPayload =
             reviewing.action === "APPROVE"
                 ? {
-                    action: "APPROVE" as const,
-                    comments: reviewComments || undefined,
-                }
+                      action: "APPROVE" as const,
+                      comments: reviewComments || undefined,
+                  }
                 : {
-                    action: "REJECT" as const,
-                    rejectionReason,
-                };
+                      action: "REJECT" as const,
+                      rejectionReason,
+                  };
 
         const parsed =
-            reviewBenefitEnrollmentSchema.safeParse(
-                rawPayload,
-            );
+            reviewBenefitEnrollmentSchema.safeParse(rawPayload);
 
         if (!parsed.success) {
             setActionError(
                 parsed.error.issues[0]?.message ??
-                "Enter valid review details",
+                    "Enter valid review details",
             );
             return;
         }
@@ -741,8 +689,7 @@ export default function BenefitEnrollments() {
         try {
             await reviewMutation.mutateAsync({
                 id: reviewing.enrollment.id,
-                payload:
-                    parsed.data as ReviewBenefitEnrollmentInput,
+                payload: parsed.data as ReviewBenefitEnrollmentInput,
             });
 
             toast.success(
@@ -768,15 +715,14 @@ export default function BenefitEnrollments() {
 
         setActionError("");
 
-        const parsed =
-            cancelBenefitEnrollmentSchema.safeParse({
-                reason: cancelReason,
-            });
+        const parsed = cancelBenefitEnrollmentSchema.safeParse({
+            reason: cancelReason,
+        });
 
         if (!parsed.success) {
             setActionError(
                 parsed.error.issues[0]?.message ??
-                "Enter a cancellation reason",
+                    "Enter a cancellation reason",
             );
             return;
         }
@@ -784,13 +730,10 @@ export default function BenefitEnrollments() {
         try {
             await cancelMutation.mutateAsync({
                 id: cancelling.id,
-                payload:
-                    parsed.data as CancelBenefitEnrollmentInput,
+                payload: parsed.data as CancelBenefitEnrollmentInput,
             });
 
-            toast.success(
-                "Enrollment cancelled successfully",
-            );
+            toast.success("Enrollment cancelled successfully");
 
             setCancelling(null);
             setCancelReason("");
@@ -831,9 +774,7 @@ export default function BenefitEnrollments() {
                             {row.original.enrollmentCode}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                            {formatDate(
-                                row.original.enrollmentDate,
-                            )}
+                            {formatDate(row.original.enrollmentDate)}
                         </p>
                     </div>
                 ),
@@ -888,9 +829,7 @@ export default function BenefitEnrollments() {
                 cell: ({ row }) => (
                     <Badge
                         variant="outline"
-                        className={statusClass(
-                            row.original.status,
-                        )}
+                        className={statusClass(row.original.status)}
                     >
                         {statusLabel(row.original.status)}
                     </Badge>
@@ -903,8 +842,7 @@ export default function BenefitEnrollments() {
                     const enrollment = row.original;
 
                     const canReview =
-                        canEdit &&
-                        enrollment.status === "PENDING";
+                        canEdit && enrollment.status === "PENDING";
 
                     const canCancel =
                         canEdit &&
@@ -914,11 +852,9 @@ export default function BenefitEnrollments() {
 
                     const canRemove =
                         canDelete &&
-                        [
-                            "DRAFT",
-                            "REJECTED",
-                            "CANCELLED",
-                        ].includes(enrollment.status);
+                        ["DRAFT", "REJECTED", "CANCELLED"].includes(
+                            enrollment.status,
+                        );
 
                     const canUpdate =
                         canEdit &&
@@ -940,9 +876,7 @@ export default function BenefitEnrollments() {
 
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem
-                                    onClick={() =>
-                                        setViewing(enrollment)
-                                    }
+                                    onClick={() => setViewing(enrollment)}
                                 >
                                     <Eye className="mr-2 h-4 w-4" />
                                     View
@@ -950,9 +884,7 @@ export default function BenefitEnrollments() {
 
                                 {canUpdate && (
                                     <DropdownMenuItem
-                                        onClick={() =>
-                                            openEdit(enrollment)
-                                        }
+                                        onClick={() => openEdit(enrollment)}
                                     >
                                         <Pencil className="mr-2 h-4 w-4" />
                                         Edit
@@ -1004,9 +936,7 @@ export default function BenefitEnrollments() {
                                 {canRemove && (
                                     <DropdownMenuItem
                                         className="text-destructive"
-                                        onClick={() =>
-                                            setDeleting(enrollment)
-                                        }
+                                        onClick={() => setDeleting(enrollment)}
                                     >
                                         <Trash2 className="mr-2 h-4 w-4" />
                                         Delete
@@ -1018,7 +948,7 @@ export default function BenefitEnrollments() {
                 },
             },
         ],
-        [canEdit, canDelete],
+        [canEdit, canDelete, openEdit],
     );
 
     const table = useReactTable({
@@ -1049,8 +979,7 @@ export default function BenefitEnrollments() {
                     </div>
 
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Manage employee health insurance enrollment and
-                        covered dependents.
+                        Manage employee health insurance enrollment and covered dependents.
                     </p>
                 </div>
 
@@ -1094,8 +1023,7 @@ export default function BenefitEnrollments() {
                             (sum, item) =>
                                 sum +
                                 item.dependents.filter(
-                                    (dependent) =>
-                                        dependent.isCovered,
+                                    (dependent) => dependent.isCovered,
                                 ).length,
                             0,
                         ),
@@ -1129,8 +1057,7 @@ export default function BenefitEnrollments() {
                             Enrollment Directory
                         </CardTitle>
                         <CardDescription className="mt-1">
-                            Search and filter company benefit
-                            enrollments.
+                            Search and filter company benefit enrollments.
                         </CardDescription>
                     </div>
 
@@ -1146,10 +1073,7 @@ export default function BenefitEnrollments() {
                             <option value="ALL">All plans</option>
 
                             {plans.map((plan) => (
-                                <option
-                                    key={plan.id}
-                                    value={plan.id}
-                                >
+                                <option key={plan.id} value={plan.id}>
                                     {plan.name}
                                 </option>
                             ))}
@@ -1203,9 +1127,7 @@ export default function BenefitEnrollments() {
                             className="mt-3 cursor-pointer"
                             variant="outline"
                             size="sm"
-                            onClick={() =>
-                                enrollmentQuery.refetch()
-                            }
+                            onClick={() => enrollmentQuery.refetch()}
                         >
                             Retry
                         </Button>
@@ -1215,36 +1137,32 @@ export default function BenefitEnrollments() {
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead className="bg-muted/40">
-                                    {table
-                                        .getHeaderGroups()
-                                        .map((group) => (
-                                            <tr
-                                                key={group.id}
-                                                className="border-y"
-                                            >
-                                                {group.headers.map(
-                                                    (header) => (
-                                                        <th
-                                                            key={header.id}
-                                                            className="whitespace-nowrap px-4 py-3 text-left font-medium"
-                                                        >
-                                                            {header.isPlaceholder
-                                                                ? null
-                                                                : flexRender(
-                                                                    header.column.columnDef.header,
-                                                                    header.getContext(),
-                                                                )}
-                                                        </th>
-                                                    ),
-                                                )}
-                                            </tr>
-                                        ))}
+                                    {table.getHeaderGroups().map((group) => (
+                                        <tr
+                                            key={group.id}
+                                            className="border-y"
+                                        >
+                                            {group.headers.map((header) => (
+                                                <th
+                                                    key={header.id}
+                                                    className="whitespace-nowrap px-4 py-3 text-left font-medium"
+                                                >
+                                                    {header.isPlaceholder
+                                                        ? null
+                                                        : flexRender(
+                                                              header.column.columnDef.header,
+                                                              header.getContext(),
+                                                          )}
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    ))}
                                 </thead>
 
                                 <tbody>
                                     {enrollmentQuery.isLoading ||
-                                        employeeQuery.isLoading ||
-                                        planQuery.isLoading ? (
+                                    employeeQuery.isLoading ||
+                                    planQuery.isLoading ? (
                                         <tr>
                                             <td
                                                 colSpan={columns.length}
@@ -1253,30 +1171,25 @@ export default function BenefitEnrollments() {
                                                 <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
                                             </td>
                                         </tr>
-                                    ) : table.getRowModel().rows
-                                        .length ? (
-                                        table
-                                            .getRowModel()
-                                            .rows.map((row) => (
-                                                <tr
-                                                    key={row.id}
-                                                    className="border-b last:border-0 hover:bg-muted/30"
-                                                >
-                                                    {row
-                                                        .getVisibleCells()
-                                                        .map((cell) => (
-                                                            <td
-                                                                key={cell.id}
-                                                                className="whitespace-nowrap px-4 py-3"
-                                                            >
-                                                                {flexRender(
-                                                                    cell.column.columnDef.cell,
-                                                                    cell.getContext(),
-                                                                )}
-                                                            </td>
-                                                        ))}
-                                                </tr>
-                                            ))
+                                    ) : table.getRowModel().rows.length ? (
+                                        table.getRowModel().rows.map((row) => (
+                                            <tr
+                                                key={row.id}
+                                                className="border-b last:border-0 hover:bg-muted/30"
+                                            >
+                                                {row.getVisibleCells().map((cell) => (
+                                                    <td
+                                                        key={cell.id}
+                                                        className="whitespace-nowrap px-4 py-3"
+                                                    >
+                                                        {flexRender(
+                                                            cell.column.columnDef.cell,
+                                                            cell.getContext(),
+                                                        )}
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        ))
                                     ) : (
                                         <tr>
                                             <td
@@ -1316,8 +1229,7 @@ export default function BenefitEnrollments() {
                                 </Button>
 
                                 <span className="text-xs tabular-nums text-muted-foreground">
-                                    Page {page} of{" "}
-                                    {Math.max(pageCount, 1)}
+                                    Page {page} of {Math.max(pageCount, 1)}
                                 </span>
 
                                 <Button
@@ -1325,10 +1237,7 @@ export default function BenefitEnrollments() {
                                     size="sm"
                                     onClick={() =>
                                         setPage((current) =>
-                                            Math.min(
-                                                pageCount,
-                                                current + 1,
-                                            ),
+                                            Math.min(pageCount, current + 1),
                                         )
                                     }
                                     disabled={
@@ -1362,8 +1271,7 @@ export default function BenefitEnrollments() {
                         </DialogTitle>
 
                         <DialogDescription>
-                            Select an employee and eligible plan, then
-                            add covered dependents.
+                            Select an employee and eligible plan, then add covered dependents.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1372,26 +1280,19 @@ export default function BenefitEnrollments() {
                         className="space-y-6"
                         noValidate
                     >
-                        <Section
-                            icon={UserRound}
-                            title="Employee & Plan"
-                        >
+                        <Section icon={UserRound} title="Employee & Plan">
                             <div className="grid gap-4 md:grid-cols-2">
                                 <Field
                                     id="employeeId"
                                     label="Employee *"
-                                    error={
-                                        form.formState.errors.employeeId
-                                            ?.message
-                                    }
+                                    error={form.formState.errors.employeeId?.message}
                                 >
                                     <select
                                         id="employeeId"
                                         className={selectClass}
                                         disabled={Boolean(editing)}
                                         {...form.register("employeeId", {
-                                            onChange:
-                                                handleEmployeeChange,
+                                            onChange: handleEmployeeChange,
                                         })}
                                     >
                                         <option value="">
@@ -1399,17 +1300,13 @@ export default function BenefitEnrollments() {
                                         </option>
 
                                         {employees
-                                            .filter(
-                                                (employee) =>
-                                                    employee.isActive,
-                                            )
+                                            .filter((employee) => employee.isActive)
                                             .map((employee) => (
                                                 <option
                                                     key={employee.id}
                                                     value={employee.id}
                                                 >
-                                                    {employee.name} (
-                                                    {employee.employeeCode})
+                                                    {employee.name} ({employee.employeeCode})
                                                 </option>
                                             ))}
                                     </select>
@@ -1418,10 +1315,7 @@ export default function BenefitEnrollments() {
                                 <Field
                                     id="planId"
                                     label="Benefit Plan *"
-                                    error={
-                                        form.formState.errors.planId
-                                            ?.message
-                                    }
+                                    error={form.formState.errors.planId?.message}
                                 >
                                     <select
                                         id="planId"
@@ -1433,36 +1327,31 @@ export default function BenefitEnrollments() {
                                         }
                                         {...form.register("planId", {
                                             onChange: (event) =>
-                                                handlePlanChange(
-                                                    event.target.value,
-                                                ),
+                                                handlePlanChange(event.target.value),
                                         })}
                                     >
                                         <option value="">
                                             {planQuery.isLoading
                                                 ? "Loading plans..."
                                                 : !employeeId
-                                                    ? "Select employee first"
-                                                    : "Select benefit plan"}
+                                                  ? "Select employee first"
+                                                  : "Select benefit plan"}
                                         </option>
 
                                         {plans.map((plan) => {
-                                            const eligible =
-                                                selectedEmployee
-                                                    ? isPlanEligible(
-                                                        selectedEmployee,
-                                                        plan,
-                                                        enrollmentDate,
-                                                    )
-                                                    : false;
+                                            const eligible = selectedEmployee
+                                                ? isPlanEligible(
+                                                      selectedEmployee,
+                                                      plan,
+                                                      enrollmentDate,
+                                                  )
+                                                : false;
 
                                             const isCurrentPlan =
-                                                editing?.planId ===
-                                                plan.id;
+                                                editing?.planId === plan.id;
 
                                             const disabled =
-                                                !eligible &&
-                                                !isCurrentPlan;
+                                                !eligible && !isCurrentPlan;
 
                                             return (
                                                 <option
@@ -1470,14 +1359,12 @@ export default function BenefitEnrollments() {
                                                     value={plan.id}
                                                     disabled={disabled}
                                                 >
-                                                    {plan.name} (
-                                                    {plan.code})
+                                                    {plan.name} ({plan.code})
                                                     {!plan.isActive
                                                         ? " · Inactive"
-                                                        : !eligible &&
-                                                            !isCurrentPlan
-                                                            ? " · Not eligible"
-                                                            : ""}
+                                                        : !eligible && !isCurrentPlan
+                                                          ? " · Not eligible"
+                                                          : ""}
                                                 </option>
                                             );
                                         })}
@@ -1498,9 +1385,7 @@ export default function BenefitEnrollments() {
                                         size="sm"
                                         variant="outline"
                                         className="mt-2"
-                                        onClick={() =>
-                                            planQuery.refetch()
-                                        }
+                                        onClick={() => planQuery.refetch()}
                                     >
                                         Retry loading plans
                                     </Button>
@@ -1511,23 +1396,15 @@ export default function BenefitEnrollments() {
                                 !planQuery.isError &&
                                 plans.length === 0 && (
                                     <p className="rounded-md bg-amber-500/10 p-3 text-xs text-amber-700">
-                                        No benefit plans found. Create
-                                        an active plan before enrolling
-                                        an employee.
+                                        No benefit plans found. Create an active plan before enrolling an employee.
                                     </p>
                                 )}
 
                             {selectedEmployee && (
                                 <p className="text-xs text-muted-foreground">
-                                    {selectedEmployee.designation ??
-                                        "No designation"}{" "}
-                                    ·{" "}
-                                    {selectedEmployee.employmentType ??
-                                        "Employment type not set"}{" "}
-                                    · Joined{" "}
-                                    {formatDate(
-                                        selectedEmployee.joiningDate,
-                                    )}
+                                    {selectedEmployee.designation ?? "No designation"} ·{" "}
+                                    {selectedEmployee.employmentType ?? "Employment type not set"} ·
+                                    Joined {formatDate(selectedEmployee.joiningDate)}
                                 </p>
                             )}
 
@@ -1536,11 +1413,7 @@ export default function BenefitEnrollments() {
                                 eligiblePlans.length === 0 &&
                                 !editing && (
                                     <p className="rounded-md bg-amber-500/10 p-3 text-xs text-amber-700">
-                                        No plan is currently eligible
-                                        for this employee. Check the
-                                        employee's employment type,
-                                        active status and minimum tenure
-                                        requirements.
+                                        No plan is currently eligible for this employee. Check the employee's employment type, active status and minimum tenure requirements.
                                     </p>
                                 )}
 
@@ -1548,10 +1421,7 @@ export default function BenefitEnrollments() {
                                 <div className="grid gap-3 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2 lg:grid-cols-4">
                                     <Detail
                                         label="Provider"
-                                        value={
-                                            selectedPlan.provider?.name ??
-                                            "—"
-                                        }
+                                        value={selectedPlan.provider?.name ?? "—"}
                                     />
 
                                     <Detail
@@ -1582,65 +1452,46 @@ export default function BenefitEnrollments() {
                             )}
                         </Section>
 
-                        <Section
-                            icon={CalendarDays}
-                            title="Enrollment Dates"
-                        >
+                        <Section icon={CalendarDays} title="Enrollment Dates">
                             <div className="grid gap-4 md:grid-cols-3">
                                 <Field
                                     id="enrollmentDate"
                                     label="Enrollment Date"
-                                    error={
-                                        form.formState.errors
-                                            .enrollmentDate?.message
-                                    }
+                                    error={form.formState.errors.enrollmentDate?.message}
                                 >
                                     <Input
                                         id="enrollmentDate"
                                         type="date"
                                         disabled={Boolean(editing)}
-                                        {...form.register(
-                                            "enrollmentDate",
-                                            {
-                                                onChange:
-                                                    handleEnrollmentDateChange,
-                                            },
-                                        )}
+                                        {...form.register("enrollmentDate", {
+                                            onChange: handleEnrollmentDateChange,
+                                        })}
                                     />
                                 </Field>
 
                                 <Field
                                     id="effectiveDate"
                                     label="Coverage Effective Date *"
-                                    error={
-                                        form.formState.errors
-                                            .effectiveDate?.message
-                                    }
+                                    error={form.formState.errors.effectiveDate?.message}
                                 >
                                     <Input
                                         id="effectiveDate"
                                         type="date"
-                                        {...form.register(
-                                            "effectiveDate",
-                                        )}
+                                        {...form.register("effectiveDate")}
                                     />
                                 </Field>
 
                                 <Field
                                     id="endDate"
                                     label="Coverage End Date"
-                                    error={
-                                        form.formState.errors.endDate
-                                            ?.message
-                                    }
+                                    error={form.formState.errors.endDate?.message}
                                 >
                                     <Input
                                         id="endDate"
                                         type="date"
                                         {...form.register("endDate", {
-                                            setValueAs: (
-                                                value: string,
-                                            ) => value || null,
+                                            setValueAs: (value: string) =>
+                                                value || null,
                                         })}
                                     />
                                 </Field>
@@ -1648,22 +1499,15 @@ export default function BenefitEnrollments() {
 
                             {selectedPlan && (
                                 <p className="text-xs text-muted-foreground">
-                                    Waiting period:{" "}
-                                    {selectedPlan.waitingPeriodDays}{" "}
-                                    day(s). Dates must remain within the
-                                    plan policy period.
+                                    Waiting period: {selectedPlan.waitingPeriodDays} day(s). Dates must remain within the plan policy period.
                                 </p>
                             )}
                         </Section>
 
-                        <Section
-                            icon={Heart}
-                            title="Covered Dependents"
-                        >
+                        <Section icon={Heart} title="Covered Dependents">
                             {!selectedPlan ? (
                                 <p className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
-                                    Select a plan to configure
-                                    dependents.
+                                    Select a plan to configure dependents.
                                 </p>
                             ) : !limits || limits.total === 0 ? (
                                 <p className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
@@ -1673,18 +1517,14 @@ export default function BenefitEnrollments() {
                                 <>
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <p className="text-xs text-muted-foreground">
-                                            Maximum allowed dependents:{" "}
-                                            {limits.total}
+                                            Maximum allowed dependents: {limits.total}
                                         </p>
 
                                         <Button
                                             type="button"
                                             variant="outline"
                                             size="sm"
-                                            disabled={
-                                                fields.length >=
-                                                limits.total
-                                            }
+                                            disabled={fields.length >= limits.total}
                                             onClick={() =>
                                                 append({
                                                     firstName: "",
@@ -1716,9 +1556,7 @@ export default function BenefitEnrollments() {
                                                     variant="ghost"
                                                     size="sm"
                                                     className="text-destructive"
-                                                    onClick={() =>
-                                                        remove(index)
-                                                    }
+                                                    onClick={() => remove(index)}
                                                 >
                                                     <X className="mr-1 h-4 w-4" />
                                                     Remove
@@ -1730,9 +1568,8 @@ export default function BenefitEnrollments() {
                                                     label="First name *"
                                                     error={
                                                         form.formState.errors
-                                                            .dependents?.[
-                                                            index
-                                                        ]?.firstName?.message
+                                                            .dependents?.[index]
+                                                            ?.firstName?.message
                                                     }
                                                 >
                                                     <Input
@@ -1746,9 +1583,8 @@ export default function BenefitEnrollments() {
                                                     label="Last name"
                                                     error={
                                                         form.formState.errors
-                                                            .dependents?.[
-                                                            index
-                                                        ]?.lastName?.message
+                                                            .dependents?.[index]
+                                                            ?.lastName?.message
                                                     }
                                                 >
                                                     <Input
@@ -1762,10 +1598,8 @@ export default function BenefitEnrollments() {
                                                     label="Relationship *"
                                                     error={
                                                         form.formState.errors
-                                                            .dependents?.[
-                                                            index
-                                                        ]?.relationship
-                                                            ?.message
+                                                            .dependents?.[index]
+                                                            ?.relationship?.message
                                                     }
                                                 >
                                                     <select
@@ -1775,17 +1609,10 @@ export default function BenefitEnrollments() {
                                                         )}
                                                     >
                                                         {relationshipOptions.map(
-                                                            ([
-                                                                value,
-                                                                label,
-                                                            ]) => (
+                                                            ([value, label]) => (
                                                                 <option
-                                                                    key={
-                                                                        value
-                                                                    }
-                                                                    value={
-                                                                        value
-                                                                    }
+                                                                    key={value}
+                                                                    value={value}
                                                                 >
                                                                     {label}
                                                                 </option>
@@ -1798,17 +1625,13 @@ export default function BenefitEnrollments() {
                                                     label="Date of birth *"
                                                     error={
                                                         form.formState.errors
-                                                            .dependents?.[
-                                                            index
-                                                        ]?.dateOfBirth
-                                                            ?.message
+                                                            .dependents?.[index]
+                                                            ?.dateOfBirth?.message
                                                     }
                                                 >
                                                     <Input
                                                         type="date"
-                                                        max={dayjs().format(
-                                                            "YYYY-MM-DD",
-                                                        )}
+                                                        max={dayjs().format("YYYY-MM-DD")}
                                                         {...form.register(
                                                             `dependents.${index}.dateOfBirth`,
                                                         )}
@@ -1823,24 +1646,15 @@ export default function BenefitEnrollments() {
                                                             {
                                                                 setValueAs: (
                                                                     value: string,
-                                                                ) =>
-                                                                    value ||
-                                                                    null,
+                                                                ) => value || null,
                                                             },
                                                         )}
                                                     >
                                                         {genderOptions.map(
-                                                            ([
-                                                                value,
-                                                                label,
-                                                            ]) => (
+                                                            ([value, label]) => (
                                                                 <option
-                                                                    key={
-                                                                        value
-                                                                    }
-                                                                    value={
-                                                                        value
-                                                                    }
+                                                                    key={value}
+                                                                    value={value}
                                                                 >
                                                                     {label}
                                                                 </option>
@@ -1857,9 +1671,7 @@ export default function BenefitEnrollments() {
                                                             {
                                                                 setValueAs: (
                                                                     value: string,
-                                                                ) =>
-                                                                    value ===
-                                                                    "true",
+                                                                ) => value === "true",
                                                             },
                                                         )}
                                                     >
@@ -1878,10 +1690,7 @@ export default function BenefitEnrollments() {
                             )}
                         </Section>
 
-                        <Section
-                            icon={FileText}
-                            title="Enrollment Details"
-                        >
+                        <Section icon={FileText} title="Enrollment Details">
                             <div className="grid gap-4 md:grid-cols-2">
                                 <Field
                                     id="enrollmentType"
@@ -1890,9 +1699,7 @@ export default function BenefitEnrollments() {
                                     <select
                                         id="enrollmentType"
                                         className={selectClass}
-                                        {...form.register(
-                                            "enrollmentType",
-                                        )}
+                                        {...form.register("enrollmentType")}
                                     >
                                         {enrollmentTypeOptions.map(
                                             ([value, label]) => (
@@ -1910,10 +1717,7 @@ export default function BenefitEnrollments() {
                                 <Field
                                     id="notes"
                                     label="Notes"
-                                    error={
-                                        form.formState.errors.notes
-                                            ?.message
-                                    }
+                                    error={form.formState.errors.notes?.message}
                                 >
                                     <Textarea
                                         id="notes"
@@ -1946,8 +1750,8 @@ export default function BenefitEnrollments() {
                             >
                                 {(createMutation.isPending ||
                                     updateMutation.isPending) && (
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    )}
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                )}
 
                                 {editing
                                     ? "Update Enrollment"
@@ -1961,9 +1765,7 @@ export default function BenefitEnrollments() {
             {/* View details */}
             <Dialog
                 open={Boolean(viewing)}
-                onOpenChange={(open) =>
-                    !open && setViewing(null)
-                }
+                onOpenChange={(open) => !open && setViewing(null)}
             >
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                     {viewing && (
@@ -1973,8 +1775,7 @@ export default function BenefitEnrollments() {
                                     Enrollment {viewing.enrollmentCode}
                                 </DialogTitle>
                                 <DialogDescription>
-                                    Created{" "}
-                                    {formatDate(viewing.createdAt)}
+                                    Created {formatDate(viewing.createdAt)}
                                 </DialogDescription>
                             </DialogHeader>
 
@@ -2014,31 +1815,22 @@ export default function BenefitEnrollments() {
 
                                     <Detail
                                         label="Coverage type"
-                                        value={viewing.plan.coverageType.replaceAll(
-                                            "_",
-                                            " ",
-                                        )}
+                                        value={viewing.plan.coverageType.replaceAll("_", " ")}
                                     />
 
                                     <Detail
                                         label="Enrollment date"
-                                        value={formatDate(
-                                            viewing.enrollmentDate,
-                                        )}
+                                        value={formatDate(viewing.enrollmentDate)}
                                     />
 
                                     <Detail
                                         label="Effective date"
-                                        value={formatDate(
-                                            viewing.effectiveDate,
-                                        )}
+                                        value={formatDate(viewing.effectiveDate)}
                                     />
 
                                     <Detail
                                         label="End date"
-                                        value={formatDate(
-                                            viewing.endDate,
-                                        )}
+                                        value={formatDate(viewing.endDate)}
                                     />
 
                                     <Detail
@@ -2068,8 +1860,7 @@ export default function BenefitEnrollments() {
 
                                 <div>
                                     <p className="mb-2 text-sm font-semibold">
-                                        Dependents (
-                                        {viewing.dependents.length})
+                                        Dependents ({viewing.dependents.length})
                                     </p>
 
                                     {viewing.dependents.length ? (
@@ -2094,13 +1885,9 @@ export default function BenefitEnrollments() {
 
                                                 <tbody>
                                                     {viewing.dependents.map(
-                                                        (
-                                                            dependent: BenefitDependent,
-                                                        ) => (
+                                                        (dependent: BenefitDependent) => (
                                                             <tr
-                                                                key={
-                                                                    dependent.id
-                                                                }
+                                                                key={dependent.id}
                                                                 className="border-t"
                                                             >
                                                                 <td className="px-3 py-2">
@@ -2108,12 +1895,8 @@ export default function BenefitEnrollments() {
                                                                         dependent.firstName,
                                                                         dependent.lastName,
                                                                     ]
-                                                                        .filter(
-                                                                            Boolean,
-                                                                        )
-                                                                        .join(
-                                                                            " ",
-                                                                        )}
+                                                                        .filter(Boolean)
+                                                                        .join(" ")}
                                                                 </td>
 
                                                                 <td className="px-3 py-2">
@@ -2182,9 +1965,7 @@ export default function BenefitEnrollments() {
                                         <Button
                                             variant="add"
                                             className="cursor-pointer"
-                                            onClick={() =>
-                                                openEdit(viewing)
-                                            }
+                                            onClick={() => openEdit(viewing)}
                                         >
                                             <Pencil className="mr-2 h-4 w-4" />
                                             Edit
@@ -2228,9 +2009,7 @@ export default function BenefitEnrollments() {
                             <Textarea
                                 value={reviewComments}
                                 onChange={(event) =>
-                                    setReviewComments(
-                                        event.target.value,
-                                    )
+                                    setReviewComments(event.target.value)
                                 }
                                 maxLength={500}
                                 rows={3}
@@ -2241,9 +2020,7 @@ export default function BenefitEnrollments() {
                             <Textarea
                                 value={rejectionReason}
                                 onChange={(event) =>
-                                    setRejectionReason(
-                                        event.target.value,
-                                    )
+                                    setRejectionReason(event.target.value)
                                 }
                                 maxLength={500}
                                 rows={3}
@@ -2301,8 +2078,7 @@ export default function BenefitEnrollments() {
                             Cancel benefit enrollment
                         </DialogTitle>
                         <DialogDescription>
-                            Enter a reason for cancelling this
-                            enrollment.
+                            Enter a reason for cancelling this enrollment.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -2350,9 +2126,7 @@ export default function BenefitEnrollments() {
             {/* Delete */}
             <AlertDialog
                 open={Boolean(deleting)}
-                onOpenChange={(open) =>
-                    !open && setDeleting(null)
-                }
+                onOpenChange={(open) => !open && setDeleting(null)}
             >
                 <AlertDialogContent>
                     <AlertDialogHeader>
@@ -2362,8 +2136,7 @@ export default function BenefitEnrollments() {
 
                         <AlertDialogDescription>
                             This permanently deletes enrollment{" "}
-                            {deleting?.enrollmentCode}. This action
-                            cannot be undone.
+                            {deleting?.enrollmentCode}. This action cannot be undone.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
 

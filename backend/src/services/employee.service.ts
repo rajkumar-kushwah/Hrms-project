@@ -6,9 +6,9 @@ import {
     isCompanyAdminRole,
 } from "../utilis/roleUtils.js";
 
-// ─────────────────────────────────────────────
+
 // Types
-// ─────────────────────────────────────────────
+
 
 interface CreateEmployeeData {
     name: string;
@@ -39,6 +39,8 @@ interface CreateEmployeeData {
     emergencyContactName?: string;
     emergencyContactPhone?: string;
     grossSalary?: number;
+    basicSalary?: number;
+    dearnessAllowance?: number;
 }
 
 interface UpdateEmployeeData {
@@ -70,11 +72,13 @@ interface UpdateEmployeeData {
     emergencyContactPhone?: string;
     isActive?: boolean;
     grossSalary?: number;
+    basicSalary?: number;
+    dearnessAllowance?: number;
 }
 
-// ─────────────────────────────────────────────
+
 // Create Employee
-// ─────────────────────────────────────────────
+
 
 export const createEmployee = async (
     companyId: string,
@@ -138,9 +142,7 @@ export const createEmployee = async (
         }
 
         if (branch.companyId !== companyId) {
-            throw new Error(
-                "Branch does not belong to this company"
-            );
+            throw new Error("Branch does not belong to this company");
         }
     }
 
@@ -161,9 +163,7 @@ export const createEmployee = async (
         }
 
         if (category.companyId !== companyId) {
-            throw new Error(
-                "Category does not belong to this company"
-            );
+            throw new Error("Category does not belong to this company");
         }
     }
 
@@ -182,17 +182,12 @@ export const createEmployee = async (
         role.companyId !== null &&
         role.companyId !== companyId
     ) {
-        throw new Error(
-            "Role does not belong to this company"
-        );
+        throw new Error("Role does not belong to this company");
     }
 
-    // Only Company Admin cannot assign system roles.
-    // Super Admin is allowed to assign system roles.
+    // Company Admin cannot assign system roles.
     if (isCompanyAdmin && role.isSystemRole) {
-        throw new Error(
-            "Company Admin cannot assign system roles"
-        );
+        throw new Error("Company Admin cannot assign system roles");
     }
 
     // Reporting manager validation
@@ -212,6 +207,28 @@ export const createEmployee = async (
                 "Reporting manager does not belong to this company"
             );
         }
+    }
+
+    // Salary breakup validation
+    if (
+        data.grossSalary !== undefined &&
+        data.basicSalary !== undefined &&
+        data.basicSalary > data.grossSalary
+    ) {
+        throw new Error(
+            "Basic salary cannot be greater than gross salary"
+        );
+    }
+
+    if (
+        data.grossSalary !== undefined &&
+        data.dearnessAllowance !== undefined &&
+        data.basicSalary !== undefined &&
+        data.basicSalary + data.dearnessAllowance > data.grossSalary
+    ) {
+        throw new Error(
+            "Basic salary and DA cannot exceed gross salary"
+        );
     }
 
     // Generate company-wise employee code
@@ -241,10 +258,7 @@ export const createEmployee = async (
         `EMP${String(maxNumber + 1).padStart(4, "0")}`;
 
     // Hash password
-    const hashedPassword = await bcrypt.hash(
-        data.password,
-        10
-    );
+    const hashedPassword = await bcrypt.hash(data.password, 10);
 
     // Create employee
     const employee = await prisma.user.create({
@@ -359,6 +373,14 @@ export const createEmployee = async (
             ...(data.grossSalary !== undefined && {
                 grossSalary: data.grossSalary,
             }),
+
+            ...(data.basicSalary !== undefined && {
+                basicSalary: data.basicSalary,
+            }),
+
+            ...(data.dearnessAllowance !== undefined && {
+                dearnessAllowance: data.dearnessAllowance,
+            }),
         },
 
         include: {
@@ -388,9 +410,9 @@ export const createEmployee = async (
     return employeeWithoutPassword;
 };
 
-// ─────────────────────────────────────────────
+
 // Get All Employees
-// ─────────────────────────────────────────────
+
 
 export const getEmployees = async (
     companyId: string | null,
@@ -399,8 +421,6 @@ export const getEmployees = async (
 ) => {
     const isAdmin = isAdminRole(requestingUserRole);
 
-    // Super Admin can see all companies when no company is selected.
-    // Company Admin should always receive their own company ID.
     const roles = await prisma.role.findMany({
         select: {
             id: true,
@@ -439,6 +459,8 @@ export const getEmployees = async (
             employeeCode: true,
             designation: true,
             grossSalary: true,
+            basicSalary: true,
+            dearnessAllowance: true,
             joiningDate: true,
             employmentType: true,
             isActive: true,
@@ -528,9 +550,9 @@ export const getEmployees = async (
     });
 };
 
-// ─────────────────────────────────────────────
+
 // Get Single Employee
-// ─────────────────────────────────────────────
+
 
 export const getEmployeeById = async (
     id: string,
@@ -540,7 +562,6 @@ export const getEmployeeById = async (
 ) => {
     const isAdmin = isAdminRole(requestingUserRole);
 
-    // Employee can view only own profile.
     if (!isAdmin && requestingUserId !== id) {
         throw new Error(
             "Access denied — you can only view your own profile"
@@ -569,6 +590,8 @@ export const getEmployeeById = async (
             permanentAddress: true,
             designation: true,
             grossSalary: true,
+            basicSalary: true,
+            dearnessAllowance: true,
             joiningDate: true,
             employmentType: true,
             workShift: true,
@@ -617,7 +640,6 @@ export const getEmployeeById = async (
         throw new Error("Employee not found");
     }
 
-    // Enforce company boundary for admins and employees.
     if (employee.companyId !== requestingCompanyId) {
         throw new Error(
             "Employee does not belong to the selected company"
@@ -627,9 +649,9 @@ export const getEmployeeById = async (
     return employee;
 };
 
-// ─────────────────────────────────────────────
+
 // Update Employee
-// ─────────────────────────────────────────────
+
 
 export const updateEmployee = async (
     id: string,
@@ -638,7 +660,6 @@ export const updateEmployee = async (
     requestingCompanyId: string,
     data: UpdateEmployeeData
 ) => {
-
     const isAdmin = isAdminRole(requestingUserRole);
     const isCompanyAdmin = isCompanyAdminRole(requestingUserRole);
     const isSelf = requestingUserId === id;
@@ -667,11 +688,19 @@ export const updateEmployee = async (
         );
     }
 
-    // Prevent direct salary changes.
-    if (
-        data.grossSalary !== undefined &&
-        Number(data.grossSalary) !== Number(existing.grossSalary)
-    ) {
+    // Prevent direct salary changes
+    const salaryChanged =
+        (data.grossSalary !== undefined &&
+            Number(data.grossSalary) !== Number(existing.grossSalary ?? 0)) ||
+
+        (data.basicSalary !== undefined &&
+            Number(data.basicSalary) !== Number(existing.basicSalary ?? 0)) ||
+
+        (data.dearnessAllowance !== undefined &&
+            Number(data.dearnessAllowance) !==
+                Number(existing.dearnessAllowance ?? 0));
+
+    if (salaryChanged) {
         throw new Error(
             "Salary cannot be updated directly. Please use Employee Upgrade."
         );
@@ -734,16 +763,11 @@ export const updateEmployee = async (
             role.companyId !== null &&
             role.companyId !== requestingCompanyId
         ) {
-            throw new Error(
-                "Role does not belong to this company"
-            );
+            throw new Error("Role does not belong to this company");
         }
 
-        // Only Company Admin is restricted from assigning system roles.
         if (isCompanyAdmin && role.isSystemRole) {
-            throw new Error(
-                "Company Admin cannot assign system roles"
-            );
+            throw new Error("Company Admin cannot assign system roles");
         }
     }
 
@@ -875,9 +899,9 @@ export const updateEmployee = async (
     return employeeWithoutPassword;
 };
 
-// ─────────────────────────────────────────────
+
 // Update Employee Status
-// ─────────────────────────────────────────────
+
 
 export const updateEmployeeStatus = async (
     id: string,
@@ -922,9 +946,9 @@ export const updateEmployeeStatus = async (
     };
 };
 
-// ─────────────────────────────────────────────
+
 // Permanently Delete Employee
-// ─────────────────────────────────────────────
+
 
 export const deleteEmployee = async (
     id: string,
@@ -950,9 +974,9 @@ export const deleteEmployee = async (
     };
 };
 
-// ─────────────────────────────────────────────
+
 // Reset Employee Password
-// ─────────────────────────────────────────────
+
 
 export const resetEmployeePassword = async (
     id: string,

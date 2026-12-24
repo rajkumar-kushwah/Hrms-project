@@ -84,6 +84,22 @@ export const employeeSchema = z.object({
         .max(100000000, "Gross salary is too large")
         .optional(),
 
+    basicSalary: z
+        .number({
+            message: "Basic salary is required",
+        })
+        .min(0, "Basic salary cannot be negative")
+        .max(100000000, "Basic salary is too large")
+        .optional(),
+
+    dearnessAllowance: z
+        .number({
+            message: "DA is required",
+        })
+        .min(0, "DA cannot be negative")
+        .max(100000000, "DA is too large")
+        .optional(),
+
     joiningDate: z.string().min(1, "Joining date is required"),
 
     employmentType: z.string().min(1, "Employment type is required"),

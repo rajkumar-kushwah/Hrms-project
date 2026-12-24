@@ -1,4 +1,3 @@
-
 import { api } from "@/api/axios";
 
 import type {
@@ -18,10 +17,7 @@ const BASE_URL = "/benefit-enrollments";
 export const createBenefitEnrollment = async (
     payload: CreateBenefitEnrollmentInput,
 ): Promise<BenefitEnrollment> => {
-    const { data } = await api.post<BenefitEnrollmentResponse>(
-        BASE_URL,
-        payload,
-    );
+    const { data } = await api.post<BenefitEnrollmentResponse>(BASE_URL, payload);
 
     return data.data;
 };
@@ -29,20 +25,13 @@ export const createBenefitEnrollment = async (
 export const getBenefitEnrollments = async (
     filters: GetBenefitEnrollmentsInput,
 ): Promise<BenefitEnrollmentsResponse> => {
-    const { data } = await api.get<BenefitEnrollmentsResponse>(
-        BASE_URL,
-        { params: filters },
-    );
+    const { data } = await api.get<BenefitEnrollmentsResponse>(BASE_URL, { params: filters });
 
     return data;
 };
 
-export const getBenefitEnrollmentById = async (
-    id: string,
-): Promise<BenefitEnrollment> => {
-    const { data } = await api.get<BenefitEnrollmentResponse>(
-        `${BASE_URL}/${id}`,
-    );
+export const getBenefitEnrollmentById = async (id: string): Promise<BenefitEnrollment> => {
+    const { data } = await api.get<BenefitEnrollmentResponse>(`${BASE_URL}/${id}`);
 
     return data.data;
 };
@@ -51,10 +40,7 @@ export const updateBenefitEnrollment = async (
     id: string,
     payload: UpdateBenefitEnrollmentInput,
 ): Promise<BenefitEnrollment> => {
-    const { data } = await api.put<BenefitEnrollmentResponse>(
-        `${BASE_URL}/${id}`,
-        payload,
-    );
+    const { data } = await api.put<BenefitEnrollmentResponse>(`${BASE_URL}/${id}`, payload);
 
     return data.data;
 };
@@ -83,12 +69,8 @@ export const cancelBenefitEnrollment = async (
     return data.data;
 };
 
-export const deleteBenefitEnrollment = async (
-    id: string,
-): Promise<string> => {
-    const { data } = await api.delete<BenefitEnrollmentDeleteResponse>(
-        `${BASE_URL}/${id}`,
-    );
+export const deleteBenefitEnrollment = async (id: string): Promise<string> => {
+    const { data } = await api.delete<BenefitEnrollmentDeleteResponse>(`${BASE_URL}/${id}`);
 
     return data.message;
 };

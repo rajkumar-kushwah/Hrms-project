@@ -1,4 +1,3 @@
-
 import type {
     CreateBenefitPlanFormValues,
     CreateBenefitPlanInput,
@@ -15,22 +14,11 @@ export type {
     UpdateBenefitPlanStatusInput,
 };
 
-export type BenefitPremiumFrequency =
-    | "MONTHLY"
-    | "QUARTERLY"
-    | "ANNUAL"
-    | "ONE_TIME";
+export type BenefitPremiumFrequency = "MONTHLY" | "QUARTERLY" | "ANNUAL" | "ONE_TIME";
 
-export type BenefitCoverageType =
-    | "INDIVIDUAL"
-    | "FAMILY_FLOATER"
-    | "FAMILY_INDIVIDUAL";
+export type BenefitCoverageType = "INDIVIDUAL" | "FAMILY_FLOATER" | "FAMILY_INDIVIDUAL";
 
-export type BenefitEmployeeType =
-    | "FULL_TIME"
-    | "PART_TIME"
-    | "CONTRACT"
-    | "INTERN";
+export type BenefitEmployeeType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN";
 
 export type BenefitPlanStatus = "ACTIVE" | "INACTIVE";
 export type BenefitPlanStatusFilter = "ALL" | BenefitPlanStatus;

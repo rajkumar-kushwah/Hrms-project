@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Payroll" ADD COLUMN     "halfDays" DOUBLE PRECISION NOT NULL DEFAULT 0;
