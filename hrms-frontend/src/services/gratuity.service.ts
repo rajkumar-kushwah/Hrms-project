@@ -251,7 +251,7 @@ const useRefresh = () => {
 // Queries
 
 export const useGratuityRules = (
-    configurationId: string,
+    configurationId: string | undefined,
     enabled = true,
 ) =>
     useQuery({

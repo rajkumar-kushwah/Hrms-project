@@ -803,7 +803,7 @@ export default function GratuitySettlements() {
         error,
         refetch,
     } = useGratuitySettlements(canView);
-    const { data: rules = [] } = useGratuityRules(undefined, canView);
+    const { data: rules = [] } = useGratuityRules("", canView);
     const { data: employees = [] } = useGratuityEmployees(canView);
 
     const save = useSaveGratuitySettlement();
